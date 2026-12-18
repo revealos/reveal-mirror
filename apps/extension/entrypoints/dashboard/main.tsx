@@ -24,6 +24,7 @@ import {
   reportCsv,
 } from '../../lib/report.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
+import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
 
 const HOUR = 3_600_000;
 const REFRESH_MS = 30_000;
@@ -612,15 +613,9 @@ function Tasks({ report }: { report: Report }) {
   );
 }
 
-function downloadCsv(report: Report) {
-  const blob = new Blob([reportCsv(report)], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const d = new Date(report.from);
-  a.href = url;
-  a.download = `mirror-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function monthParam(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function Dashboard() {
@@ -629,6 +624,9 @@ function Dashboard() {
   const [report, setReport] = useState<Report | null>(null);
   const [paused, setPaused] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
+  const [notice, setNotice] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const db = useCallback(async () => {
     dbRef.current ??= await openMirrorDB();
@@ -723,16 +721,65 @@ function Dashboard() {
               >
                 ›
               </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".csv,text/csv"
+                hidden
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) setImporting(await loadFeeFile(await db(), file));
+                }}
+              />
               <button
                 type="button"
-                className="button"
+                className="button quiet-button"
+                onClick={() => fileInput.current?.click()}
+              >
+                Import fees
+              </button>
+              <button
+                type="button"
+                className="button quiet-button"
                 disabled={report.clients.length === 0}
-                onClick={() => downloadCsv(report)}
+                onClick={() => download(`mirror-${monthParam(report.from)}.csv`, reportCsv(report))}
               >
                 Export CSV
               </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  browser.tabs.create({
+                    url: browser.runtime.getURL(`/report.html?month=${monthParam(report.from)}`),
+                  })
+                }
+              >
+                Open report
+              </button>
             </div>
           </div>
+
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+
+          {importing && (
+            <FeeImport
+              loaded={importing}
+              db={db}
+              onDone={async (saved) => {
+                setImporting(null);
+                setNotice(
+                  saved > 0 ? `Saved fees for ${saved} client${saved === 1 ? '' : 's'}.` : '',
+                );
+                await refresh();
+              }}
+            />
+          )}
 
           <KpiStrip report={report} onTarget={(p) => after((d) => setTargetPence(d, p))()} />
 
@@ -785,6 +832,13 @@ function Dashboard() {
           time, shown once a client has 15 minutes; staff cost is not included.
         </p>
         <div className="foot-links">
+          <button
+            type="button"
+            className="link"
+            onClick={async () => downloadFeeTemplate(await db())}
+          >
+            Fee template
+          </button>
           {confirming ? (
             <span className="confirm" role="alert">
               Delete every recording, name and fee on this computer? This can’t be undone.

@@ -12,7 +12,7 @@ import {
   setLabel,
   setTargetPence,
 } from './db.ts';
-import { buildReport, monthStart, pounds, reportCsv } from './report.ts';
+import { buildReport, feeShare, monthStart, pounds, reportCsv, summaryRows } from './report.ts';
 
 let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-report-${++n}`);
@@ -116,6 +116,8 @@ describe('buildReport', () => {
     expect(r.months.map((m) => m.label)).toEqual(['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
     expect(r.months[4]).toMatchObject({ ms: 120 * MIN, toDate: false, medianPence: 15_000 });
     expect(r.months[5]?.toDate).toBe(true);
+    expect(r).toMatchObject({ daysRecorded: 1, workingDays: 14, feeDays: 18, monthDays: 31 });
+    expect(r.confirmedMs).toBe(0);
   });
 
   it('places checked time with the chosen client, or leaves it out of the list', async () => {
@@ -132,6 +134,7 @@ describe('buildReport', () => {
     const placed = await buildReport(db, dec, now);
     expect(placed.toCheckMs).toBe(0);
     expect(placed.clients.find((c) => c.name === 'Client 002')?.ms).toBe(90 * MIN);
+    expect(placed.confirmedMs).toBe(20 * MIN);
   });
 
   it('counts clients below the target the user set', async () => {
@@ -162,6 +165,33 @@ describe('buildReport', () => {
     expect(r.activeMs).toBe(0);
     expect(r.clients).toEqual([]);
     expect(r.checks).toEqual([]);
+  });
+});
+
+describe('summaryRows', () => {
+  it('shows the busiest clients, combines the rest and totals', async () => {
+    const { db, dec, now } = await seed();
+    await setFee(db, 'xero.aaa', 30_000);
+    const r = await buildReport(db, dec, now);
+    const share = feeShare(r);
+
+    // A single leftover client is listed rather than shown as "1 other clients".
+    expect(summaryRows(r, 1).rows.map((x) => x.label)).toEqual(['Client 001', 'Client 002']);
+
+    const none = summaryRows(r, 0);
+    expect(none.rows).toEqual([]);
+    expect(none.others).toMatchObject({
+      label: '2 other clients',
+      software: 'Xero',
+      feePence: 30_000,
+    });
+    expect(none.total).toMatchObject({ ms: 250 * MIN, feePence: 30_000 });
+    // Only clients with a fee count towards the combined per-hour figure.
+    expect(none.total.perHourPence).toBe(Math.round((30_000 * share) / 3));
+
+    const all = summaryRows(r, 8, true);
+    expect(all.others).toBeNull();
+    expect(all.rows[0]?.label).toBe('Client 001 · Harbour Bakery');
   });
 });
 

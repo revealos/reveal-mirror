@@ -74,5 +74,9 @@ Other providers are added here as they are supported.
 
 ## Export and deletion
 
+Fee spreadsheets you import are read inside the extension page; only the fees you choose to save
+are kept. Monthly reports are produced on your device and list clients by reference unless you
+choose to include the names you gave them.
+
 You can export your data as a file you control, and delete all data held by Mirror from within the
 extension. Uninstalling the extension also removes its stored data from the browser profile.
