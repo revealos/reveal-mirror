@@ -1,49 +1,22 @@
 // End-to-end check of the built extension in a real Chrome:
 //   pnpm e2e
 // Loads the test build, browses a stand-in for Xero's address structure, stops the background
-// worker part-way, and checks what was recorded. Set CHROME_PATH to use another Chrome binary.
+// worker part-way, and checks what was recorded.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildIntervals, rollup } from '../packages/core/src/index.ts';
+import { artifacts, launch, sleep, step } from './browser.mjs';
 import { startFakeXero } from './fake-xero.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const extensionPath = join(root, 'apps/extension/.output-e2e/chrome-mv3');
-const artifacts = join(root, 'e2e/.artifacts');
-mkdirSync(artifacts, { recursive: true });
-
-const chromePath =
-  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const step = (text) => console.log(`· ${text}`);
-
 const { server, port } = await startFakeXero();
-const browser = await puppeteer.launch({
-  executablePath: chromePath,
-  headless: !process.env.HEADFUL,
-  pipe: true,
-  enableExtensions: true,
-  args: [
-    `--host-resolver-rules=MAP go.xero.com 127.0.0.1:${port}, MAP reporting.xero.com 127.0.0.1:${port}, MAP other.test 127.0.0.1:${port}`,
-    '--ignore-certificate-errors',
-    '--no-first-run',
-    '--window-size=1280,900',
-    // CI runners do not allow Chrome's sandbox; local runs keep it.
-    ...(process.env.CI ? ['--no-sandbox'] : []),
-  ],
-});
+const { browser, id } = await launch([
+  `--host-resolver-rules=MAP go.xero.com 127.0.0.1:${port}, MAP reporting.xero.com 127.0.0.1:${port}, MAP other.test 127.0.0.1:${port}`,
+  '--ignore-certificate-errors',
+]);
 
 try {
-  const extension = await browser.installExtension(extensionPath);
-  const id = typeof extension === 'string' ? extension : extension.id;
   step(`extension loaded (${id})`);
-  await browser.waitForTarget(
-    (t) => t.type() === 'service_worker' && t.url().startsWith(`chrome-extension://${id}/`),
-  );
-  await sleep(1500);
 
   // Opens the popup in a background tab, so the tab being measured stays active, as it does when
   // the real popup opens from the toolbar.

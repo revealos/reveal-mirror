@@ -1,6 +1,13 @@
 import { XERO_HOSTS } from '@mirror/core';
 import { contextObservation, resolvePage } from '../lib/context.ts';
-import { deviceKey, ensureClient, type MirrorDB, openMirrorDB, record } from '../lib/db.ts';
+import {
+  deleteEverything,
+  deviceKey,
+  ensureClient,
+  type MirrorDB,
+  openMirrorDB,
+  record,
+} from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message } from '../lib/messages.ts';
 
@@ -105,13 +112,16 @@ export default defineBackground(() => {
     }
   };
 
-  // ---- Start-up: the worker may have been stopped and restarted at any point. ----
-  write({ kind: 'lifecycle', ts: Date.now(), event: 'sw-start' });
-  enqueue(async () => {
+  /** Starts measuring from nothing: the browser state is read again in full. */
+  const start = async () => {
+    await put({ kind: 'lifecycle', ts: Date.now(), event: 'sw-start' });
     const stored = await browser.storage.local.get(PAUSED);
     if (stored[PAUSED]) await put({ kind: 'lifecycle', ts: Date.now(), event: 'pause' });
-  });
-  enqueue(snapshot);
+    await snapshot();
+  };
+
+  // ---- Start-up: the worker may have been stopped and restarted at any point. ----
+  enqueue(start);
 
   browser.idle.setDetectionInterval(IDLE_SECONDS);
   browser.alarms.get(CHECKPOINT_ALARM).then((alarm) => {
@@ -169,8 +179,20 @@ export default defineBackground(() => {
   browser.permissions.onAdded.addListener(() => enqueue(snapshot));
   browser.permissions.onRemoved.addListener(() => enqueue(snapshot));
 
-  browser.runtime.onMessage.addListener((raw: unknown, sender) => {
+  browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     const message = raw as Message;
+    // Only Mirror's own pages may delete, never a script running on a web page.
+    const fromMirror = sender.url?.startsWith(browser.runtime.getURL('/')) ?? false;
+    if (message?.type === 'delete-all' && fromMirror) {
+      enqueue(async () => {
+        await deleteEverything(await db());
+        await browser.storage.session.clear();
+        await start();
+      });
+      enqueue(async () => sendResponse(true));
+      // Keeps the channel open for the reply.
+      return true;
+    }
     if (message?.type === 'xero-org' && sender.tab?.id !== undefined) {
       const tabId = sender.tab.id;
       const code = typeof message.code === 'string' ? message.code : null;
@@ -180,7 +202,7 @@ export default defineBackground(() => {
       });
       return;
     }
-    if (message?.type === 'pause' || message?.type === 'resume') {
+    if ((message?.type === 'pause' || message?.type === 'resume') && fromMirror) {
       const paused = message.type === 'pause';
       // The popup follows the stored flag, so no reply is needed.
       enqueue(async () => {

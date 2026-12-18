@@ -3,4 +3,6 @@ export type Message =
   | { type: 'xero-org'; code: string | null }
   | { type: 'report-org' }
   | { type: 'pause' }
-  | { type: 'resume' };
+  | { type: 'resume' }
+  /** Answered once everything is deleted and recording has started again. */
+  | { type: 'delete-all' };

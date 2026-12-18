@@ -115,3 +115,42 @@ export async function deleteEverything(db: MirrorDB): Promise<void> {
   const tx = db.transaction(stores, 'readwrite');
   await Promise.all([...stores.map((s) => tx.objectStore(s).clear()), tx.done]);
 }
+
+/** Sets a client's monthly fee in pence, or removes it when `feePence` is null. */
+export async function setFee(db: MirrorDB, orgKey: string, feePence: number | null): Promise<void> {
+  if (feePence === null) await db.delete('fees', orgKey);
+  else await db.put('fees', { orgKey, feePence: Math.round(feePence) });
+}
+
+export async function feesByClient(db: MirrorDB): Promise<Map<string, number>> {
+  return new Map((await db.getAll('fees')).map((f) => [f.orgKey, f.feePence]));
+}
+
+/** Places a stretch of time with a client the user chose. Later choices win. */
+export async function addResolution(db: MirrorDB, resolution: Resolution): Promise<void> {
+  await db.add('resolutions', resolution);
+}
+
+export const DEFAULT_TARGET_PENCE = 6000;
+
+/** The hourly rate below which a client is counted as below target, in pence. */
+export async function targetPence(db: MirrorDB): Promise<number> {
+  const value = await db.get('meta', 'targetPence');
+  return typeof value === 'number' && value > 0 ? value : DEFAULT_TARGET_PENCE;
+}
+
+export async function setTargetPence(db: MirrorDB, pence: number): Promise<void> {
+  await db.put('meta', Math.round(pence), 'targetPence');
+}
+
+/** Items in the to-check list the user chose to leave unplaced. The time stays unplaced. */
+export async function dismissed(db: MirrorDB): Promise<Set<string>> {
+  const value = await db.get('meta', 'dismissed');
+  return new Set(Array.isArray(value) ? (value as string[]) : []);
+}
+
+export async function dismiss(db: MirrorDB, id: string): Promise<void> {
+  const ids = await dismissed(db);
+  ids.add(id);
+  await db.put('meta', [...ids], 'dismissed');
+}

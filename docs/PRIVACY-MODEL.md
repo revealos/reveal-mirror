@@ -50,7 +50,8 @@ Background tabs, audio-playing tabs and unsupported websites are not measured.
 - Timestamped activity intervals: start, end, application, area of work, hashed organisation key
   and how the client was determined (observed, inferred, confirmed or unknown).
 - Mappings you create between a hashed organisation key and a label you choose.
-- Information you enter yourself, such as fees.
+- Information you enter yourself: monthly fees, your target hourly rate, and stretches of time you
+  place with a client or choose to leave unplaced.
 
 ## What is never collected
 

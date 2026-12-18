@@ -1,12 +1,813 @@
-import { StrictMode } from 'react';
+import '../../lib/theme.css';
+import './dashboard.css';
+import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+  addResolution,
+  dismiss,
+  type MirrorDB,
+  openMirrorDB,
+  setFee,
+  setLabel,
+  setTargetPence,
+} from '../../lib/db.ts';
+import type { Message } from '../../lib/messages.ts';
+import {
+  buildReport,
+  type CheckItem,
+  type ClientName,
+  type ClientRow,
+  type MonthPoint,
+  monthStart,
+  pounds,
+  type Report,
+  reportCsv,
+} from '../../lib/report.ts';
+import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
+
+const HOUR = 3_600_000;
+const REFRESH_MS = 30_000;
+const ROWS_SHOWN = 8;
+const CHECKS_SHOWN = 4;
+const TASK_COLOURS = ['#16A34A', '#0E7E6D', '#2563AE', '#6D3FC8', '#A0A0AA', '#4A4A55'];
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
+/** Reads "£450", "450.00" or "1,200" as pence. Null when it is not a usable amount. */
+function parsePounds(text: string): number | null {
+  const cleaned = text.replace(/[£,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  return Math.round(Number(cleaned) * 100);
+}
+
+function HoursMinutes({ ms, accent }: { ms: number; accent?: string }) {
+  const minutes = Math.floor(ms / 60_000);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return (
+    <>
+      <span className={accent}>{h}</span>
+      <span className="unit">h</span>
+      <span className={accent}>{String(m).padStart(2, '0')}</span>
+      <span className="unit">m</span>
+    </>
+  );
+}
+
+/** A value that turns into a text box when clicked. Enter or leaving the box saves it. */
+function useInlineEdit(save: (value: string) => Promise<boolean>) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const start = (initial: string) => {
+    setDraft(initial);
+    setEditing(true);
+  };
+  const commit = async () => {
+    if (await save(draft)) setEditing(false);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') commit();
+    if (e.key === 'Escape') setEditing(false);
+  };
+  return { editing, draft, setDraft, start, commit, onKeyDown };
+}
+
+function KpiStrip({
+  report,
+  onTarget,
+}: {
+  report: Report;
+  onTarget: (pence: number) => Promise<void>;
+}) {
+  const target = useInlineEdit(async (value) => {
+    const pence = parsePounds(value);
+    if (pence === null || pence <= 0) return false;
+    await onTarget(pence);
+    return true;
+  });
+  const rated = report.below.of;
+  return (
+    <div className="strip-wrap">
+      <dl className="kpis">
+        <div className="kpi">
+          <dt>Observed hours</dt>
+          <dd className="value">
+            <HoursMinutes ms={report.activeMs} />
+          </dd>
+          <dd className="sub">
+            <span className="green">{formatDuration(report.placedMs)}</span> placed with a client
+          </dd>
+        </div>
+        <div className="kpi">
+          <dt>Effective hourly revenue</dt>
+          <dd className="value">
+            {report.medianPence === null ? (
+              '—'
+            ) : (
+              <>
+                {pounds(report.medianPence)}
+                <span className="unit word">median</span>
+              </>
+            )}
+          </dd>
+          <dd className="sub">
+            {rated === 0
+              ? 'Add monthly fees below to see this'
+              : `Fee ÷ observed time · ${rated} client${rated === 1 ? '' : 's'}`}
+          </dd>
+        </div>
+        <div className="kpi">
+          <dt>Below target</dt>
+          <dd className="value">
+            {rated === 0 ? (
+              '—'
+            ) : (
+              <>
+                {report.below.below}
+                <span className="unit word">of {rated} clients</span>
+              </>
+            )}
+          </dd>
+          <dd className="sub">
+            {target.editing ? (
+              <label>
+                Under £{' '}
+                <input
+                  // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
+                  autoFocus
+                  inputMode="decimal"
+                  aria-label="Target per hour in pounds"
+                  value={target.draft}
+                  onChange={(e) => target.setDraft(e.target.value)}
+                  onKeyDown={target.onKeyDown}
+                  onBlur={target.commit}
+                />{' '}
+                an hour
+              </label>
+            ) : (
+              <>
+                Under {pounds(report.targetPence)} an hour ·{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => target.start(String(report.targetPence / 100))}
+                >
+                  change
+                </button>
+              </>
+            )}
+          </dd>
+        </div>
+        <div className="kpi">
+          <dt>To check</dt>
+          <dd className="value">
+            <HoursMinutes ms={report.toCheckMs} accent={report.toCheckMs > 0 ? 'amber' : ''} />
+          </dd>
+          <dd className="sub">Kept out of client figures</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+function Chart({ months }: { months: MonthPoint[] }) {
+  const maxHours = Math.max(...months.map((m) => m.ms / HOUR));
+  if (maxHours === 0) {
+    return <p className="empty">Months appear here as time is recorded.</p>;
+  }
+  const W = 640;
+  const left = 36;
+  const right = 624;
+  const base = 292;
+  const height = 252;
+  const slot = (right - left) / months.length;
+  const ceiling = Math.max(1, maxHours) * 1.12;
+  const rates = months.flatMap((m) => (m.medianPence === null ? [] : [m.medianPence]));
+  const lo = rates.length ? Math.min(...rates) : 0;
+  const hi = rates.length ? Math.max(...rates) : 1;
+  const pad = Math.max((hi - lo) * 0.35, 500);
+  const rateY = (p: number) => base - 30 - ((p - (lo - pad)) / (hi + pad - (lo - pad))) * 200;
+
+  const points = months.map((m, i) => ({
+    x: left + i * slot + slot / 2,
+    y: m.medianPence === null ? null : rateY(m.medianPence),
+    m,
+  }));
+  const segments: string[] = [];
+  let run: string[] = [];
+  for (const p of points) {
+    if (p.y === null) {
+      if (run.length > 1) segments.push(run.join(' '));
+      run = [];
+    } else run.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  if (run.length > 1) segments.push(run.join(' '));
+
+  const summary = months
+    .map(
+      (m) =>
+        `${m.label}: ${Math.round(m.ms / HOUR)} hours${m.medianPence === null ? '' : `, ${pounds(m.medianPence)} an hour`}`,
+    )
+    .join('; ');
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} 352`}
+      role="img"
+      aria-label={`Hours and median rate by month. ${summary}`}
+    >
+      {[40, 124, 208, 292].map((y) => (
+        <line key={y} x1={left} y1={y} x2={right} y2={y} stroke="rgba(255,255,255,.08)" />
+      ))}
+      {points.map(({ x, m }) => {
+        const bh = (m.ms / HOUR / ceiling) * height;
+        return (
+          <g key={m.label}>
+            <rect
+              x={x - 26}
+              y={base - bh}
+              width={52}
+              height={bh}
+              rx={bh > 12 ? 6 : 2}
+              fill={m.toDate ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.16)'}
+              stroke={m.toDate ? 'rgba(255,255,255,.28)' : undefined}
+              strokeDasharray={m.toDate ? '3 3' : undefined}
+            />
+            <text
+              x={x}
+              y={316}
+              textAnchor="middle"
+              fontFamily="JetBrains Mono, monospace"
+              fontSize="11"
+              fill="#8A8A95"
+            >
+              {m.label}
+              {m.toDate ? ' *' : ''}
+            </text>
+            <text
+              x={x}
+              y={338}
+              textAnchor="middle"
+              fontFamily="JetBrains Mono, monospace"
+              fontSize="10.5"
+              fill="#8A8A95"
+            >
+              {formatDuration(m.ms)
+                .replace(/ \d+m$/, '')
+                .replace(/^(\d+)m$/, '0h')}
+            </text>
+          </g>
+        );
+      })}
+      {segments.map((pts) => (
+        <polyline
+          key={pts}
+          points={pts}
+          fill="none"
+          stroke="#4ADE80"
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      ))}
+      {points.map(({ x, y, m }) =>
+        y === null || m.medianPence === null ? null : (
+          <g key={`r${m.label}`}>
+            <circle cx={x} cy={y} r={4.5} fill="#0A0A0F" stroke="#4ADE80" strokeWidth={2.5} />
+            <text
+              x={x}
+              y={y - 12}
+              textAnchor="middle"
+              fontFamily="JetBrains Mono, monospace"
+              fontSize="11"
+              fill="#C8C8D0"
+            >
+              {pounds(m.medianPence)}
+            </text>
+          </g>
+        ),
+      )}
+    </svg>
+  );
+}
+
+function ClientCell({
+  row,
+  onLabel,
+}: {
+  row: ClientRow;
+  onLabel: (label: string) => Promise<void>;
+}) {
+  const edit = useInlineEdit(async (value) => {
+    await onLabel(value);
+    return true;
+  });
+  const sub = [PROVIDER_LABELS[row.provider] ?? row.provider, row.label]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <th scope="row">
+      {edit.editing ? (
+        <input
+          // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
+          autoFocus
+          className="cell-input"
+          aria-label={`Name for ${row.name}, kept on this computer`}
+          placeholder="Your name for this client"
+          value={edit.draft}
+          onChange={(e) => edit.setDraft(e.target.value)}
+          onKeyDown={edit.onKeyDown}
+          onBlur={edit.commit}
+        />
+      ) : (
+        <button
+          type="button"
+          className="client-name"
+          title="Add your own name for this client"
+          onClick={() => edit.start(row.label ?? '')}
+        >
+          {row.name}
+        </button>
+      )}
+      <div className="client-sub">{sub}</div>
+    </th>
+  );
+}
+
+function FeeCell({
+  row,
+  onFee,
+}: {
+  row: ClientRow;
+  onFee: (pence: number | null) => Promise<void>;
+}) {
+  const edit = useInlineEdit(async (value) => {
+    if (value.trim() === '') {
+      await onFee(null);
+      return true;
+    }
+    const pence = parsePounds(value);
+    if (pence === null) return false;
+    await onFee(pence);
+    return true;
+  });
+  if (edit.editing) {
+    return (
+      <td className="num">
+        <input
+          // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
+          autoFocus
+          className="cell-input money"
+          inputMode="decimal"
+          aria-label={`Monthly fee for ${row.name} in pounds`}
+          placeholder="£"
+          value={edit.draft}
+          onChange={(e) => edit.setDraft(e.target.value)}
+          onKeyDown={edit.onKeyDown}
+          onBlur={edit.commit}
+        />
+      </td>
+    );
+  }
+  return (
+    <td className="num">
+      {row.feePence === null ? (
+        <button type="button" className="add-fee" onClick={() => edit.start('')}>
+          Add fee
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="fee-button"
+          aria-label={`Change monthly fee for ${row.name}`}
+          onClick={() => edit.start(String(row.feePence ? row.feePence / 100 : ''))}
+        >
+          {pounds(row.feePence)}
+        </button>
+      )}
+    </td>
+  );
+}
+
+function Clients({
+  report,
+  onFee,
+  onLabel,
+}: {
+  report: Report;
+  onFee: (orgKey: string, pence: number | null) => Promise<void>;
+  onLabel: (orgKey: string, label: string) => Promise<void>;
+}) {
+  const [all, setAll] = useState(false);
+  const rows = all ? report.clients : report.clients.slice(0, ROWS_SHOWN);
+  return (
+    <section className="card panel">
+      <div className="panel-head">
+        <h2>Lowest per hour</h2>
+        <span className="meta">worst first</span>
+        {report.clients.length > ROWS_SHOWN && (
+          <button type="button" className="link end" onClick={() => setAll(!all)}>
+            {all ? 'Fewer' : `All ${report.clients.length}`}
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="empty">
+          No client time this month yet. Clients appear as Client 001, Client 002 and so on; you can
+          add your own names, which stay on this computer.
+        </p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: '46%' }}>
+                Client
+              </th>
+              <th scope="col" className="num" style={{ width: '16%' }}>
+                Fee
+              </th>
+              <th scope="col" className="num" style={{ width: '18%' }}>
+                Hours
+              </th>
+              <th scope="col" className="num" style={{ width: '20%' }}>
+                Per hour
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const below = row.perHourPence !== null && row.perHourPence < report.targetPence;
+              return (
+                <tr key={row.orgKey}>
+                  <ClientCell row={row} onLabel={(label) => onLabel(row.orgKey, label)} />
+                  <FeeCell row={row} onFee={(pence) => onFee(row.orgKey, pence)} />
+                  <td className="num">{formatDuration(row.ms)}</td>
+                  <td className={`num rate${below ? ' below' : ''}`}>
+                    {below && <span className="flag" aria-hidden="true" />}
+                    {row.perHourPence === null ? '—' : pounds(row.perHourPence)}
+                    {below && <span className="visually-hidden"> (below target)</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {rows.length > 0 && (
+        <p className="table-note">
+          Click a client to name it, or a fee to change it.
+          {report.current && ' This month counts the share of each fee for the days so far.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function clientOption(c: ClientName): string {
+  return c.label ? `${c.name} · ${c.label}` : c.name;
+}
+
+function CheckRow({
+  item,
+  clients,
+  onAssign,
+  onLeave,
+}: {
+  item: CheckItem;
+  clients: ClientName[];
+  onAssign: (orgKey: string) => Promise<void>;
+  onLeave: () => Promise<void>;
+}) {
+  const [choice, setChoice] = useState(item.suggestion?.orgKey ?? '');
+  const others = clients.filter((c) => c.orgKey !== item.suggestion?.orgKey);
+  const provider = PROVIDER_LABELS[item.provider] ?? item.provider;
+  return (
+    <li>
+      <div className="check-text">
+        <div className="check-head">
+          <span className="check-time">{formatDuration(item.ms)}</span>
+          <span className="check-when">
+            {provider} · {DAY.format(item.start)}
+          </span>
+        </div>
+        <div className="check-why">
+          The page didn’t show the organisation.
+          {item.suggestion && ` Before it: ${clientOption(item.suggestion)}.`}
+        </div>
+      </div>
+      <div className="check-actions">
+        <button type="button" className="small-button" onClick={onLeave}>
+          Leave unplaced
+        </button>
+        <select
+          aria-label="Client to place this time with"
+          value={choice}
+          onChange={(e) => setChoice(e.target.value)}
+        >
+          {!item.suggestion && <option value="">Choose a client</option>}
+          {item.suggestion && (
+            <option value={item.suggestion.orgKey}>{clientOption(item.suggestion)}</option>
+          )}
+          {others.map((c) => (
+            <option key={c.orgKey} value={c.orgKey}>
+              {clientOption(c)}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="small-button dark"
+          disabled={!choice}
+          onClick={() => choice && onAssign(choice)}
+        >
+          Assign
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function Checks({
+  report,
+  onAssign,
+  onLeave,
+}: {
+  report: Report;
+  onAssign: (item: CheckItem, orgKey: string) => Promise<void>;
+  onLeave: (item: CheckItem) => Promise<void>;
+}) {
+  const [all, setAll] = useState(false);
+  const items = all ? report.checks : report.checks.slice(0, CHECKS_SHOWN);
+  return (
+    <section className="card panel" style={{ paddingBottom: 10 }}>
+      <div className="panel-head">
+        <h2>To check</h2>
+        <span className="meta">never given to a client unless you say</span>
+        {report.checks.length > CHECKS_SHOWN && (
+          <button type="button" className="link end" onClick={() => setAll(!all)}>
+            {all ? 'Fewer' : `All ${report.checks.length}`}
+          </button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p className="empty" style={{ marginBottom: 14 }}>
+          Nothing to check. When a page doesn’t show which client it belongs to, the time waits here
+          for you instead of being guessed.
+        </p>
+      ) : (
+        <ul className="checks">
+          {items.map((item) => (
+            <CheckRow
+              key={item.id}
+              item={item}
+              clients={report.allClients}
+              onAssign={(orgKey) => onAssign(item, orgKey)}
+              onLeave={() => onLeave(item)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Tasks({ report }: { report: Report }) {
+  const top = report.byWorkflow.slice(0, TASK_COLOURS.length);
+  const max = top[0]?.ms ?? 0;
+  return (
+    <section className="card panel">
+      <div className="panel-head">
+        <h2>By task</h2>
+        <span className="meta">from the area of the software in use</span>
+      </div>
+      {top.length === 0 ? (
+        <p className="empty">Tasks appear here as time is recorded.</p>
+      ) : (
+        <>
+          <div className="stack" aria-hidden="true">
+            {top.map((t, i) => (
+              <span key={t.workflow} style={{ flex: `${t.ms} 1 0`, background: TASK_COLOURS[i] }} />
+            ))}
+          </div>
+          <ul className="tasks">
+            {top.map((t, i) => (
+              <li key={t.workflow}>
+                <div className="task-line">
+                  <span>{WORKFLOW_LABELS[t.workflow] ?? t.workflow}</span>
+                  <span>{formatDuration(t.ms)}</span>
+                </div>
+                <div className="track">
+                  <div
+                    style={{
+                      width: `${Math.max(2, (t.ms / max) * 100)}%`,
+                      background: TASK_COLOURS[i],
+                    }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function downloadCsv(report: Report) {
+  const blob = new Blob([reportCsv(report)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const d = new Date(report.from);
+  a.href = url;
+  a.download = `mirror-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function Dashboard() {
+  const dbRef = useRef<MirrorDB | null>(null);
+  const [month, setMonth] = useState(() => monthStart(Date.now()));
+  const [report, setReport] = useState<Report | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const db = useCallback(async () => {
+    dbRef.current ??= await openMirrorDB();
+    return dbRef.current;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setReport(await buildReport(await db(), month, Date.now()));
+    setPaused(Boolean((await browser.storage.local.get('paused')).paused));
+  }, [db, month]);
+
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, REFRESH_MS);
+    const onVisible = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refresh]);
+
+  const after = (work: (d: MirrorDB) => Promise<void>) => async () => {
+    await work(await db());
+    await refresh();
+  };
+
+  const send = async (message: Message) => {
+    await browser.runtime.sendMessage(message);
+  };
+
+  const deleteAll = async () => {
+    await send({ type: 'delete-all' });
+    setConfirming(false);
+    await refresh();
+  };
+
+  const thisMonth = monthStart(Date.now());
+
   return (
-    <main>
-      <h1>Mirror dashboard</h1>
-      <p>No activity has been recorded on this device.</p>
-    </main>
+    <div className="page">
+      <header className="top">
+        <span className="wordmark">Mirror</span>
+        <div className="top-right">
+          <span
+            className="label status"
+            style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
+          >
+            <span
+              className={`dot${paused ? '' : ' pulse'}`}
+              style={{ background: paused ? 'var(--mute-2)' : 'var(--green)' }}
+            />
+            {paused ? 'Paused' : 'Recording'}
+          </span>
+          <button
+            type="button"
+            className="small-button"
+            onClick={async () => {
+              await send({ type: paused ? 'resume' : 'pause' });
+              setTimeout(refresh, 300);
+            }}
+          >
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+        </div>
+      </header>
+
+      {report && (
+        <>
+          <div className="title-row">
+            <div>
+              <span className="label" style={{ color: 'var(--mute)' }}>
+                Practice overview · {report.range}
+              </span>
+              <h1>{report.title}</h1>
+            </div>
+            <div className="title-actions">
+              <button
+                type="button"
+                className="button quiet-button icon-button"
+                aria-label="Previous month"
+                onClick={() => setMonth(monthStart(month, -1))}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="button quiet-button icon-button"
+                aria-label="Next month"
+                disabled={month >= thisMonth}
+                onClick={() => setMonth(monthStart(month, 1))}
+              >
+                ›
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={report.clients.length === 0}
+                onClick={() => downloadCsv(report)}
+              >
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          <KpiStrip report={report} onTarget={(p) => after((d) => setTargetPence(d, p))()} />
+
+          <div className="grid">
+            <section className="chart-panel panel">
+              <div className="panel-head">
+                <h2>Hours and effective rate</h2>
+                <span className="meta">six months to {report.title.split(' ')[0]}</span>
+                <div className="legend">
+                  <span>
+                    <span className="swatch-bar" />
+                    Hours
+                  </span>
+                  <span>
+                    <span className="swatch-line" />
+                    Median per hour
+                  </span>
+                  {report.current && <span>* to date</span>}
+                </div>
+              </div>
+              <div className="chart-body">
+                <Chart months={report.months} />
+              </div>
+            </section>
+            <Clients
+              report={report}
+              onFee={(orgKey, pence) => after((d) => setFee(d, orgKey, pence))()}
+              onLabel={(orgKey, label) => after((d) => setLabel(d, orgKey, label))()}
+            />
+          </div>
+
+          <div className="grid">
+            <Checks
+              report={report}
+              onAssign={(item, orgKey) =>
+                after((d) => addResolution(d, { start: item.start, end: item.end, orgKey }))()
+              }
+              onLeave={(item) => after((d) => dismiss(d, item.id))()}
+            />
+            <Tasks report={report} />
+          </div>
+        </>
+      )}
+
+      <footer className="foot">
+        <p>
+          Clients appear as references until you name them; names and fees stay on this computer.
+          Time counts while the browser is in front, you’ve been active in the last 2 minutes, and
+          the tab is an accounting site you enabled. Per hour is the monthly fee divided by observed
+          time, shown once a client has 15 minutes; staff cost is not included.
+        </p>
+        <div className="foot-links">
+          {confirming ? (
+            <span className="confirm" role="alert">
+              Delete every recording, name and fee on this computer? This can’t be undone.
+              <button type="button" className="small-button" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="small-button dark"
+                style={{ background: 'var(--red)' }}
+                onClick={deleteAll}
+              >
+                Delete everything
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="link danger" onClick={() => setConfirming(true)}>
+              Delete all data
+            </button>
+          )}
+        </div>
+      </footer>
+    </div>
   );
 }
 
