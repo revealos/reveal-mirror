@@ -17,14 +17,34 @@ export default defineBackground(() => {
     return dbPromise;
   };
 
-  // Writes are serialised so observations land in the order they happened.
+  type Obs = Parameters<typeof record>[1];
+
+  // Work is serialised so observations land in the order they happened. Code already running in
+  // the queue must call `put` directly: awaiting `write` from inside queued work would wait on
+  // itself.
   let queue: Promise<unknown> = Promise.resolve();
-  const enqueue = (work: () => Promise<unknown>) => {
+  const enqueue = (work: () => Promise<unknown>): void => {
     queue = queue.then(work).catch((error: unknown) => console.error('Mirror:', error));
-    return queue;
   };
-  const write = (observation: Parameters<typeof record>[1]) =>
-    enqueue(async () => record(await db(), observation));
+  /** The last context written per tab, so a page that fires several events is recorded once. */
+  const lastContext = new Map<number, string>();
+  const put = async (observation: Obs) => {
+    if (observation.kind === 'context') {
+      const { ts: _ts, ...rest } = observation;
+      const key = JSON.stringify(rest);
+      if (lastContext.get(observation.tabId) === key) return;
+      lastContext.set(observation.tabId, key);
+    } else if (
+      observation.kind === 'lifecycle' &&
+      observation.event !== 'pause' &&
+      observation.event !== 'resume'
+    ) {
+      // The engine forgets browser state at a start, install or update, so it must be stated again.
+      lastContext.clear();
+    }
+    await record(await db(), observation);
+  };
+  const write = (observation: Obs) => enqueue(() => put(observation));
 
   const hash = async (provider: string, code: string) => {
     const key = await orgKey(await deviceKey(await db()), provider, code);
@@ -56,24 +76,26 @@ export default defineBackground(() => {
     url = undefined;
     const urlKey = page?.urlCode ? await hash(page.provider, page.urlCode) : null;
     const pageKey = page ? ((await pageKeys())[tabId] ?? null) : null;
-    await write(contextObservation(ts, tabId, page, urlKey, pageKey));
+    await put(contextObservation(ts, tabId, page, urlKey, pageKey));
   };
 
   const reportActiveTab = async (windowId: number) => {
     const [tab] = await browser.tabs.query({ active: true, windowId });
     if (tab?.id === undefined) return;
-    await write({ kind: 'activeTab', ts: Date.now(), tabId: tab.id });
+    await put({ kind: 'activeTab', ts: Date.now(), tabId: tab.id });
     await reportTab(tab.id, tab.url);
   };
 
   /** Re-reads the whole browser state, after a restart or when permissions change. */
   const snapshot = async () => {
     const ts = Date.now();
-    const state = await browser.idle.queryState(IDLE_SECONDS);
-    await write({ kind: 'idle', ts, state });
+    // The test build treats the machine as in use: system idle time depends on whoever is at the
+    // keyboard while the tests run.
+    const state = __MIRROR_E2E__ ? 'active' : await browser.idle.queryState(IDLE_SECONDS);
+    await put({ kind: 'idle', ts, state });
     const focused = await browser.windows.getLastFocused().catch(() => null);
     const windowFocused = Boolean(focused?.focused);
-    await write({ kind: 'focus', ts, windowFocused });
+    await put({ kind: 'focus', ts, windowFocused });
     if (focused?.id !== undefined) await reportActiveTab(focused.id);
     // Ask open Xero pages to report their organisation again.
     const tabs = await browser.tabs.query({ url: XERO_HOSTS.map((h) => `https://${h}/*`) });
@@ -87,8 +109,7 @@ export default defineBackground(() => {
   write({ kind: 'lifecycle', ts: Date.now(), event: 'sw-start' });
   enqueue(async () => {
     const stored = await browser.storage.local.get(PAUSED);
-    if (stored[PAUSED])
-      await record(await db(), { kind: 'lifecycle', ts: Date.now(), event: 'pause' });
+    if (stored[PAUSED]) await put({ kind: 'lifecycle', ts: Date.now(), event: 'pause' });
   });
   enqueue(snapshot);
 
@@ -109,6 +130,7 @@ export default defineBackground(() => {
   });
 
   browser.idle.onStateChanged.addListener((state) => {
+    if (__MIRROR_E2E__) return;
     write({ kind: 'idle', ts: Date.now(), state });
   });
 
@@ -124,11 +146,15 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-    if (change.url !== undefined) {
-      // A new page: forget what the previous page reported until this one reports.
+    // Without the "tabs" permission Chrome reports the address only for enabled sites, so a tab
+    // leaving Xero for another site shows up only as a page starting to load. Both mean a new
+    // page: forget what the previous page reported, then classify the tab again. An address
+    // Mirror may not see is reported as no provider.
+    if (change.url !== undefined || change.status === 'loading') {
+      const address = change.url !== undefined ? tab.url : undefined;
       enqueue(async () => {
         await setPageKey(tabId, null);
-        await reportTab(tabId, tab.url);
+        await reportTab(tabId, address);
       });
     }
   });
@@ -136,7 +162,7 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => {
     enqueue(async () => {
       await setPageKey(tabId, null);
-      await write(contextObservation(Date.now(), tabId, null, null, null));
+      await put(contextObservation(Date.now(), tabId, null, null, null));
     });
   });
 
@@ -159,7 +185,7 @@ export default defineBackground(() => {
       // The popup follows the stored flag, so no reply is needed.
       enqueue(async () => {
         await browser.storage.local.set({ [PAUSED]: paused });
-        await record(await db(), { kind: 'lifecycle', ts: Date.now(), event: message.type });
+        await put({ kind: 'lifecycle', ts: Date.now(), event: message.type });
       });
     }
   });

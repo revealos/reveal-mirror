@@ -154,9 +154,9 @@ describe('todaySummary', () => {
     for (const o of log) await record(db, o);
 
     const summary = await todaySummary(db, s(670));
-    expect(summary.activeMs).toBe(660_000);
+    expect(summary.activeMs).toBe(670_000);
     expect(summary.placedMs).toBe(600_000);
-    expect(summary.toCheckMs).toBe(60_000);
+    expect(summary.toCheckMs).toBe(70_000);
     expect(summary.clientCount).toBe(1);
     expect(summary.current).toMatchObject({
       attribution: 'inferred',
@@ -168,8 +168,40 @@ describe('todaySummary', () => {
     expect(earlier.current).toMatchObject({
       clientName: 'Client 001',
       clientLabel: 'Harbour Bakery',
-      msOnClientToday: 540_000,
+      msOnClientToday: 590_000,
     });
+  });
+
+  it('shows nothing as current once the browser has left the enabled site', async () => {
+    const db = await freshDB();
+    const t = new Date(2026, 11, 18, 9, 0, 0).getTime();
+    for (const o of [
+      { kind: 'lifecycle', ts: t, event: 'sw-start' },
+      {
+        kind: 'context',
+        ts: t,
+        tabId: 1,
+        provider: 'xero',
+        orgKey: 'xero.a',
+        workflow: 'sales',
+        source: 'url',
+      },
+      { kind: 'activeTab', ts: t, tabId: 1 },
+      { kind: 'focus', ts: t, windowFocused: true },
+      {
+        kind: 'context',
+        ts: t + 30_000,
+        tabId: 1,
+        provider: null,
+        orgKey: null,
+        workflow: 'other',
+        source: 'none',
+      },
+    ] as Observation[])
+      await record(db, o);
+    const summary = await todaySummary(db, t + 40_000);
+    expect(summary.activeMs).toBe(30_000);
+    expect(summary.current).toBeNull();
   });
 
   it('formats durations', () => {

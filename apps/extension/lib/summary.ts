@@ -3,8 +3,6 @@ import { type ClientRecord, clientRef, type MirrorDB, observationsBetween } from
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
-/** An interval ending this recently is treated as what is happening now. */
-const LIVE_MS = 2 * 60_000;
 
 export interface TodaySummary {
   activeMs: number;
@@ -27,8 +25,13 @@ export function startOfDay(now: number): number {
   return d.getTime();
 }
 
+/**
+ * Intervals up to `to`. When `to` is the present, a checkpoint is added at that moment so time
+ * still being counted runs up to now, and only time still being counted ends exactly at `to`.
+ */
 export async function intervalsFor(db: MirrorDB, from: number, to: number): Promise<Interval[]> {
   const observations = await observationsBetween(db, from - LOOKBACK_MS, to);
+  observations.push({ kind: 'checkpoint', ts: to });
   const resolutions = await db.getAll('resolutions');
   return applyResolutions(buildIntervals(observations), resolutions);
 }
@@ -43,7 +46,7 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
 
   const last = intervals[intervals.length - 1];
   let current: TodaySummary['current'] = null;
-  if (last && now - last.end < LIVE_MS) {
+  if (last && last.end === now) {
     const client = last.orgKey ? clients.get(last.orgKey) : undefined;
     const placed = last.attribution === 'observed' || last.attribution === 'confirmed';
     current = {
