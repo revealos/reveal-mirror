@@ -93,7 +93,7 @@ Some optional future capabilities, such as advanced diagnostic intelligence or R
 integrations, may remain proprietary. The collector's security-relevant behaviour will remain
 independently inspectable.
 
-The repository structure and licensing will be finalised as development progresses.
+The repository structure will be finalised as development progresses.
 
 ## Planned architecture
 
@@ -167,9 +167,7 @@ enquiries, visit [Reveal](https://www.revealos.com).
 
 ## Licence
 
-An open-source licence will be selected and published before the first public source release.
-Until a licence is added, do not assume that this repository grants permission to copy,
-redistribute or commercially reuse its contents.
+Mirror is open source under the [MIT Licence](LICENSE).
 
 ---
 
