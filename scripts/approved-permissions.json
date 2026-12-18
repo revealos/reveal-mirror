@@ -2,6 +2,8 @@
   "permissions": ["storage", "idle", "alarms"],
   "optional_host_permissions": [
     "https://go.xero.com/*",
+    "https://reporting.xero.com/*",
+    "https://payroll.xero.com/*",
     "https://*.freeagent.com/*",
     "https://app.briefcase.so/*",
     "https://qbo.intuit.com/*",

@@ -10,10 +10,13 @@ export default defineConfig({
       'Understand where your practice’s time goes across your accounting software. Measured locally on your device.',
     minimum_chrome_version: '120',
     permissions: ['storage', 'idle', 'alarms'],
-    // Each provider is enabled separately by the user. Host patterns are still to be verified
+    // Each provider is enabled separately by the user; one provider may need several hosts.
+    // Xero is verified against the demo company. The other patterns are still to be checked
     // against live accounts before release; see scripts/approved-permissions.json.
     optional_host_permissions: [
       'https://go.xero.com/*',
+      'https://reporting.xero.com/*',
+      'https://payroll.xero.com/*',
       'https://*.freeagent.com/*',
       'https://app.briefcase.so/*',
       'https://qbo.intuit.com/*',
