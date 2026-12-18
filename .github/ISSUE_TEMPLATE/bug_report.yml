@@ -1,0 +1,52 @@
+name: Bug report
+description: Something is not working as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please do not include client names, financial data, screenshots of accounting software, credentials or full URLs.** Describe the behaviour in general terms instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Switch to …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mirror version
+      placeholder: e.g. 0.1.0
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Google Chrome
+        - Microsoft Edge
+        - Other Chromium browser
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Accounting software involved
+      multiple: true
+      options:
+        - Xero
+        - QuickBooks Online
+        - FreeAgent
+        - Sage Accounting
+        - Briefcase
+        - Not applicable
