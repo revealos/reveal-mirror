@@ -1,5 +1,19 @@
-export const CORE_VERSION = '0.0.0';
+export const CORE_VERSION = '0.1.0';
 
+export { applyResolutions, normalise } from './normalise.ts';
+export type { PageLocation, XeroPage } from './providers/xero.ts';
+export { classifyXero, XERO_HOSTS, xeroCodeFromNavHref } from './providers/xero.ts';
+export type { ClientRate, Rollup } from './rollup.ts';
+export {
+  belowTarget,
+  clientRates,
+  effectiveHourly,
+  MIN_MS_FOR_RATE,
+  medianRate,
+  rollup,
+} from './rollup.ts';
+export type { TimelineOptions } from './timeline.ts';
+export { buildIntervals, canonicalise, DEFAULT_TIMELINE_OPTIONS } from './timeline.ts';
 export type {
   Attribution,
   IdleState,
@@ -7,6 +21,7 @@ export type {
   LifecycleEvent,
   Observation,
   ProviderId,
+  Resolution,
   Timestamp,
   WorkflowId,
 } from './types.ts';
