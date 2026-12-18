@@ -9,14 +9,19 @@ export type WorkflowId =
   | 'purchases'
   | 'reporting'
   | 'tax'
+  | 'payroll'
   | 'contacts'
   | 'settings'
-  | 'other'
-  | 'unknown';
+  | 'other';
 
 /**
  * How a client was assigned to a span of time.
- * `unknown` is a first-class outcome: ambiguous time is never attributed to a guessed client.
+ *
+ * - `observed`: the provider showed which organisation was open.
+ * - `inferred`: the page did not show it, so the last organisation seen in the same tab is
+ *   suggested. Inferred time is kept out of client figures until the user confirms it.
+ * - `confirmed`: the user assigned the time.
+ * - `unknown`: no organisation could be determined. Never attributed to a guessed client.
  */
 export type Attribution = 'observed' | 'inferred' | 'confirmed' | 'unknown';
 
@@ -36,25 +41,35 @@ export type Observation =
       kind: 'context';
       ts: Timestamp;
       tabId: number;
+      /** Null when the tab is not on an enabled provider. */
       provider: ProviderId | null;
       /** Keyed hash of the provider's organisation identifier; null when it cannot be determined. */
       orgKey: string | null;
       workflow: WorkflowId;
-      source: 'url' | 'page' | 'carry';
+      /** Where the organisation identifier was read from. */
+      source: 'url' | 'page' | 'none';
     }
   | { kind: 'focus'; ts: Timestamp; windowFocused: boolean }
   | { kind: 'activeTab'; ts: Timestamp; tabId: number }
-  | { kind: 'idle'; ts: Timestamp; state: IdleState; thresholdSec: number }
+  | { kind: 'idle'; ts: Timestamp; state: IdleState }
   | { kind: 'checkpoint'; ts: Timestamp }
   | { kind: 'lifecycle'; ts: Timestamp; event: LifecycleEvent };
 
-/** A span of active, attributed working time. `end` is exclusive. */
+/** A span of active working time in one provider. `end` is exclusive. */
 export interface Interval {
   id: string;
   start: Timestamp;
   end: Timestamp;
   provider: ProviderId;
+  /** For `inferred` intervals this is the suggested organisation, not a placement. */
   orgKey: string | null;
   workflow: WorkflowId;
   attribution: Attribution;
+}
+
+/** A user's decision to assign a span of time to an organisation. */
+export interface Resolution {
+  start: Timestamp;
+  end: Timestamp;
+  orgKey: string;
 }

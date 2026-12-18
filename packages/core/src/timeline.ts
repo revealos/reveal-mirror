@@ -1,0 +1,187 @@
+import type {
+  Attribution,
+  Interval,
+  Observation,
+  ProviderId,
+  Timestamp,
+  WorkflowId,
+} from './types.ts';
+
+export interface TimelineOptions {
+  /**
+   * Longest gap between two consecutive observations that is still counted. The runtime writes
+   * a checkpoint at least once a minute while recording, so a longer gap means the browser or
+   * the service worker was not running and nothing is known about that time.
+   */
+  maxGapMs: number;
+}
+
+export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = { maxGapMs: 90_000 };
+
+interface TabContext {
+  provider: ProviderId | null;
+  orgKey: string | null;
+  workflow: WorkflowId;
+  /** Last organisation observed in this tab for the same provider, used for `inferred`. */
+  lastSeen: { provider: ProviderId; orgKey: string } | null;
+}
+
+interface State {
+  windowFocused: boolean;
+  idle: 'active' | 'idle' | 'locked';
+  paused: boolean;
+  activeTabId: number | null;
+  tabs: Map<number, TabContext>;
+}
+
+interface SegmentKey {
+  provider: ProviderId;
+  orgKey: string | null;
+  workflow: WorkflowId;
+  attribution: Attribution;
+}
+
+/**
+ * Orders observations deterministically and drops exact duplicates, so that replaying the same
+ * events twice, or in a different order, yields the same timeline.
+ */
+export function canonicalise(observations: readonly Observation[]): Observation[] {
+  const seen = new Map<string, Observation>();
+  for (const o of observations) {
+    const key = canonicalKey(o);
+    if (!seen.has(key)) seen.set(key, o);
+  }
+  return [...seen.entries()]
+    .sort(([ka, a], [kb, b]) => a.ts - b.ts || (ka < kb ? -1 : ka > kb ? 1 : 0))
+    .map(([, o]) => o);
+}
+
+function canonicalKey(o: Observation): string {
+  const entries = Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify(entries);
+}
+
+function freshState(paused: boolean): State {
+  return { windowFocused: false, idle: 'active', paused, activeTabId: null, tabs: new Map() };
+}
+
+function apply(state: State, o: Observation): State {
+  switch (o.kind) {
+    case 'focus':
+      state.windowFocused = o.windowFocused;
+      return state;
+    case 'activeTab':
+      state.activeTabId = o.tabId;
+      return state;
+    case 'idle':
+      state.idle = o.state;
+      return state;
+    case 'checkpoint':
+      return state;
+    case 'lifecycle':
+      if (o.event === 'pause') {
+        state.paused = true;
+        return state;
+      }
+      if (o.event === 'resume') {
+        state.paused = false;
+        return state;
+      }
+      // A restarted service worker has lost the browser state; the runtime re-reports it.
+      return freshState(state.paused);
+    case 'context': {
+      const prev = state.tabs.get(o.tabId);
+      let lastSeen = prev?.lastSeen ?? null;
+      if (o.provider === null || (lastSeen && lastSeen.provider !== o.provider)) lastSeen = null;
+      if (o.provider !== null && o.orgKey !== null)
+        lastSeen = { provider: o.provider, orgKey: o.orgKey };
+      state.tabs.set(o.tabId, {
+        provider: o.provider,
+        orgKey: o.orgKey,
+        workflow: o.workflow,
+        lastSeen,
+      });
+      return state;
+    }
+  }
+}
+
+/** The key time is counted under right now, or null when the time is not counted. */
+function currentKey(state: State): SegmentKey | null {
+  if (
+    !state.windowFocused ||
+    state.idle !== 'active' ||
+    state.paused ||
+    state.activeTabId === null
+  ) {
+    return null;
+  }
+  const tab = state.tabs.get(state.activeTabId);
+  if (!tab || tab.provider === null) return null;
+  if (tab.orgKey !== null) {
+    return {
+      provider: tab.provider,
+      orgKey: tab.orgKey,
+      workflow: tab.workflow,
+      attribution: 'observed',
+    };
+  }
+  if (tab.lastSeen) {
+    return {
+      provider: tab.provider,
+      orgKey: tab.lastSeen.orgKey,
+      workflow: tab.workflow,
+      attribution: 'inferred',
+    };
+  }
+  return { provider: tab.provider, orgKey: null, workflow: tab.workflow, attribution: 'unknown' };
+}
+
+function sameKey(a: SegmentKey, b: SegmentKey): boolean {
+  return (
+    a.provider === b.provider &&
+    a.orgKey === b.orgKey &&
+    a.workflow === b.workflow &&
+    a.attribution === b.attribution
+  );
+}
+
+export function intervalId(start: Timestamp): string {
+  return `i${start.toString(36)}`;
+}
+
+/**
+ * Turns a log of observations into intervals of active time.
+ *
+ * Time counts only while all of these hold: a browser window has focus, the system reports the
+ * user as active, recording is not paused, and the active tab is on an enabled provider.
+ * Time after the last observation, or across a gap longer than `maxGapMs`, is never counted.
+ *
+ * The result is sorted, non-overlapping, and contiguous runs with the same key are merged.
+ */
+export function buildIntervals(
+  observations: readonly Observation[],
+  options: TimelineOptions = DEFAULT_TIMELINE_OPTIONS,
+): Interval[] {
+  const events = canonicalise(observations);
+  const out: Interval[] = [];
+  let state = freshState(false);
+
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i] as Observation;
+    state = apply(state, event);
+    const next = events[i + 1];
+    if (!next || next.ts === event.ts) continue;
+    if (next.ts - event.ts > options.maxGapMs) continue;
+    const key = currentKey(state);
+    if (!key) continue;
+
+    const last = out[out.length - 1];
+    if (last && last.end === event.ts && sameKey(last, key)) {
+      last.end = next.ts;
+    } else {
+      out.push({ id: intervalId(event.ts), start: event.ts, end: next.ts, ...key });
+    }
+  }
+  return out;
+}
