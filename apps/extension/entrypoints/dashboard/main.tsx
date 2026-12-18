@@ -11,6 +11,7 @@ import {
   setLabel,
   setTargetPence,
 } from '../../lib/db.ts';
+import { LiveMark, Lockup } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import {
   buildReport,
@@ -237,7 +238,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={316}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="11"
               fill="#8A8A95"
             >
@@ -248,7 +249,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={338}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="10.5"
               fill="#8A8A95"
             >
@@ -278,7 +279,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={y - 12}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="11"
               fill="#C8C8D0"
             >
@@ -669,16 +670,13 @@ function Dashboard() {
   return (
     <div className="page">
       <header className="top">
-        <span className="wordmark">Mirror</span>
+        <Lockup size="large" />
         <div className="top-right">
           <span
             className="label status"
             style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
           >
-            <span
-              className={`dot${paused ? '' : ' pulse'}`}
-              style={{ background: paused ? 'var(--mute-2)' : 'var(--green)' }}
-            />
+            <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
             {paused ? 'Paused' : 'Recording'}
           </span>
           <button

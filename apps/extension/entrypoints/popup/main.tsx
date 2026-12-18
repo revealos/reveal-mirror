@@ -4,6 +4,7 @@ import { XERO_HOSTS } from '@mirror/core';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
+import { LiveMark, Lockup } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import {
   formatDuration,
@@ -79,12 +80,9 @@ function Popup() {
   return (
     <main className="popup">
       <header className="popup-header">
-        <span className="wordmark">Mirror</span>
+        <Lockup />
         <span className="label status" style={{ color: status.colour }}>
-          <span
-            className={`dot${status.text === 'Recording' ? ' pulse' : ''}`}
-            style={{ background: status.dot }}
-          />
+          <LiveMark on={status.text === 'Recording'} colour={status.dot} />
           {status.text}
         </span>
       </header>
@@ -124,11 +122,9 @@ function Popup() {
         <section className="strip" aria-label="Now recording">
           <div className="now">
             <div className="quiet now-line">
-              <span
-                className={`dot${current && !paused ? ' pulse' : ''}`}
-                style={{
-                  background: current && !paused ? 'var(--green-light)' : 'var(--dark-mute)',
-                }}
+              <LiveMark
+                on={Boolean(current && !paused)}
+                colour={current && !paused ? 'var(--green-light)' : 'var(--dark-mute)'}
               />
               {current && !paused
                 ? `Now · ${PROVIDER_LABELS[current.provider] ?? current.provider} · ${WORKFLOW_LABELS[current.workflow] ?? ''}`

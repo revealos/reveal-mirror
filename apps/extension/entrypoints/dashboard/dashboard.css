@@ -163,7 +163,7 @@ a:hover,
 
 .kpi .sub {
   margin: 14px 0 0;
-  font: 400 11px / 1.4 var(--mono);
+  font: 400 11px / 1.4 var(--sans);
   color: var(--dark-mute);
 }
 
@@ -232,7 +232,7 @@ a:hover,
 }
 
 .meta {
-  font: 400 11px / 1.4 var(--mono);
+  font: 400 11px / 1.4 var(--sans);
   color: var(--mute);
 }
 
@@ -262,8 +262,8 @@ a:hover,
 }
 
 .chart-panel h2 {
-  font: 500 11px / 1 var(--mono);
-  letter-spacing: 0.16em;
+  font: 500 11px / 1 var(--sans);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--green-light);
 }
@@ -278,7 +278,7 @@ a:hover,
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  font: 400 11px / 1.4 var(--mono);
+  font: 400 11px / 1.4 var(--sans);
 }
 
 .legend span {
@@ -336,8 +336,8 @@ a:hover,
 .table thead th {
   border-top: 0;
   padding-top: 0;
-  font: 500 10px / 1 var(--mono);
-  letter-spacing: 0.16em;
+  font: 500 11px / 1 var(--sans);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--mute);
 }
@@ -348,7 +348,7 @@ a:hover,
 
 .table .num {
   text-align: right;
-  font: 500 12px / 1 var(--mono);
+  font: 500 12px / 1 var(--sans);
   white-space: nowrap;
 }
 
@@ -383,8 +383,8 @@ a:hover,
 
 .client-sub {
   margin-top: 4px;
-  font: 500 9.5px / 1.3 var(--mono);
-  letter-spacing: 0.1em;
+  font: 500 10.5px / 1.3 var(--sans);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--mute-2);
 }
@@ -404,14 +404,14 @@ a:hover,
 .cell-input.money {
   width: 84px;
   text-align: right;
-  font-family: var(--mono);
+  font-family: var(--sans);
 }
 
 .add-fee {
   padding: 0;
   border: 0;
   background: none;
-  font: 500 12px / 1 var(--mono);
+  font: 500 12px / 1 var(--sans);
   color: var(--mute);
   cursor: pointer;
   text-decoration: underline;
@@ -429,7 +429,7 @@ a:hover,
 
 .table-note {
   margin: 14px 0 0;
-  font: 400 11px / 1.5 var(--mono);
+  font: 400 11px / 1.5 var(--sans);
   color: var(--mute);
 }
 
@@ -468,8 +468,8 @@ a:hover,
 }
 
 .check-when {
-  font: 500 9.5px / 1 var(--mono);
-  letter-spacing: 0.16em;
+  font: 500 10.5px / 1 var(--sans);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--mute);
 }
@@ -534,7 +534,7 @@ a:hover,
 
 .task-line span:last-child {
   margin-left: auto;
-  font: 500 11.5px / 1 var(--mono);
+  font: 500 11.5px / 1 var(--sans);
 }
 
 .track {
@@ -594,12 +594,6 @@ a:hover,
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pulse {
-    animation: none;
-  }
 }
 
 .title-actions .button:disabled {

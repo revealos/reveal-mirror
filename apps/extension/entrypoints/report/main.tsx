@@ -3,6 +3,7 @@ import './report.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
+import { Lockup } from '../../lib/Mark.tsx';
 import { buildReport, monthStart, pounds, type Report, summaryRows } from '../../lib/report.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
@@ -62,7 +63,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
           <span className="label">Monthly report · {report.range}</span>
           <h1>Time and earnings by client, {report.title}</h1>
         </div>
-        <span className="wordmark">Mirror</span>
+        <Lockup size="large" />
       </header>
 
       <dl className="stats">
@@ -113,7 +114,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
               {rows.map((r) => (
                 <tr key={r.label}>
                   <th scope="row">{r.label}</th>
-                  <td className="mono">{r.software}</td>
+                  <td className="software">{r.software}</td>
                   <td className="num">{formatDuration(r.ms)}</td>
                   {fee(r.feePence)}
                   {rate(
@@ -125,7 +126,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
               {others && (
                 <tr>
                   <th scope="row">{others.label}</th>
-                  <td className="mono">{others.software}</td>
+                  <td className="software">{others.software}</td>
                   <td className="num">{formatDuration(others.ms)}</td>
                   {fee(others.feePence)}
                   {rate(others.perHourPence)}
