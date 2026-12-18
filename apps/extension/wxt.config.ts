@@ -5,7 +5,7 @@ export default defineConfig({
   // Chromium 120+ supports modulepreload natively; Vite's polyfill would add a fetch() call.
   vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   manifest: {
-    name: 'Mirror by Reveal',
+    name: 'Mirror',
     description:
       'Understand where your practice’s time goes across your accounting software. Measured locally on your device.',
     minimum_chrome_version: '120',
