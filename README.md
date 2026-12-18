@@ -151,7 +151,8 @@ instructions and supported platforms will be published when release builds are a
 Security and confidentiality are central to Mirror's design.
 
 If you discover a potential security issue, please **do not** open a public GitHub issue. Report it
-privately through GitHub's [private vulnerability reporting](https://github.com/revealos/reveal-mirror/security/advisories/new).
+privately through GitHub's [private vulnerability reporting](https://github.com/revealos/reveal-mirror/security/advisories/new),
+or email [hello@revealos.com](mailto:hello@revealos.com) with "Security" in the subject.
 
 Please do not share client information, credentials or confidential financial records in public
 issues.
