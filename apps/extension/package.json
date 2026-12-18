@@ -1,0 +1,29 @@
+{
+  "name": "@mirror/extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mirror browser extension for Chrome and Microsoft Edge.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build -b chrome && wxt build -b edge",
+    "zip": "wxt zip -b chrome && wxt zip -b edge",
+    "typecheck": "wxt prepare && tsc -p tsconfig.json",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@mirror/core": "workspace:*",
+    "idb": "8.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@wxt-dev/module-react": "1.2.2",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "5.9.3",
+    "wxt": "0.21.5"
+  }
+}
