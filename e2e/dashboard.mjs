@@ -1,0 +1,220 @@
+// End-to-end check of the dashboard in a real Chrome, run by `pnpm e2e` after the recording test.
+// Loads six months of generated sample activity into the extension's own database, then uses the
+// dashboard as a person would: adds a fee and a name, places time to check, and deletes everything.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { artifacts, launch, sleep, step } from './browser.mjs';
+
+const MIN = 60_000;
+
+/** Small, seeded generator so every run produces the same sample. */
+function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Sample practice: 18 clients, weekday sessions from 1 July to today. */
+function sample(now) {
+  const rand = random(7);
+  const pick = (items) => items[Math.floor(rand() * items.length)];
+  const clients = Array.from({ length: 18 }, (_, i) => ({
+    orgKey: `xero.sample${String(i).padStart(2, '0')}`,
+    ref: i + 1,
+    firstSeen: 0,
+    weight: 1 + rand() * 4,
+  }));
+  const labels = { 2: 'Harbour Bakery', 6: 'Ashby Lettings', 11: 'Kiln & Co' };
+  for (const [i, label] of Object.entries(labels)) clients[i].label = label;
+  const fees = clients
+    .filter((_, i) => i % 5 !== 4)
+    .map((c) => ({ orgKey: c.orgKey, feePence: Math.round(120 + rand() * 480) * 100 }));
+  const workflows = [
+    ...Array(5).fill('bank_reconciliation'),
+    ...Array(2).fill('sales'),
+    ...Array(2).fill('purchases'),
+    'reporting',
+    'reporting',
+    'tax',
+    'payroll',
+    'contacts',
+  ];
+  const totalWeight = clients.reduce((s, c) => s + c.weight, 0);
+  const pickClient = () => {
+    let r = rand() * totalWeight;
+    for (const c of clients) {
+      r -= c.weight;
+      if (r <= 0) return c;
+    }
+    return clients[0];
+  };
+
+  const observations = [];
+  const today = new Date(now);
+  for (let d = new Date(today.getFullYear(), 6, 1); d < today; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+    let t = new Date(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      9,
+      Math.floor(rand() * 40),
+    ).getTime();
+    const sessions = 4 + Math.floor(rand() * 3);
+    for (let s = 0; s < sessions && t < now - 2 * 3_600_000; s++) {
+      const client = pickClient();
+      const minutes = 15 + Math.floor(rand() * 55);
+      observations.push(
+        { kind: 'lifecycle', ts: t, event: 'sw-start' },
+        { kind: 'idle', ts: t, state: 'active' },
+        { kind: 'focus', ts: t, windowFocused: true },
+        { kind: 'activeTab', ts: t, tabId: 1 },
+        {
+          kind: 'context',
+          ts: t,
+          tabId: 1,
+          provider: 'xero',
+          orgKey: client.orgKey,
+          workflow: pick(workflows),
+          source: 'url',
+        },
+      );
+      for (let m = 1; m <= minutes; m++) observations.push({ kind: 'checkpoint', ts: t + m * MIN });
+      t += minutes * MIN;
+      // Now and then a page that does not show the organisation follows.
+      if (rand() < 0.08) {
+        const extra = 10 + Math.floor(rand() * 40);
+        observations.push({
+          kind: 'context',
+          ts: t,
+          tabId: 1,
+          provider: 'xero',
+          orgKey: null,
+          workflow: 'transactions',
+          source: 'none',
+        });
+        for (let m = 1; m <= extra; m++) observations.push({ kind: 'checkpoint', ts: t + m * MIN });
+        t += extra * MIN;
+      }
+      observations.push({ kind: 'focus', ts: t, windowFocused: false });
+      t += (5 + Math.floor(rand() * 25)) * MIN;
+    }
+  }
+  return {
+    observations,
+    clients: clients.map(({ weight: _, ...c }) => c),
+    fees,
+  };
+}
+
+const { browser, id } = await launch();
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+  await page.goto(`chrome-extension://${id}/dashboard.html`);
+  await page.waitForSelector('h1');
+
+  step('empty dashboard');
+  assert.match(await page.$eval('.panel .empty', (e) => e.textContent), /Months appear here/);
+
+  step('loading six months of sample activity');
+  const data = sample(Date.now());
+  await page.evaluate(
+    (data) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('mirror');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['observations', 'clients', 'fees'], 'readwrite');
+          for (const o of data.observations) tx.objectStore('observations').add(o);
+          for (const c of data.clients) tx.objectStore('clients').put(c);
+          for (const f of data.fees) tx.objectStore('fees').put(f);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    data,
+  );
+  step(`${data.observations.length} observations stored`);
+  await page.reload();
+  await page.waitForSelector('.table tbody tr');
+  await sleep(500);
+  await page.screenshot({ path: join(artifacts, 'dashboard.png'), fullPage: true });
+
+  const text = (selector) => page.$eval(selector, (e) => e.textContent ?? '');
+  const kpis = await page.$$eval('.kpi', (els) => els.map((e) => e.textContent));
+  assert.match(kpis[1], /£\d+median/, 'median per hour shown');
+  assert.match(kpis[2], /\d+of \d+ clients/, 'below target shown');
+  assert.equal(
+    await page.$$eval('.chart-body circle', (els) => els.length),
+    6,
+    'six months plotted',
+  );
+
+  step('naming a client');
+  await page.click('.table tbody tr .client-name');
+  await page.keyboard.type('Northgate Dental');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.textContent?.includes('Northgate Dental'));
+
+  step('adding a fee');
+  await page.click('.panel-head .link.end');
+  await page.waitForFunction(() => document.querySelectorAll('.table tbody tr').length > 8);
+  const before = (await page.$$('.add-fee')).length;
+  assert(before > 0, 'some clients have no fee');
+  await page.click('.add-fee');
+  await page.keyboard.type('350');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((n) => document.querySelectorAll('.add-fee').length < n, {}, before);
+
+  step('placing time to check');
+  const toCheck = await text('.kpi:nth-child(4) .value');
+  const items = await page.$$eval('.checks li', (els) => els.length);
+  assert(items > 0, 'there is time to check');
+  await page.select(
+    '.checks li select',
+    await page.$eval('.checks li select option:last-child', (o) => o.value),
+  );
+  await page.click('.checks li .small-button.dark');
+  await page.waitForFunction(
+    (t) => document.querySelector('.kpi:nth-child(4) .value')?.textContent !== t,
+    {},
+    toCheck,
+  );
+  step(`to check went from ${toCheck} to ${await text('.kpi:nth-child(4) .value')}`);
+
+  step('previous month');
+  const title = await text('h1');
+  await page.click('[aria-label="Previous month"]');
+  await page.waitForFunction((t) => document.querySelector('h1')?.textContent !== t, {}, title);
+  step(`now showing ${await text('h1')}`);
+  await page.click('[aria-label="Next month"]');
+  await page.waitForFunction((t) => document.querySelector('h1')?.textContent === t, {}, title);
+
+  step('deleting everything');
+  await page.click('.link.danger');
+  await page.click('.confirm .small-button.dark');
+  await page.waitForFunction(() => document.querySelectorAll('.table tbody tr').length === 0);
+  const left = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('mirror');
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['clients', 'fees', 'meta'], 'readonly');
+          const c = tx.objectStore('clients').count();
+          const f = tx.objectStore('fees').count();
+          tx.oncomplete = () => resolve({ clients: c.result, fees: f.result });
+        };
+      }),
+  );
+  assert.deepEqual(left, { clients: 0, fees: 0 }, 'clients and fees deleted');
+  await page.screenshot({ path: join(artifacts, 'dashboard-after-delete.png') });
+  console.log('PASS');
+} finally {
+  await browser.close();
+}
