@@ -1,0 +1,144 @@
+body {
+  width: 360px;
+}
+
+.popup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px 14px;
+}
+
+.popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.now {
+  padding: 18px 18px 16px;
+}
+
+.now-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.now-client {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.client {
+  font: 600 19px / 1.1 var(--sans);
+  letter-spacing: -0.02em;
+}
+
+.client.unplaced {
+  color: var(--amber-on-dark);
+}
+
+.client.idle {
+  color: var(--dark-mute);
+}
+
+.client-label {
+  font-size: 12.5px;
+  color: var(--dark-mute);
+}
+
+.now-time {
+  margin-top: 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.now-time .big {
+  font: 600 40px / 1 var(--sans);
+  letter-spacing: -0.04em;
+}
+
+.hairlines.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stat {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setup h1 {
+  margin: 0;
+  font: 600 18px / 1.25 var(--sans);
+  letter-spacing: -0.02em;
+}
+
+.setup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.setup li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.setup-note {
+  margin: 0;
+  font: 400 11px / 1.5 var(--mono);
+  color: var(--mute);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.actions .row {
+  display: flex;
+  gap: 8px;
+}
+
+.actions .button {
+  flex: 1 1 0;
+}
+
+.actions .button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.footnote {
+  margin: 0;
+  text-align: center;
+  font: 400 10.5px / 1.4 var(--mono);
+  color: var(--mute);
+}

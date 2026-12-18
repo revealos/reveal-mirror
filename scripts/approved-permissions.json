@@ -10,6 +10,16 @@
     "https://app.qbo.intuit.com/*",
     "https://accounting.sage.com/*"
   ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://go.xero.com/*",
+        "https://reporting.xero.com/*",
+        "https://payroll.xero.com/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "forbidden": [
     "tabs",
     "webNavigation",
