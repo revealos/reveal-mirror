@@ -1,0 +1,180 @@
+import 'fake-indexeddb/auto';
+import type { Observation } from '@mirror/core';
+import { describe, expect, it } from 'vitest';
+import { contextObservation, resolvePage } from './context.ts';
+import {
+  clientRef,
+  DB_NAME,
+  deleteEverything,
+  deviceKey,
+  ensureClient,
+  observationsBetween,
+  openMirrorDB,
+  record,
+  setLabel,
+} from './db.ts';
+import { orgKey } from './hash.ts';
+import { formatDuration, todaySummary } from './summary.ts';
+
+let n = 0;
+const freshDB = () => openMirrorDB(`${DB_NAME}-test-${++n}`);
+
+describe('orgKey', () => {
+  it('is stable for one device and differs between devices', async () => {
+    const a = new Uint8Array(32).fill(1);
+    const b = new Uint8Array(32).fill(2);
+    const k1 = await orgKey(a, 'xero', '!K7PQ!');
+    expect(k1).toMatch(/^xero\.[A-Za-z0-9_-]{16}$/);
+    expect(await orgKey(a, 'xero', '!K7PQ!')).toBe(k1);
+    expect(await orgKey(b, 'xero', '!K7PQ!')).not.toBe(k1);
+    expect(await orgKey(a, 'xero', '!K7PR!')).not.toBe(k1);
+  });
+
+  it('never contains the original code', async () => {
+    const k = await orgKey(new Uint8Array(32), 'xero', '!K7PQ!');
+    expect(k).not.toContain('K7PQ');
+  });
+});
+
+describe('resolvePage', () => {
+  it('keeps only provider, code and area of work', () => {
+    expect(resolvePage('https://go.xero.com/app/!K7PQ!/bills/list/draft?x=1')).toEqual({
+      provider: 'xero',
+      urlCode: '!K7PQ!',
+      workflow: 'purchases',
+    });
+  });
+
+  it('ignores pages that are not enabled providers', () => {
+    expect(resolvePage('https://example.com/app/!K7PQ!/x')).toBeNull();
+    expect(resolvePage(undefined)).toBeNull();
+    expect(resolvePage('chrome://newtab/')).toBeNull();
+  });
+
+  it('prefers the address, then the page, then unknown', () => {
+    const page = resolvePage('https://go.xero.com/BankRec/BankRec.aspx');
+    expect(contextObservation(1, 7, page, 'u', 'p')).toMatchObject({ orgKey: 'u', source: 'url' });
+    expect(contextObservation(1, 7, page, null, 'p')).toMatchObject({
+      orgKey: 'p',
+      source: 'page',
+    });
+    expect(contextObservation(1, 7, page, null, null)).toMatchObject({
+      orgKey: null,
+      source: 'none',
+    });
+    expect(contextObservation(1, 7, null, null, 'p')).toMatchObject({
+      provider: null,
+      orgKey: null,
+    });
+  });
+});
+
+describe('local database', () => {
+  it('stores observations and reads them back by time', async () => {
+    const db = await freshDB();
+    for (const ts of [30, 10, 20]) await record(db, { kind: 'checkpoint', ts });
+    expect((await observationsBetween(db, 10, 30)).map((o) => o.ts)).toEqual([10, 20]);
+  });
+
+  it('keeps one device key', async () => {
+    const db = await freshDB();
+    const k = await deviceKey(db);
+    expect(k).toHaveLength(32);
+    expect(await deviceKey(db)).toEqual(k);
+  });
+
+  it('numbers clients in order of first sight and keeps labels local', async () => {
+    const db = await freshDB();
+    expect((await ensureClient(db, 'xero.a', 1)).ref).toBe(1);
+    expect((await ensureClient(db, 'xero.b', 2)).ref).toBe(2);
+    expect((await ensureClient(db, 'xero.a', 3)).ref).toBe(1);
+    await setLabel(db, 'xero.b', '  Harbour Bakery  ');
+    expect((await db.get('clients', 'xero.b'))?.label).toBe('Harbour Bakery');
+    await setLabel(db, 'xero.b', '');
+    expect((await db.get('clients', 'xero.b'))?.label).toBeUndefined();
+    expect(clientRef(7)).toBe('Client 007');
+  });
+
+  it('deletes everything, including the device key', async () => {
+    const db = await freshDB();
+    await deviceKey(db);
+    await record(db, { kind: 'checkpoint', ts: 1 });
+    await ensureClient(db, 'xero.a', 1);
+    await deleteEverything(db);
+    expect(await db.count('observations')).toBe(0);
+    expect(await db.count('clients')).toBe(0);
+    expect(await db.get('meta', 'deviceKey')).toBeUndefined();
+  });
+
+  it('survives being closed and reopened, as after a worker restart', async () => {
+    const name = `${DB_NAME}-restart`;
+    const first = await openMirrorDB(name);
+    await record(first, { kind: 'checkpoint', ts: 5 });
+    first.close();
+    const second = await openMirrorDB(name);
+    expect(await second.count('observations')).toBe(1);
+  });
+});
+
+describe('todaySummary', () => {
+  it('reports today’s time and what is happening now', async () => {
+    const db = await freshDB();
+    const day = new Date(2026, 11, 18, 9, 0, 0).getTime();
+    const s = (sec: number) => day + sec * 1000;
+    const client = await ensureClient(db, 'xero.a', day);
+    await setLabel(db, client.orgKey, 'Harbour Bakery');
+    const log: Observation[] = [
+      { kind: 'lifecycle', ts: s(0), event: 'sw-start' },
+      {
+        kind: 'context',
+        ts: s(0),
+        tabId: 1,
+        provider: 'xero',
+        orgKey: 'xero.a',
+        workflow: 'bank_reconciliation',
+        source: 'url',
+      },
+      { kind: 'activeTab', ts: s(0), tabId: 1 },
+      { kind: 'focus', ts: s(0), windowFocused: true },
+      ...Array.from(
+        { length: 10 },
+        (_, i): Observation => ({ kind: 'checkpoint', ts: s(60 * (i + 1)) }),
+      ),
+      {
+        kind: 'context',
+        ts: s(600),
+        tabId: 1,
+        provider: 'xero',
+        orgKey: null,
+        workflow: 'transactions',
+        source: 'none',
+      },
+      { kind: 'checkpoint', ts: s(660) },
+    ];
+    for (const o of log) await record(db, o);
+
+    const summary = await todaySummary(db, s(670));
+    expect(summary.activeMs).toBe(660_000);
+    expect(summary.placedMs).toBe(600_000);
+    expect(summary.toCheckMs).toBe(60_000);
+    expect(summary.clientCount).toBe(1);
+    expect(summary.current).toMatchObject({
+      attribution: 'inferred',
+      clientName: null,
+      workflow: 'transactions',
+    });
+
+    const earlier = await todaySummary(db, s(590));
+    expect(earlier.current).toMatchObject({
+      clientName: 'Client 001',
+      clientLabel: 'Harbour Bakery',
+      msOnClientToday: 540_000,
+    });
+  });
+
+  it('formats durations', () => {
+    expect(formatDuration(0)).toBe('0m');
+    expect(formatDuration(42 * 60_000)).toBe('42m');
+    expect(formatDuration(192 * 60_000)).toBe('3h 12m');
+  });
+});

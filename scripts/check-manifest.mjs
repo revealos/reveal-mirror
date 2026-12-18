@@ -46,14 +46,39 @@ for (const target of targets) {
       `unexpected optional_permissions ${JSON.stringify(manifest.optional_permissions)}`,
     );
   }
-  if (manifest.content_scripts?.length) {
-    fail(target, 'content_scripts are not approved');
+  // Each content script must match an approved entry exactly: same hosts, same timing, top
+  // frame only, isolated world, no styles. Every host must also be an optional host permission,
+  // so the script runs only where the user has enabled that provider.
+  const scripts = manifest.content_scripts ?? [];
+  const allowed = approved.content_scripts ?? [];
+  if (scripts.length !== allowed.length) {
+    fail(target, `expected ${allowed.length} content script(s), found ${scripts.length}`);
+  }
+  for (const script of scripts) {
+    const match = allowed.find(
+      (a) => sameSet(script.matches, a.matches) && (script.run_at ?? 'document_idle') === a.run_at,
+    );
+    if (!match)
+      fail(target, `content script for ${JSON.stringify(script.matches)} is not approved`);
+    if (script.all_frames || script.match_about_blank || script.css?.length) {
+      fail(target, 'content scripts must run in the top frame only and inject no styles');
+    }
+    if (script.world && script.world !== 'ISOLATED') {
+      fail(target, 'content scripts must run in the isolated world');
+    }
+    if ((script.js ?? []).length !== 1) fail(target, 'each content script must be a single file');
+    for (const host of script.matches ?? []) {
+      if (!(manifest.optional_host_permissions ?? []).includes(host)) {
+        fail(target, `content script host ${host} is not an optional host permission`);
+      }
+    }
   }
   for (const term of approved.forbidden) {
     if (raw.includes(`"${term}"`))
       fail(target, `forbidden permission "${term}" appears in the manifest`);
   }
-  if (failures === before) console.log(`✓ ${target}: manifest permissions match the approved set`);
+  if (failures === before)
+    console.log(`✓ ${target}: manifest permissions and content scripts match the approved set`);
 }
 
 process.exit(failures === 0 ? 0 : 1);

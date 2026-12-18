@@ -13,6 +13,8 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/space-grotesk": "5.3.1",
     "@mirror/core": "workspace:*",
     "idb": "8.0.4",
     "react": "19.3.1",
