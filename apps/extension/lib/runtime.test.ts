@@ -205,8 +205,15 @@ describe('todaySummary', () => {
   });
 
   it('formats durations', () => {
-    expect(formatDuration(0)).toBe('0m');
-    expect(formatDuration(42 * 60_000)).toBe('42m');
+    expect(formatDuration(0)).toBe('0s');
+    expect(formatDuration(45_400)).toBe('45s');
+    expect(formatDuration(225_000)).toBe('3m 45s');
+    expect(formatDuration(42 * 60_000 + 5_000)).toBe('42m 05s');
+    expect(formatDuration(3_599_999)).toBe('59m 59s');
     expect(formatDuration(192 * 60_000)).toBe('3h 12m');
+    // From an hour up, to the nearest minute rather than always down.
+    expect(formatDuration(192 * 60_000 + 40_000)).toBe('3h 13m');
+    expect(formatDuration(3_600_000 + 20_000)).toBe('1h 00m');
+    expect(formatDuration(-5)).toBe('0s');
   });
 });

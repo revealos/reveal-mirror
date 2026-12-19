@@ -12,8 +12,11 @@ import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
 import { todaySummary } from '../lib/summary.ts';
 
-/** Seconds without input before the system reports the user as idle. */
-const IDLE_SECONDS = 120;
+/**
+ * Seconds without any keyboard or mouse input, anywhere on the computer, before the user counts as
+ * away. Generous, because reading a report or a bank statement involves long spells without input.
+ */
+const IDLE_SECONDS = 600;
 const CHECKPOINT_ALARM = 'checkpoint';
 const PAGE_KEYS = 'pageKeys';
 const PAUSED = 'paused';

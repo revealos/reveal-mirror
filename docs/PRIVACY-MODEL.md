@@ -35,8 +35,9 @@ permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`
 
 ## What is observed
 
-While recording is on, Mirror considers only the tab you are actively using, in the window that
-has focus, on an application you have enabled. From that tab it derives:
+While recording is on, Mirror considers only the open tab in your browser, and only when it is on
+an application you have enabled. Time keeps counting while you work in another app beside it, and
+stops after 10 minutes without keyboard or mouse use, or when you lock your screen. From that tab it derives:
 
 - which supported application is in use;
 - the broad area of work, such as bank reconciliation or reporting, derived from the page address;

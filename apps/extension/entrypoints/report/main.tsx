@@ -179,9 +179,9 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
       <section className="method">
         <h2>How this was measured</h2>
         <p>
-          Time counts only while the browser is in front, the person has been active in the last 2
-          minutes, and the open tab is an accounting site enabled in Mirror. Background tabs never
-          count.
+          Time counts while the open tab in the browser is an accounting site enabled in Mirror,
+          including while the person works in another app beside it. It stops after 10 minutes
+          without keyboard or mouse use, or when the screen is locked. Background tabs never count.
         </p>
         <p>
           Clients are identified from the software’s own web address or, where that is missing, a

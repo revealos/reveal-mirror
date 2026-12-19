@@ -1,22 +1,13 @@
 import type { ReactNode } from 'react';
+import { DurationFigure } from './DurationFigure.tsx';
 import { LiveMark, Lockup } from './Mark.tsx';
 import { formatDuration, PROVIDER_LABELS, type TodaySummary, WORKFLOW_LABELS } from './summary.ts';
 
 function Duration({ ms, warn = false }: { ms: number; warn?: boolean }) {
-  const minutes = Math.floor(ms / 60_000);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
   const style = warn && ms > 0 ? { color: 'var(--amber-on-dark)' } : undefined;
   return (
     <span className="figure">
-      {h > 0 && (
-        <>
-          <span style={style}>{h}</span>
-          <span className="unit">h</span>
-        </>
-      )}
-      <span style={style}>{h > 0 ? String(m).padStart(2, '0') : m}</span>
-      <span className="unit">m</span>
+      <DurationFigure ms={ms} style={style} />
     </span>
   );
 }

@@ -3,6 +3,7 @@ import '../../lib/theme.css';
 import './dashboard.css';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addResolution,
   dismiss,
@@ -40,20 +41,6 @@ function parsePounds(text: string): number | null {
   const cleaned = text.replace(/[£,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   return Math.round(Number(cleaned) * 100);
-}
-
-function HoursMinutes({ ms, accent }: { ms: number; accent?: string }) {
-  const minutes = Math.floor(ms / 60_000);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return (
-    <>
-      <span className={accent}>{h}</span>
-      <span className="unit">h</span>
-      <span className={accent}>{String(m).padStart(2, '0')}</span>
-      <span className="unit">m</span>
-    </>
-  );
 }
 
 /** A value that turns into a text box when clicked. Enter or leaving the box saves it. */
@@ -94,7 +81,7 @@ function KpiStrip({
         <div className="kpi">
           <dt>Observed hours</dt>
           <dd className="value">
-            <HoursMinutes ms={report.activeMs} />
+            <DurationFigure ms={report.activeMs} />
           </dd>
           <dd className="sub">
             <span className="green">{formatDuration(report.placedMs)}</span> placed with a client
@@ -163,7 +150,7 @@ function KpiStrip({
         <div className="kpi">
           <dt>To check</dt>
           <dd className="value">
-            <HoursMinutes ms={report.toCheckMs} accent={report.toCheckMs > 0 ? 'amber' : ''} />
+            <DurationFigure ms={report.toCheckMs} className={report.toCheckMs > 0 ? 'amber' : ''} />
           </dd>
           <dd className="sub">Kept out of client figures</dd>
         </div>
@@ -826,9 +813,10 @@ function Dashboard() {
       <footer className="foot">
         <p>
           Clients appear as references until you name them; names and fees stay on this computer.
-          Time counts while the browser is in front, you’ve been active in the last 2 minutes, and
-          the tab is an accounting site you enabled. Per hour is the monthly fee divided by observed
-          time, shown once a client has 15 minutes; staff cost is not included.
+          Time counts while the open tab in your browser is an accounting site you enabled, even
+          when you are working in another app beside it. It stops after 10 minutes with no keyboard
+          or mouse use, or when you lock your screen. Per hour is the monthly fee divided by
+          observed time, shown once a client has 15 minutes; staff cost is not included.
         </p>
         <div className="foot-links">
           <button

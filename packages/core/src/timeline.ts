@@ -27,7 +27,6 @@ interface TabContext {
 }
 
 interface State {
-  windowFocused: boolean;
   idle: 'active' | 'idle' | 'locked';
   paused: boolean;
   activeTabId: number | null;
@@ -62,13 +61,14 @@ function canonicalKey(o: Observation): string {
 }
 
 function freshState(paused: boolean): State {
-  return { windowFocused: false, idle: 'active', paused, activeTabId: null, tabs: new Map() };
+  return { idle: 'active', paused, activeTabId: null, tabs: new Map() };
 }
 
 function apply(state: State, o: Observation): State {
   switch (o.kind) {
     case 'focus':
-      state.windowFocused = o.windowFocused;
+      // Kept in the log, but whether the browser is in front does not stop the clock: people work
+      // in Xero alongside a spreadsheet or an email. Idle detection and screen lock do that.
       return state;
     case 'activeTab':
       state.activeTabId = o.tabId;
@@ -108,12 +108,7 @@ function apply(state: State, o: Observation): State {
 
 /** The key time is counted under right now, or null when the time is not counted. */
 function currentKey(state: State): SegmentKey | null {
-  if (
-    !state.windowFocused ||
-    state.idle !== 'active' ||
-    state.paused ||
-    state.activeTabId === null
-  ) {
+  if (state.idle !== 'active' || state.paused || state.activeTabId === null) {
     return null;
   }
   const tab = state.tabs.get(state.activeTabId);
@@ -153,8 +148,8 @@ export function intervalId(start: Timestamp): string {
 /**
  * Turns a log of observations into intervals of active time.
  *
- * Time counts only while all of these hold: a browser window has focus, the system reports the
- * user as active, recording is not paused, and the active tab is on an enabled provider.
+ * Time counts only while all of these hold: the system reports the user as active (whether or
+ * not the browser is in front), recording is not paused, and the active tab is on an enabled provider.
  * Time after the last observation, or across a gap longer than `maxGapMs`, is never counted.
  *
  * The result is sorted, non-overlapping, and contiguous runs with the same key are merged.
