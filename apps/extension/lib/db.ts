@@ -59,6 +59,12 @@ export async function observationsBetween(
   return db.getAllFromIndex('observations', 'ts', IDBKeyRange.bound(from, to, false, true));
 }
 
+/** When Mirror first recorded anything, or null before it has. */
+export async function firstRecordedAt(db: MirrorDB): Promise<number | null> {
+  const cursor = await db.transaction('observations').store.index('ts').openCursor();
+  return cursor?.value.ts ?? null;
+}
+
 /** The device key for hashing organisation identifiers, created on first use. */
 export async function deviceKey(db: MirrorDB): Promise<Uint8Array> {
   const tx = db.transaction('meta', 'readwrite');

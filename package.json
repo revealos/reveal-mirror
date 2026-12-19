@@ -13,8 +13,8 @@
     "test": "vitest run",
     "build": "pnpm --filter @mirror/extension build",
     "check:manifest": "node scripts/check-manifest.mjs",
-    "check:no-network": "node scripts/check-no-network.mjs",
-    "e2e": "MIRROR_E2E=1 pnpm --filter @mirror/extension exec wxt build -b chrome && node e2e/record.mjs && node e2e/panel.mjs && node e2e/dashboard.mjs"
+    "check:network": "node scripts/check-network.mjs",
+    "e2e": "MIRROR_E2E=1 pnpm --filter @mirror/extension exec wxt build -b chrome && node e2e/record.mjs && node e2e/panel.mjs && node e2e/dashboard.mjs && node e2e/requests.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

@@ -1,0 +1,173 @@
+import '../../lib/fonts.css';
+import '../../lib/theme.css';
+import '../dashboard/dashboard.css';
+import '../../lib/pages.css';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { type ContactDetails, clearContact, loadContact } from '../../lib/contact.ts';
+import { type InvitationState, loadInvitations, saveInvitations } from '../../lib/invitations.ts';
+import { LINKS } from '../../lib/links.ts';
+import { type LogEntry, REQUESTS_URL, requestLog } from '../../lib/net/requests.ts';
+import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
+import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
+import { useDb } from '../../lib/useDb.ts';
+
+const WHEN = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function Settings() {
+  const db = useDb();
+  const [contact, setContact] = useState<ContactDetails | null>(null);
+  const [invitations, setInvitations] = useState<InvitationState | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [sheet, setSheet] = useState<SheetRequest | null>(null);
+
+  const refresh = useCallback(async () => {
+    const d = await db();
+    setContact(await loadContact(d));
+    setInvitations(await loadInvitations(d));
+    setLog(await requestLog(d));
+  }, [db]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const change = async (patch: Partial<InvitationState>) => {
+    if (!invitations) return;
+    const next = { ...invitations, ...patch };
+    setInvitations(next);
+    await saveInvitations(await db(), next);
+  };
+
+  return (
+    <div className="page narrow">
+      <PageHeader
+        current="settings"
+        onDiscuss={() => setSheet({ kind: 'review', mode: 'video', source: 'help-menu' })}
+      />
+      <h1 className="page-title">Settings</h1>
+
+      <section className="card setting" aria-labelledby="contact">
+        <h2 id="contact">Your contact details on this computer</h2>
+        {contact ? (
+          <>
+            <div className="setting-row">
+              <span>
+                {[contact.name, contact.email, contact.practice, contact.phone]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <button
+                type="button"
+                className="small-button"
+                onClick={async () => {
+                  await clearContact(await db());
+                  await refresh();
+                }}
+              >
+                Clear from this computer
+              </button>
+            </div>
+            <span className="hint">
+              Kept only so you don’t retype them. Reveal holds what you sent with each request; to
+              have that deleted, write to <a href={`mailto:${LINKS.email}`}>{LINKS.email}</a>.
+            </span>
+          </>
+        ) : (
+          <span style={{ color: 'var(--mute)' }}>None stored.</span>
+        )}
+      </section>
+
+      <section className="card setting" aria-labelledby="suggestions">
+        <h2 id="suggestions">Suggestions from Reveal</h2>
+        {invitations && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={invitations.on}
+                onChange={(e) => change({ on: e.target.checked })}
+              />
+              Show an occasional invitation, such as a free review. At most one a week.
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!invitations.bandHidden}
+                onChange={(e) => change({ bandHidden: !e.target.checked })}
+              />
+              Show Reveal at the foot of the dashboard
+            </label>
+          </>
+        )}
+        <span className="hint">
+          Help, the footer and the report footer always link to Reveal. Email newsletters are
+          managed from the link in any Reveal email.
+        </span>
+      </section>
+
+      <section className="card setting" aria-labelledby="requests">
+        <h2 id="requests">Requests Mirror has made</h2>
+        {log.length === 0 ? (
+          <span style={{ color: 'var(--mute)' }}>
+            None. Mirror has not contacted anyone from this computer.
+          </span>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">To</th>
+                <th scope="col">What</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {log.map((e) => (
+                <tr key={`${e.at}-${e.what}`}>
+                  <th scope="row">{WHEN.format(e.at)}</th>
+                  <td>{e.host}</td>
+                  <td>{e.what}</td>
+                  <td>{e.result}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <span className="hint">
+          {new URL(REQUESTS_URL).host} is the only address Mirror can contact, and only when you
+          press Send on a request. Requests are listed here for 90 days. The check is in{' '}
+          <a href={LINKS.source} target="_blank" rel="noreferrer">
+            Mirror’s public source code
+          </a>
+          .
+        </span>
+      </section>
+
+      <SiteFooter />
+      <RequestSheet
+        request={sheet}
+        db={db}
+        onClose={() => {
+          setSheet(null);
+          refresh();
+        }}
+      />
+    </div>
+  );
+}
+
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <Settings />
+    </StrictMode>,
+  );
+}

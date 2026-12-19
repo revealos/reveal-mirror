@@ -77,6 +77,13 @@ for (const target of targets) {
   if (manifest.web_accessible_resources?.length) {
     fail(target, 'web_accessible_resources must be empty');
   }
+  // The only connection extension pages may open is the one in the approved list.
+  if (manifest.content_security_policy?.extension_pages !== approved.extension_pages_csp) {
+    fail(target, 'the extension pages content security policy does not match the approved one');
+  }
+  if (manifest.content_security_policy?.sandbox) {
+    fail(target, 'no sandboxed pages are approved');
+  }
   if (manifest.action?.default_popup) {
     fail(target, 'the toolbar button must open the panel, so it has no default popup');
   }

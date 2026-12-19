@@ -12,8 +12,8 @@ import { csvCell, pounds } from '../../lib/report.ts';
 const MAX_BYTES = 1_000_000;
 
 /** Saves text as a file the user downloads. Nothing is sent anywhere. */
-export function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+export function download(name: string, text: string, type = 'text/csv;charset=utf-8'): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

@@ -208,6 +208,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
           </span>
           Mirror by Reveal
         </span>
+        <span>Measured on this computer. Free for any practice at revealos.com/mirror</span>
         <span>Generated {GENERATED.format(Date.now())}</span>
       </footer>
     </article>

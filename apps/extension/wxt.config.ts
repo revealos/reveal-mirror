@@ -10,6 +10,9 @@ const XERO_TEST_HOSTS = [
   'https://payroll.xero.com/*',
 ];
 
+const EXTENSION_PAGES_CSP =
+  "script-src 'self'; object-src 'self'; connect-src https://api.revealos.com/mirror/v1/requests";
+
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   hooks: {
@@ -47,5 +50,8 @@ export default defineConfig({
       'https://accounting.sage.com/*',
     ],
     ...(e2e ? { host_permissions: XERO_TEST_HOSTS } : {}),
+    // Extension pages may contact one address, and only the request form uses it. The browser
+    // blocks any other connection from Mirror's pages, whatever the code says.
+    content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   },
 });
