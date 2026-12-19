@@ -90,6 +90,7 @@ describe('uiLabel', () => {
       'Northwind Traders Ltd',
       'Demo Company (UK)',
       'Kite & Co',
+      'Acme Trading (UK) - New bill',
       'see www.example.com',
       'a label that is far too long to be a button',
     ]) {
@@ -150,6 +151,60 @@ describe('extractFeatures', () => {
     expect(pickClient(f.candidates).id).toBe(switcher?.id);
   });
 
+  it('keeps the organisation link when the menu is long', () => {
+    const links = Array.from({ length: 50 }, (_, i) =>
+      n('a', {}, [`Section ${'abcdefghij'[i % 10]}`]),
+    );
+    const f = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/',
+      n('body', {}, [n('nav', {}, [...links, n('a', {}, ['Northwind Traders Ltd'])])]),
+    );
+    expect(f.candidates).toHaveLength(1);
+    expect(f.candidates[0]).toMatchObject({ orgLike: true, region: 'navigation' });
+    expect(pickClient(f.candidates).id).toBe(f.candidates[0]?.id);
+  });
+
+  it('skips the text of repeated rows and cards, which are the client’s records', () => {
+    const card = (name: string) => n('div', { class: 'card' }, [n('h3', {}, [name])]);
+    const f = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/',
+      n('body', {}, [
+        n('main', {}, [
+          n('h1', {}, ['Cash flow']),
+          n('section', {}, [
+            card('Harbour Rowing Club'),
+            card('Metro Coaches'),
+            card('Corner Deli'),
+          ]),
+          n('div', { role: 'tablist' }, [
+            n('div', { class: 'tab' }, [n('a', { role: 'tab' }, ['Draft'])]),
+            n('div', { class: 'tab' }, [n('a', { role: 'tab' }, ['Paid'])]),
+            n('div', { class: 'tab' }, [n('a', { role: 'tab' }, ['Overdue'])]),
+          ]),
+        ]),
+      ]),
+    );
+    expect(f.landmarks).toEqual(['h:cash flow', 'link:draft', 'link:paid', 'link:overdue']);
+  });
+
+  it('does not mistake unstyled layout boxes for rows', () => {
+    const f = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/',
+      n('body', {}, [
+        n('div', {}, [n('a', {}, ['Skip to content'])]),
+        n('div', {}, [n('header', {}, [n('h1', {}, ['Invoices'])])]),
+        n('div', {}, [n('main', {}, [n('button', {}, ['Create invoice'])])]),
+      ]),
+    );
+    expect(f.landmarks).toEqual(expect.arrayContaining(['h:invoices', 'button:create invoice']));
+  });
+
   it('skips hidden elements', () => {
     const f = extractFeatures(
       'acme',
@@ -180,7 +235,7 @@ describe('trainBaseline', () => {
       task: ({ bank: 'bank_reconciliation', sales: 'sales', tax: 'tax' } as const)[
         kind as 'bank' | 'sales' | 'tax'
       ],
-      group: org,
+      group: `${kind}-${org}`,
     })),
   );
   const predictor = trainBaseline(training, { useRules: false });
@@ -201,6 +256,18 @@ describe('trainBaseline', () => {
       ]),
     );
     expect(predictor.predict(odd).task).toBe('unknown');
+  });
+
+  it('never learns a word seen in only one group of pages', () => {
+    const named = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/home',
+      n('body', {}, [n('main', {}, [n('h1', {}, ['Hi, Annabel']), n('button', {}, ['Save'])])]),
+    );
+    const p = trainBaseline([...training, { features: named, task: 'other', group: 'solo' }]);
+    expect(p.vocabulary?.some((w) => w.includes('annabel'))).toBe(false);
+    expect(p.vocabulary).toContain('L:h:reconcile');
   });
 
   it('uses Mirror’s address rules first where it has them', () => {

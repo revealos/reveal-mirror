@@ -4,6 +4,7 @@
 // trained without any page from its group.
 //
 //   node scripts/lab/run.mjs <fixtures.json> <labels.json> <out.json> [--no-rules] [--folds 5]
+//     [--min-confidence 0.5]   below this the predictor answers unknown; 0 always answers
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { trainBaseline } from '../../packages/core/src/predict/baseline.ts';
@@ -12,10 +13,14 @@ import { TASKS } from '../../packages/core/src/predict/features.ts';
 const args = process.argv.slice(2);
 const [fixturesFile, labelsFile, outFile] = args;
 if (!fixturesFile || !labelsFile || !outFile) {
-  console.error('Usage: run.mjs <fixtures.json> <labels.json> <out.json> [--no-rules] [--folds 5]');
+  console.error(
+    'Usage: run.mjs <fixtures.json> <labels.json> <out.json> [--no-rules] [--folds 5] [--min-confidence 0.5]',
+  );
   process.exit(2);
 }
 const useRules = !args.includes('--no-rules');
+const confArg = args.indexOf('--min-confidence');
+const minConfidence = confArg >= 0 ? Number(args[confArg + 1]) : undefined;
 const foldsArg = args.indexOf('--folds');
 const wantFolds = foldsArg >= 0 ? Number(args[foldsArg + 1]) : 5;
 
@@ -39,7 +44,7 @@ for (let fold = 0; fold < folds; fold++) {
   const training = labels
     .filter((l) => !isTest(l) && TASKS.includes(l.task))
     .map((l) => ({ features: fixtures.get(l.id).features, task: l.task, group: l.group ?? l.id }));
-  const predictor = trainBaseline(training, { useRules });
+  const predictor = trainBaseline(training, { useRules, minConfidence });
   name = predictor.name;
   for (const l of labels.filter(isTest)) {
     const features = fixtures.get(l.id).features;

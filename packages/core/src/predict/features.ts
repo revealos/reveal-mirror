@@ -57,12 +57,16 @@ export interface PageFeatures {
   candidates: Candidate[];
 }
 
-const ORG_LIKE =
-  /(\b(ltd|limited|llp|plc|inc|llc|lp|cic|company|group|holdings|partners|partnership|trust)\.?$)|\((uk|gb|ireland|nz|au)\)$|&\s*co\.?$/i;
+/** Legal-form markers that name an organisation wherever they appear in a piece of text. */
+const ORG_MARKER =
+  /\b(ltd|limited|llp|plc|inc|llc|lp|cic|gmbh|pty)\b\.?|\((uk|gb|ireland|nz|au|us)\)|&\s*co\b/i;
+/** Words that name an organisation only when they end the text ("Company details" does not). */
+const ORG_SUFFIX = /\b(company|group|holdings|partners|partnership|trust)\.?$/i;
 
-/** Whether a piece of text reads like an organisation's name. */
+/** Whether a piece of text reads like, or contains, an organisation's name. */
 export function looksLikeOrg(text: string): boolean {
-  return ORG_LIKE.test(text.trim());
+  const t = text.trim();
+  return ORG_MARKER.test(t) || ORG_SUFFIX.test(t);
 }
 
 const MAX_LABEL_CHARS = 40;

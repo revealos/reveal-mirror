@@ -15,12 +15,61 @@ export interface ExtractNode {
   readonly textContent: string | null;
 }
 
+export interface ExtractOptions {
+  /**
+   * Called with each candidate's visible text as it is read. Only the labelling tools use it, to
+   * show a person which candidate is which; the text never becomes part of the features.
+   */
+  onCandidate?: (id: string, text: string) => void;
+}
+
 const MAX_NODES = 6000;
-const MAX_LANDMARKS = 80;
+const MAX_LANDMARKS = 120;
 const MAX_CANDIDATES = 30;
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'canvas']);
 /** Hidden controls and form values are never looked at. */
 const FORM = new Set(['input', 'textarea', 'select', 'option']);
+
+/** Below this many look-alike siblings, elements are treated as layout rather than records. */
+const MIN_ROWS = 3;
+/** Elements that are rows by nature, and boxes that count as rows only when styled alike. */
+const ROW_TAGS = new Set(['tr', 'li', 'article', 'dt', 'dd']);
+const BOX_TAGS = new Set(['div', 'section']);
+/** Containers whose repeated children are the application's own controls. */
+const CONTROL_LISTS = new Set(['tablist', 'menubar', 'menu', 'toolbar', 'radiogroup']);
+
+/**
+ * The children of a node that repeat as rows or cards (same tag and classes, at least
+ * MIN_ROWS of them). Their text is the client's records: contacts, accounts, transactions.
+ * Menus and the top bar are exempt, since their repeated items are the application's own.
+ */
+function repeatedChildren(
+  node: ExtractNode,
+  region: Region,
+  role: string | null,
+): Set<number> | null {
+  if (region === 'navigation' || region === 'banner') return null;
+  if (role && CONTROL_LISTS.has(role)) return null;
+  const count = node.children.length;
+  if (count < MIN_ROWS) return null;
+  const keys: string[] = [];
+  const tally = new Map<string, number>();
+  for (let i = 0; i < count; i++) {
+    const child = node.children[i] as ExtractNode;
+    const tag = child.tagName.toLowerCase();
+    const cls = (child.getAttribute('class') ?? '').trim();
+    // Unstyled boxes side by side are page layout, not a list of records.
+    const key = ROW_TAGS.has(tag) || (BOX_TAGS.has(tag) && cls) ? `${tag}.${cls}` : '';
+    keys.push(key);
+    if (key) tally.set(key, (tally.get(key) ?? 0) + 1);
+  }
+  const rows = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const key = keys[i] as string;
+    if (key && (tally.get(key) ?? 0) >= MIN_ROWS) rows.add(i);
+  }
+  return rows.size ? rows : null;
+}
 
 function regionOf(tag: string, role: string | null, current: Region): Region {
   if (tag === 'header' || role === 'banner') return 'banner';
@@ -49,9 +98,10 @@ export function extractFeatures(
   host: string,
   pathname: string,
   root: ExtractNode,
+  options: ExtractOptions = {},
 ): PageFeatures {
   const landmarks: string[] = [];
-  const candidates: Candidate[] = [];
+  const found: (Omit<Candidate, 'id' | 'order' | 'words'> & { text: string })[] = [];
   let seen = 0;
 
   const addLandmark = (kind: string, text: string | null) => {
@@ -63,7 +113,7 @@ export function extractFeatures(
     if (label) landmarks.push(`${kind}:${label}`);
   };
 
-  const walk = (node: ExtractNode, region: Region, depth: number) => {
+  const walk = (node: ExtractNode, region: Region, depth: number, inRows: boolean) => {
     if (seen++ >= MAX_NODES) return;
     const tag = node.tagName.toLowerCase();
     if (SKIP.has(tag) || FORM.has(tag)) return;
@@ -77,35 +127,59 @@ export function extractFeatures(
       const current = node.getAttribute('aria-current');
       const selected =
         (current !== null && current !== 'false') || node.getAttribute('aria-selected') === 'true';
-      if (kind === 'heading') addLandmark('h', text);
+      if (inRows) {
+        // A row of a list or table holds the client's records, not the application's wording.
+      } else if (kind === 'heading') addLandmark('h', text);
       else if (selected) addLandmark('sel', text);
-      else if (here === 'main' || here === 'dialog') addLandmark(kind, text);
+      // Many applications mark no main region; outside the menus, controls are the page's own.
+      else if (here === 'main' || here === 'dialog' || here === 'other') addLandmark(kind, text);
       else if (here === 'navigation') addLandmark('nav', text);
 
       const raw = text?.replace(/\s+/g, ' ').trim() ?? '';
       const popup = (node.getAttribute('aria-haspopup') ?? 'false') !== 'false';
-      const inChrome = here === 'banner' || here === 'navigation';
-      if (raw && candidates.length < MAX_CANDIDATES && (inChrome || kind === 'heading' || popup)) {
-        candidates.push({
-          id: `C${candidates.length + 1}`,
-          role: kind,
-          region: here,
-          popup,
-          depth,
-          order: candidates.length,
-          words: raw.split(' ').length,
-          orgLike: looksLikeOrg(raw),
-        });
+      const orgLike = looksLikeOrg(raw);
+      // Plain menu links name sections, not clients; anything that opens a menu, reads like an
+      // organisation, heads the page or sits in the top bar might show the client.
+      if (
+        raw &&
+        (!inRows || here === 'banner') &&
+        (popup || orgLike || kind === 'heading' || here === 'banner')
+      ) {
+        found.push({ text: raw, role: kind, region: here, popup, depth, orgLike });
       }
       // The text of a control has been read; its inner elements add nothing.
       if (kind !== 'heading') return;
     }
 
+    const rows = inRows ? null : repeatedChildren(node, here, role);
     for (let i = 0; i < node.children.length; i++) {
-      walk(node.children[i] as ExtractNode, here, depth + 1);
+      walk(node.children[i] as ExtractNode, here, depth + 1, inRows || (rows?.has(i) ?? false));
     }
   };
 
-  walk(root, 'other', 0);
+  walk(root, 'other', 0, false);
+
+  // Too many to keep: prefer the most client-like, then restore page order.
+  const weight = (c: (typeof found)[number]) =>
+    (c.orgLike ? 4 : 0) + (c.popup ? 2 : 0) + (c.region === 'banner' ? 1 : 0);
+  const kept = found
+    .map((c, index) => ({ c, index }))
+    .sort((a, b) => weight(b.c) - weight(a.c) || a.index - b.index)
+    .slice(0, MAX_CANDIDATES)
+    .sort((a, b) => a.index - b.index);
+  const candidates: Candidate[] = kept.map(({ c }, order) => {
+    const id = `C${order + 1}`;
+    options.onCandidate?.(id, c.text);
+    return {
+      id,
+      role: c.role,
+      region: c.region,
+      popup: c.popup,
+      depth: c.depth,
+      order,
+      words: c.text.split(' ').length,
+      orgLike: c.orgLike,
+    };
+  });
   return { app, host: host.toLowerCase(), route: routeTemplate(pathname), landmarks, candidates };
 }

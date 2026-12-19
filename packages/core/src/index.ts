@@ -16,7 +16,7 @@ export type {
   Predictor,
 } from './predict/baseline.ts';
 export { pickClient, trainBaseline } from './predict/baseline.ts';
-export type { ExtractNode } from './predict/extract.ts';
+export type { ExtractNode, ExtractOptions } from './predict/extract.ts';
 export { extractFeatures } from './predict/extract.ts';
 export type { Candidate, PageFeatures, Region, TaskLabel } from './predict/features.ts';
 export { looksLikeOrg, routeTemplate, TASKS, uiLabel } from './predict/features.ts';

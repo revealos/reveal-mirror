@@ -2,16 +2,17 @@
 // Captures one benchmark page from a Chrome started with remote debugging, such as the trial
 // window from e2e/trial.mjs. Use demo or trial accounts only.
 //
-// Writes the page's allowed features (see packages/core/src/predict) to fixtures.json, and a
-// review note listing each client candidate's visible text to review.json so a person can mark
-// the right one when labelling. Both files go to a private folder outside version control.
+// Saves the page's structure, with the short text of headings and controls, to pages/<id>.json
+// in a private folder outside version control, then prints what the page reader keeps of it.
+// scripts/lab/extract.mjs turns the saved pages into benchmark fixtures, so the reader can be
+// improved and rerun without visiting the sites again.
 //
 //   node scripts/lab/capture.mjs <app> <page id> <group> <part of the page address> [port]
 //   LAB_DIR=.private/lab LAB_BLOCKLIST="name one,name two" node scripts/lab/capture.mjs ...
 //
 // LAB_BLOCKLIST stops the capture when the page mentions any listed text, as a guard against
 // capturing a real organisation by mistake.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { extractFeatures } from '../../packages/core/src/predict/extract.ts';
@@ -27,7 +28,11 @@ const blocklist = (process.env.LAB_BLOCKLIST ?? '')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
-const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}` });
+const browser = await puppeteer.connect({
+  browserURL: `http://127.0.0.1:${port}`,
+  // Keep the window's real size; the default would render pages at 800 by 600.
+  defaultViewport: null,
+});
 try {
   const page = (await browser.pages()).find((p) => p.url().includes(match));
   if (!page) throw new Error(`No open tab whose address contains "${match}"`);
@@ -39,6 +44,7 @@ try {
 
   const { host, pathname, skeleton } = await page.evaluate(() => {
     const ATTRS = [
+      'class',
       'role',
       'aria-haspopup',
       'aria-current',
@@ -50,6 +56,13 @@ try {
     const ROLES = /^(button|menuitem|link|tab|heading|combobox|listbox)$/;
     const strip = (el) => {
       const a = {};
+      // Elements not on screen (closed dialogs and menus) are marked hidden and not walked.
+      // A box-less wrapper (display: contents) reports itself not visible even when its
+      // children are on screen, so it is walked like any other element.
+      const wrapper = getComputedStyle(el).display === 'contents';
+      if (!wrapper && el.checkVisibility && !el.checkVisibility({ visibilityProperty: true })) {
+        return { t: el.tagName, a: { hidden: '' }, x: null, k: [] };
+      }
       for (const name of ATTRS) {
         const v = el.getAttribute(name);
         if (v !== null) a[name] = v;
@@ -73,31 +86,11 @@ try {
   });
   const features = extractFeatures(app, host, pathname, toNode(skeleton));
 
-  // The candidates' visible text, in the same order, for the person labelling the page only.
-  const texts = [];
-  const collect = (s, inChrome) => {
-    const role = s.a.role ?? '';
-    const here = inChrome || /^(header|nav)$/i.test(s.t) || /^(banner|navigation)$/.test(role);
-    if (s.x !== null && s.x) texts.push({ text: s.x, inChrome: here });
-    for (const k of s.k) collect(k, here);
-  };
-  collect(skeleton, false);
-
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const read = (file) =>
-    existsSync(join(dir, file)) ? JSON.parse(readFileSync(join(dir, file), 'utf8')) : [];
-  const fixtures = read('fixtures.json').filter((f) => f.id !== id);
-  fixtures.push({ id, app, group, features });
-  writeFileSync(join(dir, 'fixtures.json'), JSON.stringify(fixtures, null, 1));
-  const review = read('review.json').filter((r) => r.id !== id);
-  review.push({
-    id,
-    route: features.route,
-    landmarks: features.landmarks,
-    candidates: features.candidates,
-    texts,
-  });
-  writeFileSync(join(dir, 'review.json'), JSON.stringify(review, null, 1));
+  mkdirSync(join(dir, 'pages'), { recursive: true });
+  writeFileSync(
+    join(dir, 'pages', `${id}.json`),
+    JSON.stringify({ id, app, group, host, pathname, skeleton }),
+  );
   console.log(
     `${id}: ${features.route} · ${features.landmarks.length} labels · ${features.candidates.length} candidates`,
   );

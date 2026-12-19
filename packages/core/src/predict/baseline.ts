@@ -19,6 +19,8 @@ export interface Prediction {
 /** Any approach under test: rules, a small model, or a larger one. */
 export interface Predictor {
   readonly name: string;
+  /** Every word the predictor has learned, for checking that nothing identifying was kept. */
+  readonly vocabulary?: readonly string[];
   predict(page: PageFeatures): Prediction;
 }
 
@@ -53,12 +55,24 @@ class Vocabulary {
   private readonly index = new Map<string, number>();
   private idf: number[] = [];
 
-  fit(pages: readonly PageFeatures[]) {
+  /**
+   * Learns word weights. A word joins the vocabulary only when it appears in at least
+   * `minGroups` separate groups of pages, so a name seen once (the signed-in person's, say)
+   * never becomes part of a model that might be shared.
+   */
+  fit(pages: readonly LabelledPage[], minGroups: number) {
     const df = new Map<string, number>();
-    for (const page of pages) {
-      for (const t of new Set(tokens(page))) df.set(t, (df.get(t) ?? 0) + 1);
+    const groups = new Map<string, Set<string>>();
+    for (const { features, group } of pages) {
+      for (const t of new Set(tokens(features))) {
+        df.set(t, (df.get(t) ?? 0) + 1);
+        const seen = groups.get(t) ?? new Set<string>();
+        seen.add(group);
+        groups.set(t, seen);
+      }
     }
     for (const [t, n] of [...df].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if ((groups.get(t)?.size ?? 0) < minGroups) continue;
       this.index.set(t, this.idf.length);
       this.idf.push(Math.log((1 + pages.length) / (1 + n)) + 1);
     }
@@ -83,6 +97,10 @@ class Vocabulary {
 
   get size() {
     return this.idf.length;
+  }
+
+  get words(): string[] {
+    return [...this.index.keys()];
   }
 }
 
@@ -196,6 +214,11 @@ export interface BaselineOptions {
   minConfidence?: number;
   /** Turn the address rules off, to measure the learned part on its own. */
   useRules?: boolean;
+  /** Separate page groups a word must appear in before the model learns it. Default 2. */
+  minGroups?: number;
+  /** Training passes and step size for the classifier. */
+  epochs?: number;
+  learningRate?: number;
 }
 
 /**
@@ -211,15 +234,18 @@ export function trainBaseline(
   const useRules = options.useRules ?? true;
   const classes = [...new Set(training.map((p) => p.task))].sort();
   const vocabulary = new Vocabulary();
-  vocabulary.fit(training.map((p) => p.features));
+  vocabulary.fit(training, options.minGroups ?? 2);
   const model = new Classifier(classes, vocabulary.size);
   model.train(
     training.map((p) => vocabulary.vector(p.features)),
     training.map((p) => classes.indexOf(p.task)),
+    options.epochs,
+    options.learningRate,
   );
 
   return {
     name: useRules ? 'baseline-rules-tfidf' : 'baseline-tfidf',
+    vocabulary: vocabulary.words,
     predict(page) {
       const client = pickClient(page.candidates);
       const rule = useRules ? ruleTask(page) : null;
