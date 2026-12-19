@@ -30,11 +30,11 @@ function Welcome() {
 
         {enabled ? (
           <>
-            <span className="label done">Xero is on</span>
-            <h1>Mirror is counting your time in Xero</h1>
+            <span className="label done">Xero is connected</span>
+            <h1>Mirror is counting your client time</h1>
             <p className="lede">
               Reload any Xero tabs you already have open. Then click Mirror in your toolbar on any
-              page to see today’s time.
+              page to see today’s time. More accounting software is on the way.
             </p>
             <a className="button" href="https://go.xero.com/">
               Open Xero
@@ -45,13 +45,13 @@ function Welcome() {
             <span className="label">One step left</span>
             <h1>See what each client really earns you per hour</h1>
             <p className="lede">
-              Mirror times the work you do in each client’s Xero and sets it against their fee. As
-              you work, it shows who is worth it and who needs repricing.
+              Mirror times the work you do for each client across your accounting software and sets
+              it against their fee. As you work, it shows who is worth it and who needs repricing.
             </p>
             <ul className="outcomes">
               <li>
                 <strong>Earnings per hour, by client</strong>
-                <span>Each fee set against the time you actually spend in that client’s Xero.</span>
+                <span>Each fee set against the time you actually spend on that client.</span>
               </li>
               <li>
                 <strong>Where the hours go</strong>
@@ -68,12 +68,12 @@ function Welcome() {
               onClick={enableXero}
               disabled={enabled === null}
             >
-              Record Xero
+              Start with Xero
             </button>
             <p className="note">
               {declined
-                ? 'Nothing was turned on. Click Record Xero again whenever you are ready.'
-                : 'Your browser asks first. Kept on this computer: never screens or keystrokes, and you add client names yourself.'}
+                ? 'Nothing was turned on. Click Start with Xero again whenever you are ready.'
+                : 'Xero is the first; more accounting software is on the way. Your browser asks first, and everything stays on this computer: never screens or keystrokes, and you add client names yourself.'}
             </p>
           </>
         )}

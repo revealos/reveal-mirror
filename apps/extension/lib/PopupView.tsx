@@ -33,7 +33,7 @@ export function PopupView({
   paused,
   xeroEnabled,
   onEnableXero,
-  enableLabel = 'Record Xero',
+  enableLabel = 'Start with Xero',
   onTogglePause,
   onOpenDashboard,
   className,
@@ -60,7 +60,7 @@ export function PopupView({
 
       {xeroEnabled === false ? (
         <section className="card setup">
-          <h1>Time per client in Xero, kept on this computer</h1>
+          <h1>Time per client across your accounting software</h1>
           <p className="setup-note">Never screens or keystrokes. You add client names.</p>
           <button type="button" className="button" onClick={onEnableXero}>
             {enableLabel}
