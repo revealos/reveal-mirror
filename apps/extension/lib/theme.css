@@ -1,9 +1,5 @@
-@import "@fontsource/space-grotesk/latin-400.css";
-@import "@fontsource/space-grotesk/latin-500.css";
-@import "@fontsource/space-grotesk/latin-600.css";
-@import "@fontsource/space-grotesk/latin-700.css";
-
-:root {
+:root,
+:host {
   --page: #f1f0ec;
   --ink: #0a0a0f;
   --ink-2: #33333c;
@@ -27,7 +23,9 @@
   box-sizing: border-box;
 }
 
-body {
+/* Pages, and the panel drawn on provider pages, which has no body of its own. */
+body,
+.surface {
   margin: 0;
   background: var(--page);
   color: var(--ink);
@@ -121,7 +119,7 @@ body {
   cursor: pointer;
   border: 0;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink, #fff);
 }
 
 .button.quiet-button {
@@ -159,6 +157,18 @@ a:hover {
   align-items: center;
   justify-content: center;
   flex: none;
+}
+
+.lockup-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.byline {
+  font: 500 11.5px / 1 var(--sans);
+  letter-spacing: 0;
+  color: var(--mute);
 }
 
 .lockup.large .lockup-tile {

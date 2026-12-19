@@ -1,9 +1,10 @@
+import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './report.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
-import { Lockup } from '../../lib/Mark.tsx';
+import { Lockup, Mark } from '../../lib/Mark.tsx';
 import { buildReport, monthStart, pounds, type Report, summaryRows } from '../../lib/report.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
@@ -63,7 +64,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
           <span className="label">Monthly report · {report.range}</span>
           <h1>Time and earnings by client, {report.title}</h1>
         </div>
-        <Lockup size="large" />
+        <Lockup size="large" byline />
       </header>
 
       <dl className="stats">
@@ -201,7 +202,12 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
       </section>
 
       <footer className="report-foot">
-        <span>Mirror</span>
+        <span className="foot-maker">
+          <span className="foot-mark">
+            <Mark width={11} />
+          </span>
+          Mirror by Reveal
+        </span>
         <span>Generated {GENERATED.format(Date.now())}</span>
       </footer>
     </article>

@@ -1,12 +1,56 @@
+/*
+ * The popup appears only where the panel cannot: before a page has loaded, and on pages Chrome
+ * closes to every extension. Chrome draws its frame, so the popup is one flat surface that fills
+ * it and follows Chrome's light or dark appearance.
+ */
+:root {
+  --surface: #ffffff;
+}
+
+html {
+  background: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #202124;
+    --ink: #f3f3f5;
+    --ink-2: #d4d4da;
+    --mute: #a6a6b0;
+    --mute-2: #7e7e89;
+    --green-dark: #4ade80;
+    --on-ink: #111114;
+  }
+
+  body {
+    color: var(--ink);
+  }
+
+  .popup .quiet,
+  .popup .sub {
+    color: var(--mute);
+  }
+
+  .popup .lockup-tile {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+}
+
 body {
-  width: 360px;
+  width: 272px;
+  background: var(--surface);
 }
 
 .popup {
+  position: relative;
+  padding: 12px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 14px 14px;
+  gap: 8px;
+}
+
+.popup > * {
+  position: relative;
 }
 
 .popup-header {
@@ -16,32 +60,60 @@ body {
   padding: 0 2px;
 }
 
+.popup .lockup {
+  gap: 8px;
+}
+
+.popup .lockup-tile {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.popup .wordmark {
+  font-size: 17px;
+}
+
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  font-size: 10px;
+}
+
+/* ---- Now: dark glass ---- */
+
+.popup .strip {
+  border-radius: 16px;
+  background: rgba(10, 10, 16, 0.9);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 22px rgba(10, 10, 25, 0.22);
 }
 
 .now {
-  padding: 18px 18px 16px;
+  padding: 11px 12px 10px;
 }
 
 .now-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  font-size: 11.5px;
 }
 
 .now-client {
-  margin-top: 12px;
+  margin-top: 9px;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .client {
-  font: 600 19px / 1.1 var(--sans);
+  font: 600 15px / 1.15 var(--sans);
   letter-spacing: -0.02em;
 }
 
@@ -54,20 +126,33 @@ body {
 }
 
 .client-label {
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--dark-mute);
 }
 
 .now-time {
-  margin-top: 10px;
+  margin-top: 6px;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
 }
 
 .now-time .big {
-  font: 600 40px / 1 var(--sans);
+  font: 600 24px / 1 var(--sans);
   letter-spacing: -0.04em;
+}
+
+.popup .hairlines {
+  background: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.popup .hairlines > * {
+  background: none;
+}
+
+.popup .hairlines > * + * {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .hairlines.three {
@@ -75,70 +160,108 @@ body {
 }
 
 .stat {
-  padding: 14px 16px;
+  padding: 8px 12px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat .quiet {
+  font-size: 11px;
+}
+
+.popup .figure {
+  font-size: 16px;
+}
+
+.popup .unit {
+  font-size: 12px;
+  margin: 0 5px 0 1px;
+}
+
+/* ---- Before recording: straight on the surface, no card ---- */
+
+.popup .card {
+  background: none;
+  box-shadow: none;
+  border: 0;
+}
+
+.setup {
+  padding: 2px 2px 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.setup {
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .setup h1 {
   margin: 0;
-  font: 600 18px / 1.25 var(--sans);
+  font: 600 14px / 1.3 var(--sans);
   letter-spacing: -0.02em;
 }
 
-.setup ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.setup li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
+.setup .button {
+  margin-top: 2px;
+  height: 34px;
+  border-radius: 12px;
   font-size: 13px;
 }
 
 .setup-note {
   margin: 0;
-  font: 400 11px / 1.5 var(--sans);
+  font: 400 10.5px / 1.45 var(--sans);
   color: var(--mute);
 }
+
+/* ---- Actions ---- */
 
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .actions .row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .actions .button {
   flex: 1 1 0;
+  padding: 0 10px;
+  white-space: nowrap;
+  height: 34px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.actions .button.quiet-button {
+  background: rgba(10, 10, 25, 0.04);
+  border: 1px solid rgba(10, 10, 25, 0.1);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root .popup .strip {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.09);
+    box-shadow: none;
+  }
+
+  :root .actions .button.quiet-button {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
 }
 
 .actions .button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 
 .footnote {
   margin: 0;
   text-align: center;
-  font: 400 10.5px / 1.4 var(--sans);
+  font: 400 10px / 1.4 var(--sans);
   color: var(--mute);
 }

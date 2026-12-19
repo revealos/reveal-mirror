@@ -9,7 +9,8 @@ import {
   record,
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
-import type { Message } from '../lib/messages.ts';
+import type { Message, PanelState } from '../lib/messages.ts';
+import { todaySummary } from '../lib/summary.ts';
 
 /** Seconds without input before the system reports the user as idle. */
 const IDLE_SECONDS = 120;
@@ -133,6 +134,10 @@ export default defineBackground(() => {
       write({ kind: 'lifecycle', ts: Date.now(), event: reason });
       enqueue(snapshot);
     }
+    // Setting up needs the browser's permission prompt, which only Mirror's own pages can show.
+    if (reason === 'install' && !__MIRROR_E2E__) {
+      browser.tabs.create({ url: browser.runtime.getURL('/welcome.html') });
+    }
   });
 
   browser.alarms.onAlarm.addListener((alarm) => {
@@ -179,10 +184,48 @@ export default defineBackground(() => {
   browser.permissions.onAdded.addListener(() => enqueue(snapshot));
   browser.permissions.onRemoved.addListener(() => enqueue(snapshot));
 
+  // The toolbar button shows Mirror's panel over the page in front of the user. Chrome lends
+  // Mirror that one tab for the click (activeTab); the panel reads nothing from it. Pages that
+  // Chrome closes to every extension, such as its own settings, get the popup instead.
+  const POPUP = 'popup.html';
+  browser.action.onClicked.addListener(async (tab) => {
+    if (tab.id === undefined) return;
+    try {
+      await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['/panel.js'] });
+    } catch {
+      await browser.action.setPopup({ tabId: tab.id, popup: POPUP });
+      await browser.action.openPopup({ windowId: tab.windowId }).catch(() => {});
+    }
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    // A new page may allow the panel again.
+    if (change.status === 'loading') browser.action.setPopup({ tabId, popup: '' }).catch(() => {});
+  });
+
   browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
     const message = raw as Message;
     // Only Mirror's own pages may delete, never a script running on a web page.
     const fromMirror = sender.url?.startsWith(browser.runtime.getURL('/')) ?? false;
+    // Mirror's own script in a page: the panel, or the Xero reader. Web pages cannot message Mirror.
+    const fromPanel = sender.id === browser.runtime.id && sender.tab?.id !== undefined;
+    if (message?.type === 'panel-state' && fromPanel) {
+      (async () => {
+        const state: PanelState = {
+          summary: await todaySummary(await db(), Date.now()),
+          paused: Boolean((await browser.storage.local.get(PAUSED))[PAUSED]),
+          xeroEnabled: await browser.permissions.contains({
+            origins: XERO_HOSTS.map((host) => `https://${host}/*`),
+          }),
+        };
+        sendResponse(state);
+      })().catch(() => sendResponse(null));
+      return true;
+    }
+    if ((message?.type === 'open-dashboard' || message?.type === 'open-welcome') && fromPanel) {
+      const page = message.type === 'open-dashboard' ? '/dashboard.html' : '/welcome.html';
+      browser.tabs.create({ url: browser.runtime.getURL(page) });
+      return;
+    }
     if (message?.type === 'delete-all' && fromMirror) {
       enqueue(async () => {
         await deleteEverything(await db());
@@ -202,7 +245,7 @@ export default defineBackground(() => {
       });
       return;
     }
-    if ((message?.type === 'pause' || message?.type === 'resume') && fromMirror) {
+    if ((message?.type === 'pause' || message?.type === 'resume') && (fromMirror || fromPanel)) {
       const paused = message.type === 'pause';
       // The popup follows the stored flag, so no reply is needed.
       enqueue(async () => {

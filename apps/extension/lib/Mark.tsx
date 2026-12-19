@@ -50,14 +50,30 @@ export function Mark({ width, className }: { width: number; className?: string }
   );
 }
 
-/** The mark and the product name, as used at the top of every page. */
-export function Lockup({ size = 'normal' }: { size?: 'normal' | 'large' }) {
+/**
+ * The mark and the product name, as used at the top of every page. With `byline`, the maker's
+ * name goes under it, for pages people may see before they know where Mirror comes from.
+ */
+export function Lockup({
+  size = 'normal',
+  byline = false,
+}: {
+  size?: 'normal' | 'large';
+  byline?: boolean;
+}) {
   return (
     <span className={`lockup${size === 'large' ? ' large' : ''}`}>
       <span className="lockup-tile">
         <Mark width={size === 'large' ? 24 : 20} />
       </span>
-      <span className="wordmark">Mirror</span>
+      {byline ? (
+        <span className="lockup-name">
+          <span className="wordmark">Mirror</span>
+          <span className="byline">by Reveal</span>
+        </span>
+      ) : (
+        <span className="wordmark">Mirror</span>
+      )}
     </span>
   );
 }

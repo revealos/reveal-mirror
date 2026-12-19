@@ -1,3 +1,4 @@
+import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './dashboard.css';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
