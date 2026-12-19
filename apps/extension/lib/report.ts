@@ -3,6 +3,7 @@ import {
   belowTarget,
   buildIntervals,
   clientRates,
+  effectiveHourly,
   type Interval,
   medianRate,
   normalise,
@@ -91,6 +92,14 @@ export interface Report {
   months: MonthPoint[];
   /** Every client ever seen, for placing time to check. */
   allClients: ClientName[];
+  /** Placed time the user assigned by hand. */
+  confirmedMs: number;
+  /** Days in the month with any recorded time, and weekdays in the month so far. */
+  daysRecorded: number;
+  workingDays: number;
+  /** Days of the month counted so far, and days in the month, for pro-rating fees. */
+  feeDays: number;
+  monthDays: number;
 }
 
 export function monthStart(ts: number, offset = 0): number {
@@ -226,6 +235,23 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     });
   }
 
+  let confirmedMs = 0;
+  const days = new Set<number>();
+  for (const i of normalise(intervals)) {
+    const start = Math.max(i.start, from);
+    const end = Math.min(i.end, to);
+    if (end <= start) continue;
+    if (i.attribution === 'confirmed') confirmedMs += end - start;
+    for (let d = new Date(start); d.getTime() < end; d.setDate(d.getDate() + 1)) {
+      days.add(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
+      d.setHours(0, 0, 0, 0);
+    }
+  }
+  let workingDays = 0;
+  for (let d = new Date(from); d.getTime() < to; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 0 && d.getDay() !== 6) workingDays++;
+  }
+
   const lastDay = new Date(to - 1).getDate();
   return {
     from,
@@ -245,6 +271,11 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
       .sort((a, b) => b.ms - a.ms),
     checks: checkItems(intervals, from, to, clients, await dismissed(db)),
     months,
+    confirmedMs,
+    daysRecorded: days.size,
+    workingDays,
+    feeDays: lastDay,
+    monthDays: new Date(monthEnd - 1).getDate(),
     allClients: [...clients.values()]
       .sort((a, b) => a.ref - b.ref)
       .map((c) => nameOf(c.orgKey, clients)),
@@ -256,14 +287,16 @@ export function pounds(pence: number): string {
   return `£${Math.round(pence / 100).toLocaleString('en-GB')}`;
 }
 
-/** One row per client, for a spreadsheet. Cells that a spreadsheet would run as formulas are escaped. */
+/** One spreadsheet cell. Text a spreadsheet would run as a formula is escaped with a quote. */
+export function csvCell(value: string | number | null): string {
+  if (value === null) return '';
+  let s = String(value);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** One row per client, for a spreadsheet. */
 export function reportCsv(report: Report): string {
-  const cell = (value: string | number | null) => {
-    if (value === null) return '';
-    let s = String(value);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
   const lines = [
     ['Client', 'Name', 'Software', 'Hours', 'Monthly fee (£)', 'Per hour (£)'],
     ...report.clients.map((c) => [
@@ -275,5 +308,66 @@ export function reportCsv(report: Report): string {
       c.perHourPence === null ? null : (c.perHourPence / 100).toFixed(2),
     ]),
   ];
-  return `${lines.map((line) => line.map(cell).join(',')).join('\r\n')}\r\n`;
+  return `${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
+
+/** The part of a monthly fee that counts for the period the report covers. */
+export function feeShare(report: Pick<Report, 'from' | 'to'>): number {
+  return Math.min(1, (report.to - report.from) / (monthStart(report.from, 1) - report.from));
+}
+
+export interface SummaryRow {
+  label: string;
+  software: string;
+  ms: number;
+  /** Sum of monthly fees, or null when no client in the row has one. */
+  feePence: number | null;
+  perHourPence: number | null;
+}
+
+/**
+ * The printed client table: the clients with most time, one row for the rest and a total. Per-hour
+ * figures for combined rows use only clients with a fee, and the share of fees for the period.
+ */
+export function summaryRows(
+  report: Report,
+  shown = 8,
+  withNames = false,
+): { rows: SummaryRow[]; others: SummaryRow | null; total: SummaryRow } {
+  const share = feeShare(report);
+  const combine = (label: string, clients: ClientRow[]): SummaryRow => {
+    const priced = clients.filter((c) => c.feePence !== null);
+    const fee = priced.reduce((s, c) => s + (c.feePence ?? 0), 0);
+    const pricedMs = priced.reduce((s, c) => s + c.ms, 0);
+    const software = [...new Set(clients.map((c) => PROVIDER_NAMES[c.provider] ?? c.provider))];
+    return {
+      label,
+      software: software.length === 1 ? (software[0] as string) : 'Mixed',
+      ms: clients.reduce((s, c) => s + c.ms, 0),
+      feePence: priced.length ? fee : null,
+      perHourPence: priced.length ? effectiveHourly(fee * share, pricedMs) : null,
+    };
+  };
+  const byTime = [...report.clients].sort((a, b) => b.ms - a.ms);
+  const top = byTime.length > shown + 1 ? byTime.slice(0, shown) : byTime;
+  const rest = byTime.slice(top.length);
+  return {
+    rows: top.map((c) => ({
+      label: withNames && c.label ? `${c.name} · ${c.label}` : c.name,
+      software: PROVIDER_NAMES[c.provider] ?? c.provider,
+      ms: c.ms,
+      feePence: c.feePence,
+      perHourPence: c.perHourPence,
+    })),
+    others: rest.length ? combine(`${rest.length} other clients`, rest) : null,
+    total: combine('Placed total', byTime),
+  };
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  xero: 'Xero',
+  freeagent: 'FreeAgent',
+  sage: 'Sage',
+  quickbooks: 'QuickBooks',
+  briefcase: 'Briefcase',
+};

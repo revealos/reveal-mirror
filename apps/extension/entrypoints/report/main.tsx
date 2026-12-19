@@ -1,0 +1,259 @@
+import '../../lib/fonts.css';
+import '../../lib/theme.css';
+import './report.css';
+import { StrictMode, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { openMirrorDB } from '../../lib/db.ts';
+import { Lockup, Mark } from '../../lib/Mark.tsx';
+import { buildReport, monthStart, pounds, type Report, summaryRows } from '../../lib/report.ts';
+import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
+
+const GENERATED = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+const MONTH_NAME = new Intl.DateTimeFormat('en-GB', { month: 'long' });
+
+/** The month from `?month=2026-12`, or the current month. */
+function requestedMonth(): number {
+  const m = /^(\d{4})-(\d{2})$/.exec(new URLSearchParams(location.search).get('month') ?? '');
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).getTime() : monthStart(Date.now());
+}
+
+const task = (workflow: string) => WORKFLOW_LABELS[workflow] ?? workflow;
+
+/** Two or three plain sentences on what stands out this month. */
+function lede(report: Report): string {
+  const parts: string[] = [];
+  const top = report.byWorkflow[0];
+  if (top)
+    parts.push(`${task(top.workflow)} took ${formatDuration(top.ms)}, more than any other task.`);
+  const rated = report.clients.filter((c) => c.perHourPence !== null);
+  if (rated.length === 0) {
+    parts.push('Add monthly fees in the dashboard to see what each client earns per hour.');
+    return parts.join(' ');
+  }
+  const { below, of } = report.below;
+  parts.push(
+    `${below} of the ${of} client${of === 1 ? '' : 's'} with fees ${below === 1 ? 'was' : 'were'} under the ${pounds(report.targetPence)} target.`,
+  );
+  const lowest = rated[0];
+  const highest = rated[rated.length - 1];
+  if (rated.length >= 2 && lowest?.perHourPence && highest?.perHourPence && report.medianPence) {
+    const half = lowest.perHourPence < report.medianPence / 2;
+    parts.push(
+      `${lowest.name} earned ${pounds(lowest.perHourPence)} an hour, ${half ? 'less than half' : 'against'} the practice median of ${pounds(report.medianPence)}; ${highest.name} earned ${pounds(highest.perHourPence)}.`,
+    );
+  }
+  return parts.join(' ');
+}
+
+function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
+  const { rows, others, total } = summaryRows(report, 8, withNames);
+  const rangeLabel = `1–${new Date(report.to - 1).getDate()} ${MONTH_NAME.format(report.from)}`;
+  const rate = (p: number | null, low = false) => (
+    <td className={`num${low ? ' low' : ''}`}>{p === null ? '—' : pounds(p)}</td>
+  );
+  const fee = (p: number | null) => <td className="num">{p === null ? 'No fee' : pounds(p)}</td>;
+
+  return (
+    <article className="sheet">
+      <header className="report-head">
+        <div>
+          <span className="label">Monthly report · {report.range}</span>
+          <h1>Time and earnings by client, {report.title}</h1>
+        </div>
+        <Lockup size="large" byline />
+      </header>
+
+      <dl className="stats">
+        <div>
+          <dt>Active time</dt>
+          <dd>{formatDuration(report.activeMs)}</dd>
+        </div>
+        <div>
+          <dt>Placed</dt>
+          <dd>{formatDuration(report.placedMs)}</dd>
+        </div>
+        <div>
+          <dt>Median / hour</dt>
+          <dd>{report.medianPence === null ? '—' : pounds(report.medianPence)}</dd>
+        </div>
+        <div>
+          <dt>Clients</dt>
+          <dd>{report.clients.length}</dd>
+        </div>
+      </dl>
+
+      {report.activeMs > 0 ? (
+        <p className="lede">{lede(report)}</p>
+      ) : (
+        <p className="lede">Nothing was recorded in {report.title}.</p>
+      )}
+
+      {rows.length > 0 && (
+        <>
+          <h2>Clients</h2>
+          <table className="rtable">
+            <thead>
+              <tr>
+                <th scope="col">Client</th>
+                <th scope="col">Software</th>
+                <th scope="col" className="num">
+                  Time
+                </th>
+                <th scope="col" className="num">
+                  Monthly fee
+                </th>
+                <th scope="col" className="num">
+                  Per hour
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.label}>
+                  <th scope="row">{r.label}</th>
+                  <td className="software">{r.software}</td>
+                  <td className="num">{formatDuration(r.ms)}</td>
+                  {fee(r.feePence)}
+                  {rate(
+                    r.perHourPence,
+                    r.perHourPence !== null && r.perHourPence < report.targetPence,
+                  )}
+                </tr>
+              ))}
+              {others && (
+                <tr>
+                  <th scope="row">{others.label}</th>
+                  <td className="software">{others.software}</td>
+                  <td className="num">{formatDuration(others.ms)}</td>
+                  {fee(others.feePence)}
+                  {rate(others.perHourPence)}
+                </tr>
+              )}
+              <tr className="total">
+                <th scope="row">{total.label}</th>
+                <td />
+                <td className="num">{formatDuration(total.ms)}</td>
+                {fee(total.feePence)}
+                {rate(total.perHourPence)}
+              </tr>
+            </tbody>
+          </table>
+          <p className="note">
+            Effective hourly = monthly fee ÷ recorded time, for clients with a fee and at least 15
+            minutes; staff cost is not included.
+            {report.current &&
+              ` The month is still running, so ${report.feeDays} of ${report.monthDays} days of each fee are counted.`}{' '}
+            Figures under the {pounds(report.targetPence)} target are in bold.
+          </p>
+        </>
+      )}
+
+      {report.byWorkflow.length > 0 && (
+        <>
+          <h2>Time by task</h2>
+          <table className="rtable">
+            <thead>
+              <tr>
+                <th scope="col">Task</th>
+                <th scope="col" className="num">
+                  Time
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.byWorkflow.map((t) => (
+                <tr key={t.workflow}>
+                  <th scope="row">{task(t.workflow)}</th>
+                  <td className="num">{formatDuration(t.ms)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <section className="method">
+        <h2>How this was measured</h2>
+        <p>
+          Time counts while the open tab in the browser is an accounting site enabled in Mirror,
+          including while the person works in another app beside it. It stops after 10 minutes
+          without keyboard or mouse use, or when the screen is locked. Background tabs never count.
+        </p>
+        <p>
+          Clients are identified from the software’s own web address or, where that is missing, a
+          single identifier on the page.{' '}
+          {report.toCheckMs > 0
+            ? `${formatDuration(report.toCheckMs)} could not be placed and is excluded from the client figures above.`
+            : 'All recorded time was placed with a client.'}
+          {report.confirmedMs > 0 &&
+            ` ${formatDuration(report.confirmedMs)} was assigned to clients by hand.`}
+        </p>
+        <p>
+          Recorded on {report.daysRecorded} of {report.workingDays} working days, {rangeLabel}.{' '}
+          {withNames
+            ? 'This copy includes the names you gave clients.'
+            : 'Clients are shown as references; names you added stay on your computer and are left out of this report.'}{' '}
+          Produced on this computer; nothing in it has been sent anywhere.
+        </p>
+      </section>
+
+      <footer className="report-foot">
+        <span className="foot-maker">
+          <span className="foot-mark">
+            <Mark width={11} />
+          </span>
+          Mirror by Reveal
+        </span>
+        <span>Generated {GENERATED.format(Date.now())}</span>
+      </footer>
+    </article>
+  );
+}
+
+function ReportPage() {
+  const [report, setReport] = useState<Report | null>(null);
+  const [withNames, setWithNames] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const db = await openMirrorDB();
+      const r = await buildReport(db, requestedMonth(), Date.now());
+      db.close();
+      setReport(r);
+      document.title = `Mirror report, ${r.title}`;
+    })();
+  }, []);
+
+  if (!report) return null;
+  return (
+    <>
+      <div className="toolbar">
+        <label>
+          <input
+            type="checkbox"
+            checked={withNames}
+            onChange={(e) => setWithNames(e.target.checked)}
+          />
+          Include the names I gave clients
+        </label>
+        <button type="button" className="button" onClick={() => window.print()}>
+          Print or save as PDF
+        </button>
+      </div>
+      <Sheet report={report} withNames={withNames} />
+    </>
+  );
+}
+
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <ReportPage />
+    </StrictMode>,
+  );
+}

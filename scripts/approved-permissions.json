@@ -1,5 +1,5 @@
 {
-  "permissions": ["storage", "idle", "alarms"],
+  "permissions": ["storage", "idle", "alarms", "activeTab", "scripting"],
   "optional_host_permissions": [
     "https://go.xero.com/*",
     "https://reporting.xero.com/*",
@@ -20,13 +20,5 @@
       "run_at": "document_idle"
     }
   ],
-  "forbidden": [
-    "tabs",
-    "webNavigation",
-    "scripting",
-    "activeTab",
-    "<all_urls>",
-    "downloads",
-    "unlimitedStorage"
-  ]
+  "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"]
 }

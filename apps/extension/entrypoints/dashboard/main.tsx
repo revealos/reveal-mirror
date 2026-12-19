@@ -1,7 +1,9 @@
+import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './dashboard.css';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addResolution,
   dismiss,
@@ -11,6 +13,7 @@ import {
   setLabel,
   setTargetPence,
 } from '../../lib/db.ts';
+import { LiveMark, Lockup } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import {
   buildReport,
@@ -24,6 +27,7 @@ import {
   reportCsv,
 } from '../../lib/report.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
+import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
 
 const HOUR = 3_600_000;
 const REFRESH_MS = 30_000;
@@ -37,20 +41,6 @@ function parsePounds(text: string): number | null {
   const cleaned = text.replace(/[£,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   return Math.round(Number(cleaned) * 100);
-}
-
-function HoursMinutes({ ms, accent }: { ms: number; accent?: string }) {
-  const minutes = Math.floor(ms / 60_000);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return (
-    <>
-      <span className={accent}>{h}</span>
-      <span className="unit">h</span>
-      <span className={accent}>{String(m).padStart(2, '0')}</span>
-      <span className="unit">m</span>
-    </>
-  );
 }
 
 /** A value that turns into a text box when clicked. Enter or leaving the box saves it. */
@@ -91,7 +81,7 @@ function KpiStrip({
         <div className="kpi">
           <dt>Observed hours</dt>
           <dd className="value">
-            <HoursMinutes ms={report.activeMs} />
+            <DurationFigure ms={report.activeMs} />
           </dd>
           <dd className="sub">
             <span className="green">{formatDuration(report.placedMs)}</span> placed with a client
@@ -160,7 +150,7 @@ function KpiStrip({
         <div className="kpi">
           <dt>To check</dt>
           <dd className="value">
-            <HoursMinutes ms={report.toCheckMs} accent={report.toCheckMs > 0 ? 'amber' : ''} />
+            <DurationFigure ms={report.toCheckMs} className={report.toCheckMs > 0 ? 'amber' : ''} />
           </dd>
           <dd className="sub">Kept out of client figures</dd>
         </div>
@@ -236,7 +226,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={316}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="11"
               fill="#8A8A95"
             >
@@ -247,7 +237,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={338}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="10.5"
               fill="#8A8A95"
             >
@@ -277,7 +267,7 @@ function Chart({ months }: { months: MonthPoint[] }) {
               x={x}
               y={y - 12}
               textAnchor="middle"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Space Grotesk, sans-serif"
               fontSize="11"
               fill="#C8C8D0"
             >
@@ -612,15 +602,9 @@ function Tasks({ report }: { report: Report }) {
   );
 }
 
-function downloadCsv(report: Report) {
-  const blob = new Blob([reportCsv(report)], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const d = new Date(report.from);
-  a.href = url;
-  a.download = `mirror-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function monthParam(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function Dashboard() {
@@ -629,6 +613,9 @@ function Dashboard() {
   const [report, setReport] = useState<Report | null>(null);
   const [paused, setPaused] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
+  const [notice, setNotice] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const db = useCallback(async () => {
     dbRef.current ??= await openMirrorDB();
@@ -671,16 +658,13 @@ function Dashboard() {
   return (
     <div className="page">
       <header className="top">
-        <span className="wordmark">Mirror</span>
+        <Lockup size="large" />
         <div className="top-right">
           <span
             className="label status"
             style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
           >
-            <span
-              className={`dot${paused ? '' : ' pulse'}`}
-              style={{ background: paused ? 'var(--mute-2)' : 'var(--green)' }}
-            />
+            <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
             {paused ? 'Paused' : 'Recording'}
           </span>
           <button
@@ -723,16 +707,65 @@ function Dashboard() {
               >
                 ›
               </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".csv,text/csv"
+                hidden
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) setImporting(await loadFeeFile(await db(), file));
+                }}
+              />
               <button
                 type="button"
-                className="button"
+                className="button quiet-button"
+                onClick={() => fileInput.current?.click()}
+              >
+                Import fees
+              </button>
+              <button
+                type="button"
+                className="button quiet-button"
                 disabled={report.clients.length === 0}
-                onClick={() => downloadCsv(report)}
+                onClick={() => download(`mirror-${monthParam(report.from)}.csv`, reportCsv(report))}
               >
                 Export CSV
               </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  browser.tabs.create({
+                    url: browser.runtime.getURL(`/report.html?month=${monthParam(report.from)}`),
+                  })
+                }
+              >
+                Open report
+              </button>
             </div>
           </div>
+
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+
+          {importing && (
+            <FeeImport
+              loaded={importing}
+              db={db}
+              onDone={async (saved) => {
+                setImporting(null);
+                setNotice(
+                  saved > 0 ? `Saved fees for ${saved} client${saved === 1 ? '' : 's'}.` : '',
+                );
+                await refresh();
+              }}
+            />
+          )}
 
           <KpiStrip report={report} onTarget={(p) => after((d) => setTargetPence(d, p))()} />
 
@@ -780,11 +813,19 @@ function Dashboard() {
       <footer className="foot">
         <p>
           Clients appear as references until you name them; names and fees stay on this computer.
-          Time counts while the browser is in front, you’ve been active in the last 2 minutes, and
-          the tab is an accounting site you enabled. Per hour is the monthly fee divided by observed
-          time, shown once a client has 15 minutes; staff cost is not included.
+          Time counts while the open tab in your browser is an accounting site you enabled, even
+          when you are working in another app beside it. It stops after 10 minutes with no keyboard
+          or mouse use, or when you lock your screen. Per hour is the monthly fee divided by
+          observed time, shown once a client has 15 minutes; staff cost is not included.
         </p>
         <div className="foot-links">
+          <button
+            type="button"
+            className="link"
+            onClick={async () => downloadFeeTemplate(await db())}
+          >
+            Fee template
+          </button>
           {confirming ? (
             <span className="confirm" role="alert">
               Delete every recording, name and fee on this computer? This can’t be undone.

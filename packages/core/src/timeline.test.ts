@@ -47,17 +47,14 @@ const brief = (xs: Interval[]) =>
   xs.map((i) => [(i.start - T0) / S, (i.end - T0) / S, i.orgKey, i.workflow, i.attribution]);
 
 describe('buildIntervals: golden timelines', () => {
-  it('counts focused, active time on an enabled site, up to the last observation', () => {
+  it('counts active time on an enabled site, up to the last observation', () => {
     const log = [ctx(0, 1, 'A'), tab(0, 1), focus(0), tick(60), tick(120)];
     expect(brief(buildIntervals(log))).toEqual([[0, 120, 'A', 'bank_reconciliation', 'observed']]);
   });
 
-  it('stops while the browser is not in front', () => {
+  it('keeps counting while the browser is not in front', () => {
     const log = [ctx(0, 1, 'A'), tab(0, 1), focus(0), focus(30, false), focus(50), tick(80)];
-    expect(brief(buildIntervals(log))).toEqual([
-      [0, 30, 'A', 'bank_reconciliation', 'observed'],
-      [50, 80, 'A', 'bank_reconciliation', 'observed'],
-    ]);
+    expect(brief(buildIntervals(log))).toEqual([[0, 80, 'A', 'bank_reconciliation', 'observed']]);
   });
 
   it('stops while idle or locked, and while paused', () => {
@@ -231,7 +228,6 @@ function oracle(log: Observation[], maxGapSec: number) {
     const prevTs = (before[before.length - 1] as Observation).ts;
     if (!after || after.ts - prevTs > maxGapSec * S) continue;
 
-    let focused = false;
     let idleState = 'active';
     let paused = false;
     let active: number | null = null;
@@ -240,14 +236,12 @@ function oracle(log: Observation[], maxGapSec: number) {
       { p: string | null; o: string | null; w: string; seen: string | null }
     >();
     for (const e of before) {
-      if (e.kind === 'focus') focused = e.windowFocused;
-      else if (e.kind === 'activeTab') active = e.tabId;
+      if (e.kind === 'activeTab') active = e.tabId;
       else if (e.kind === 'idle') idleState = e.state;
       else if (e.kind === 'lifecycle') {
         if (e.event === 'pause') paused = true;
         else if (e.event === 'resume') paused = false;
         else {
-          focused = false;
           idleState = 'active';
           active = null;
           tabs = new Map();
@@ -260,7 +254,7 @@ function oracle(log: Observation[], maxGapSec: number) {
         tabs.set(e.tabId, { p: e.provider, o: e.orgKey, w: e.workflow, seen });
       }
     }
-    if (!focused || idleState !== 'active' || paused || active === null) continue;
+    if (idleState !== 'active' || paused || active === null) continue;
     const c = tabs.get(active);
     if (!c || c.p === null) continue;
     const attribution = c.o ? 'observed' : c.seen ? 'inferred' : 'unknown';

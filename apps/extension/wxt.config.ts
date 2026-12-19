@@ -12,6 +12,13 @@ const XERO_TEST_HOSTS = [
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
+  hooks: {
+    // The toolbar button shows the panel over the page. The popup is used only where Chrome does
+    // not allow that, and is set for that tab when needed.
+    'build:manifestGenerated': (_wxt, manifest) => {
+      if (manifest.action) delete manifest.action.default_popup;
+    },
+  },
   ...(e2e ? { outDir: '.output-e2e' } : {}),
   // Chromium 120+ supports modulepreload natively; Vite's polyfill would add a fetch() call.
   vite: () => ({
@@ -19,11 +26,13 @@ export default defineConfig({
     define: { __MIRROR_E2E__: JSON.stringify(e2e) },
   }),
   manifest: {
-    name: 'Mirror',
+    name: 'Mirror by Reveal',
     description:
       'Understand where your practice’s time goes across your accounting software. Measured locally on your device.',
     minimum_chrome_version: '120',
-    permissions: ['storage', 'idle', 'alarms'],
+    // activeTab lends Mirror only the tab the user clicks the toolbar button on, so the panel can be
+    // shown there; scripting is how it is put into that tab. Neither gives access to any site.
+    permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting'],
     // Each provider is enabled separately by the user; one provider may need several hosts.
     // Xero is verified against the demo company. The other patterns are still to be checked
     // against live accounts before release; see scripts/approved-permissions.json.

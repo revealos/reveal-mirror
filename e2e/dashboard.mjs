@@ -2,6 +2,7 @@
 // Loads six months of generated sample activity into the extension's own database, then uses the
 // dashboard as a person would: adds a fee and a name, places time to check, and deletes everything.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { artifacts, launch, sleep, step } from './browser.mjs';
 
@@ -195,6 +196,46 @@ try {
   step(`now showing ${await text('h1')}`);
   await page.click('[aria-label="Next month"]');
   await page.waitForFunction((t) => document.querySelector('h1')?.textContent === t, {}, title);
+
+  step('importing fees from a spreadsheet');
+  const sheet = join(artifacts, 'fees.csv');
+  writeFileSync(
+    sheet,
+    'Client,Monthly fee\r\nClient 001,"£1,300.00"\r\nharbour bakery ltd,450\r\nNot in Mirror Ltd,120\r\n',
+  );
+  const input = await page.$('input[type=file]');
+  await input.uploadFile(sheet);
+  await page.waitForSelector('.import');
+  assert.match(await text('.import .meta'), /monthly fees · 2 matched · 1 to choose/);
+  // Place the row Mirror could not match.
+  const unmatched = '.import tbody tr:nth-child(3) select';
+  await page.select(
+    unmatched,
+    await page.$eval(`${unmatched} option:nth-child(5)`, (o) => o.value),
+  );
+  await page.screenshot({ path: join(artifacts, 'fee-import.png'), fullPage: false });
+  await page.click('.import .small-button.dark');
+  await page.waitForSelector('.notice');
+  assert.equal(await text('.notice'), 'Saved fees for 3 clients.');
+
+  step('opening the monthly report');
+  await page.click('.title-actions .button:not(.quiet-button)');
+  const reportTarget = await browser.waitForTarget((t) => t.url().includes('/report.html?month='));
+  const reportTab = await reportTarget.page();
+  await reportTab.setViewport({ width: 1000, height: 1200, deviceScaleFactor: 1 });
+  await reportTab.waitForSelector('.sheet .rtable');
+  assert.match(await reportTab.$eval('h1', (e) => e.textContent), /Time and earnings by client, /);
+  const sheetText = await reportTab.$eval('.sheet', (e) => e.textContent);
+  assert(!sheetText.includes('Harbour Bakery'), 'names are left out unless asked for');
+  await reportTab.click('.toolbar input[type=checkbox]');
+  assert(
+    (await reportTab.$eval('.sheet', (e) => e.textContent)).includes('Harbour Bakery'),
+    'names shown when asked for',
+  );
+  await reportTab.click('.toolbar input[type=checkbox]');
+  await reportTab.screenshot({ path: join(artifacts, 'report.png'), fullPage: true });
+  await reportTab.pdf({ path: join(artifacts, 'report.pdf'), format: 'A4', printBackground: true });
+  await reportTab.close();
 
   step('deleting everything');
   await page.click('.link.danger');
