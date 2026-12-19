@@ -40,13 +40,20 @@ an application you have enabled. Time keeps counting while you work in another a
 stops after 10 minutes without keyboard or mouse use, or when you lock your screen. From that tab it derives:
 
 - which supported application is in use;
-- the broad area of work, such as bank reconciliation or reporting, derived from the page address;
+- the broad area of work, such as bank reconciliation or reporting, derived from the page address.
+  Where the address does not say, the page's layout is compared with known pages that ship with
+  Mirror. The comparison uses only element types, roles and layout class names, never text,
+  values or links, and only the matching area of work is kept;
 - an identifier for the organisation or client file, taken from the page address or, where the
   address has none, from a single identifier on the page. It is immediately replaced by a keyed
   hash generated on your device, and nothing else on the page is read; and
 - whether you are active or idle, from the browser's idle detection.
 
 Background tabs, audio-playing tabs and unsupported websites are not measured.
+
+When a page shows no client, Mirror suggests the client last seen in the same tab or, for up to
+five minutes after you last worked on a client, the client you were working on in any enabled
+application. Suggested time is kept apart until you confirm it on the dashboard.
 
 ## What is stored
 
