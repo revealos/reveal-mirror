@@ -24,7 +24,7 @@ export type Region = 'banner' | 'navigation' | 'main' | 'complementary' | 'dialo
 
 /**
  * An element that might show which client is open, described only by its shape. Its text is
- * read once to compute `orgLike` and `words`, then dropped: a candidate never carries a name.
+ * read once to compute `orgLike`, `action` and `words`, then dropped: a candidate never carries a name.
  */
 export interface Candidate {
   /** Short-lived reference, valid for one reading of one page. */
@@ -39,6 +39,8 @@ export interface Candidate {
   words: number;
   /** The text ends like an organisation's name (Ltd, Limited, LLP, plc, "(UK)" and so on). */
   orgLike: boolean;
+  /** The text reads as a command ("Add bill", "New transaction"), which no client name does. */
+  action: boolean;
 }
 
 /**
@@ -60,13 +62,74 @@ export interface PageFeatures {
 /** Legal-form markers that name an organisation wherever they appear in a piece of text. */
 const ORG_MARKER =
   /\b(ltd|limited|llp|plc|inc|llc|lp|cic|gmbh|pty)\b\.?|\((uk|gb|ireland|nz|au|us)\)|&\s*co\b/i;
-/** Words that name an organisation only when they end the text ("Company details" does not). */
-const ORG_SUFFIX = /\b(company|group|holdings|partners|partnership|trust)\.?$/i;
+/**
+ * Words that name an organisation only when they end the text and follow a name ("Smith Group",
+ * but not "Company", "My Company", "Company details" or "Add to group").
+ */
+const ORG_SUFFIX = /\S\s+(company|group|holdings|partners|partnership|trust)\.?$/i;
+const NOT_A_NAME = /^(my|your|our|this|all|any)\b/i;
+
+/** Verbs that start a command's label, such as "Add bill" or "New transaction". */
+const ACTION = new RegExp(
+  `^(${[
+    'add',
+    'new',
+    'create',
+    'edit',
+    'delete',
+    'remove',
+    'save',
+    'cancel',
+    'run',
+    'print',
+    'pay',
+    'send',
+    'manage',
+    'view',
+    'show',
+    'hide',
+    'give',
+    'clean',
+    'export',
+    'import',
+    'upload',
+    'download',
+    'filter',
+    'filters',
+    'sort',
+    'search',
+    'customise',
+    'customize',
+    'record',
+    'reconcile',
+    'match',
+    'approve',
+    'submit',
+    'find',
+    'go',
+    'open',
+    'close',
+    'switch',
+    'change',
+    'learn',
+    'help',
+    'more',
+    'settings',
+    'feedback',
+  ].join('|')})\\b`,
+  'i',
+);
 
 /** Whether a piece of text reads like, or contains, an organisation's name. */
 export function looksLikeOrg(text: string): boolean {
   const t = text.trim();
-  return ORG_MARKER.test(t) || ORG_SUFFIX.test(t);
+  if (ORG_MARKER.test(t)) return true;
+  return ORG_SUFFIX.test(t) && !NOT_A_NAME.test(t) && !ACTION.test(t);
+}
+
+/** Whether a label reads as a command rather than a name: it starts with a verb such as "Add". */
+export function looksLikeAction(text: string): boolean {
+  return ACTION.test(text.trim());
 }
 
 const MAX_LABEL_CHARS = 40;

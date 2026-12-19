@@ -1,5 +1,6 @@
 import {
   type Candidate,
+  looksLikeAction,
   looksLikeOrg,
   type PageFeatures,
   type Region,
@@ -145,7 +146,15 @@ export function extractFeatures(
         (!inRows || here === 'banner') &&
         (popup || orgLike || kind === 'heading' || here === 'banner')
       ) {
-        found.push({ text: raw, role: kind, region: here, popup, depth, orgLike });
+        found.push({
+          text: raw,
+          role: kind,
+          region: here,
+          popup,
+          depth,
+          orgLike,
+          action: !orgLike && looksLikeAction(raw),
+        });
       }
       // The text of a control has been read; its inner elements add nothing.
       if (kind !== 'heading') return;
@@ -179,6 +188,7 @@ export function extractFeatures(
       order,
       words: c.text.split(' ').length,
       orgLike: c.orgLike,
+      action: c.action,
     };
   });
   return { app, host: host.toLowerCase(), route: routeTemplate(pathname), landmarks, candidates };

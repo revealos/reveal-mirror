@@ -162,7 +162,7 @@ class Classifier {
 // ---- The client: score candidates by shape alone ----
 
 /** Weights for how much each trait suggests the element shows the open client. */
-const CLIENT_WEIGHTS = { banner: 2, navigation: 1, popup: 2, orgLike: 3, early: 0.5 };
+const CLIENT_WEIGHTS = { banner: 2, navigation: 1, popup: 2, orgLike: 3, early: 0.5, action: -4 };
 const CLIENT_THRESHOLD = 4;
 const CLIENT_SCALE = 7;
 
@@ -173,6 +173,7 @@ function clientScore(c: Candidate): number {
   if (c.popup) s += CLIENT_WEIGHTS.popup;
   if (c.orgLike) s += CLIENT_WEIGHTS.orgLike;
   if (c.order < 3) s += CLIENT_WEIGHTS.early;
+  if (c.action) s += CLIENT_WEIGHTS.action;
   return s;
 }
 

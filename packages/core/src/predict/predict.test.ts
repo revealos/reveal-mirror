@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type LabelledPage, pickClient, trainBaseline } from './baseline.ts';
 import { type ExtractNode, extractFeatures } from './extract.ts';
-import { routeTemplate, uiLabel } from './features.ts';
+import { looksLikeAction, looksLikeOrg, routeTemplate, uiLabel } from './features.ts';
 
 /** A made-up page element. Text of a container is the text of its children, as in the DOM. */
 function n(
@@ -225,6 +225,52 @@ describe('pickClient', () => {
       n('body', {}, [n('main', {}, [n('h1', {}, ['Settings']), n('button', {}, ['Save'])])]),
     );
     expect(pickClient(f.candidates).id).toBeNull();
+  });
+
+  it('does not take a command with a menu for the client', () => {
+    const f = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/bills',
+      n('body', {}, [
+        n('header', {}, [
+          n('h1', {}, ['Bills']),
+          n('button', { 'aria-haspopup': 'menu' }, ['Add bill']),
+          n('button', { 'aria-haspopup': 'menu' }, ['New transaction']),
+        ]),
+      ]),
+    );
+    expect(pickClient(f.candidates).id).toBeNull();
+  });
+
+  it('prefers the switcher to a menu item that ends in "group"', () => {
+    const f = extractFeatures(
+      'acme',
+      'books.acme.test',
+      '/contacts',
+      n('body', {}, [
+        n('nav', {}, [n('button', {}, ['Harbour Rowing Club Ltd'])]),
+        n('main', {}, [n('button', { 'aria-haspopup': 'menu' }, ['Add to group'])]),
+      ]),
+    );
+    expect(pickClient(f.candidates).id).toBe(f.candidates[0]?.id);
+  });
+});
+
+describe('looksLikeOrg', () => {
+  it('reads names ending in company or group only after a name', () => {
+    expect(looksLikeOrg('Metro Coaches Group')).toBe(true);
+    expect(looksLikeOrg('Acme Trading Ltd')).toBe(true);
+    for (const label of ['Company', 'My Company', 'Add to group', 'Company info']) {
+      expect(looksLikeOrg(label)).toBe(false);
+    }
+  });
+
+  it('tells commands from names', () => {
+    expect(looksLikeAction('New transaction')).toBe(true);
+    expect(looksLikeAction('Clean up')).toBe(true);
+    expect(looksLikeAction('Payroll')).toBe(false);
+    expect(looksLikeAction('Corner Deli')).toBe(false);
   });
 });
 
