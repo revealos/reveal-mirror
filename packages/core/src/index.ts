@@ -1,6 +1,14 @@
 export const CORE_VERSION = '0.1.0';
 
 export { applyResolutions, normalise } from './normalise.ts';
+export type { PageMap, ShapeNode } from './pagemap.ts';
+export {
+  matchPageMap,
+  PAGE_MAP_THRESHOLD,
+  shapeSignature,
+  shapeSimilarity,
+  shapeTokens,
+} from './pagemap.ts';
 export type { PageLocation, XeroPage } from './providers/xero.ts';
 export { classifyXero, XERO_HOSTS, xeroCodeFromNavHref } from './providers/xero.ts';
 export type { ClientRate, Rollup } from './rollup.ts';

@@ -1,9 +1,19 @@
-import { XERO_HOSTS, xeroCodeFromNavHref } from '@mirror/core';
+import {
+  classifyXero,
+  matchPageMap,
+  shapeSignature,
+  shapeTokens,
+  XERO_HOSTS,
+  xeroCodeFromNavHref,
+} from '@mirror/core';
+import { PAGE_MAPS } from '../lib/page-maps.ts';
 
 /**
- * Runs only on Xero pages the user has enabled. It reads one thing: the address of the first
- * Xero navigation link, which contains the organisation's short code. Nothing else on the page
- * is read. The code is passed to the background worker, which hashes it before storing anything.
+ * Runs only on Xero pages the user has enabled. It reads the address of the first Xero
+ * navigation link, which contains the organisation's short code; the background worker hashes
+ * the code before storing anything. When the page address does not say which task the page is
+ * for, it also compares the page's layout (element types and layout class names, never text)
+ * with the known pages shipped in Mirror, and reports only the matching task.
  */
 export default defineContentScript({
   matches: XERO_HOSTS.map((host) => `https://${host}/*`),
@@ -26,9 +36,34 @@ export default defineContentScript({
       });
     };
 
+    let lastPath: string | null = null;
+    let lastTask: string | null | undefined;
+    const reportTask = () => {
+      if (location.pathname === lastPath) return;
+      lastPath = location.pathname;
+      const page = classifyXero({
+        host: location.host,
+        pathname: location.pathname,
+        search: location.search,
+      });
+      const task =
+        page && page.workflow === 'other' && PAGE_MAPS.length > 0
+          ? matchPageMap(shapeSignature(shapeTokens(document.body)), 'xero', PAGE_MAPS)
+          : null;
+      if (task === lastTask) return;
+      lastTask = task;
+      browser.runtime.sendMessage({ type: 'page-task', task }).catch(() => {
+        lastTask = undefined;
+      });
+    };
+
     report();
+    reportTask();
     // Xero changes pages without reloading, so check again every few seconds while open.
-    ctx.setInterval(() => report(), 3000);
+    ctx.setInterval(() => {
+      report();
+      reportTask();
+    }, 3000);
     browser.runtime.onMessage.addListener((message: unknown) => {
       if ((message as { type?: string } | null)?.type === 'report-org') report(true);
     });

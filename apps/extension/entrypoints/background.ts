@@ -1,4 +1,4 @@
-import { XERO_HOSTS } from '@mirror/core';
+import { type WorkflowId, XERO_HOSTS } from '@mirror/core';
 import { contextObservation, resolvePage } from '../lib/context.ts';
 import {
   deleteEverything,
@@ -10,7 +10,7 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
-import { todaySummary } from '../lib/summary.ts';
+import { todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
 
 /**
  * Seconds without any keyboard or mouse input, anywhere on the computer, before the user counts as
@@ -19,6 +19,9 @@ import { todaySummary } from '../lib/summary.ts';
 const IDLE_SECONDS = 600;
 const CHECKPOINT_ALARM = 'checkpoint';
 const PAGE_KEYS = 'pageKeys';
+const PAGE_TASKS = 'pageTasks';
+/** Tasks a page may report; anything else from a page is ignored. */
+const WORKFLOWS = new Set(Object.keys(WORKFLOW_LABELS));
 const PAUSED = 'paused';
 
 export default defineBackground(() => {
@@ -73,6 +76,17 @@ export default defineBackground(() => {
     await browser.storage.session.set({ [PAGE_KEYS]: keys });
   };
 
+  /** Tasks recognised from page layouts, per tab. Session storage, so never on disk. */
+  const pageTasks = async (): Promise<Record<string, WorkflowId>> =>
+    ((await browser.storage.session.get(PAGE_TASKS))[PAGE_TASKS] as Record<string, WorkflowId>) ??
+    {};
+  const setPageTask = async (tabId: number, task: WorkflowId | null) => {
+    const tasks = await pageTasks();
+    if (task) tasks[tabId] = task;
+    else delete tasks[tabId];
+    await browser.storage.session.set({ [PAGE_TASKS]: tasks });
+  };
+
   const reportTab = async (tabId: number, address?: string) => {
     const ts = Date.now();
     let url = address;
@@ -85,6 +99,8 @@ export default defineBackground(() => {
     }
     const page = resolvePage(url);
     url = undefined;
+    // An address that does not say the task may be recognised by its layout instead.
+    if (page?.workflow === 'other') page.workflow = (await pageTasks())[tabId] ?? 'other';
     const urlKey = page?.urlCode ? await hash(page.provider, page.urlCode) : null;
     const pageKey = page ? ((await pageKeys())[tabId] ?? null) : null;
     await put(contextObservation(ts, tabId, page, urlKey, pageKey));
@@ -172,6 +188,7 @@ export default defineBackground(() => {
       const address = change.url !== undefined ? tab.url : undefined;
       enqueue(async () => {
         await setPageKey(tabId, null);
+        await setPageTask(tabId, null);
         await reportTab(tabId, address);
       });
     }
@@ -180,6 +197,7 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => {
     enqueue(async () => {
       await setPageKey(tabId, null);
+      await setPageTask(tabId, null);
       await put(contextObservation(Date.now(), tabId, null, null, null));
     });
   });
@@ -244,6 +262,18 @@ export default defineBackground(() => {
       const code = typeof message.code === 'string' ? message.code : null;
       enqueue(async () => {
         await setPageKey(tabId, code ? await hash('xero', code) : null);
+        await reportTab(tabId);
+      });
+      return;
+    }
+    if (message?.type === 'page-task' && sender.tab?.id !== undefined) {
+      const tabId = sender.tab.id;
+      const task =
+        typeof message.task === 'string' && WORKFLOWS.has(message.task)
+          ? (message.task as WorkflowId)
+          : null;
+      enqueue(async () => {
+        await setPageTask(tabId, task);
         await reportTab(tabId);
       });
       return;
