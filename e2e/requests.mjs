@@ -86,7 +86,9 @@ try {
 
   step('Settings lists the request and the details kept on this computer');
   await page.goto(`chrome-extension://${id}/settings.html`);
-  await page.waitForFunction(() => document.body.textContent.includes('api.revealos.com'));
+  await page.waitForFunction(() =>
+    document.body.textContent.includes('Your request for setup help'),
+  );
   const text = await page.$eval('body', (el) => el.textContent);
   assert.match(text, /Your request for setup help \(callback\)/);
   assert.match(text, /Test Person/);
