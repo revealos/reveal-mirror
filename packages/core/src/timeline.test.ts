@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildIntervals, canonicalise } from './timeline.ts';
-import type { Interval, Observation, WorkflowId } from './types.ts';
+import type { Interval, Observation, ProviderId, WorkflowId } from './types.ts';
 
 const S = 1000;
 const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
@@ -32,7 +32,7 @@ const ctx = (
   tabId: number,
   orgKey: string | null,
   workflow: WorkflowId = 'bank_reconciliation',
-  provider: 'xero' | null = 'xero',
+  provider: ProviderId | null = 'xero',
 ): Observation => ({
   kind: 'context',
   ts: at(sec),
@@ -133,9 +133,53 @@ describe('buildIntervals: golden timelines', () => {
     expect(brief(buildIntervals(log))).toEqual([[0, 60, null, 'bank_reconciliation', 'unknown']]);
   });
 
-  it('does not carry an organisation into another tab', () => {
+  it('does not carry a client that no time was counted against', () => {
     const log = [ctx(0, 1, 'A'), ctx(0, 2, null), tab(0, 2), focus(0), tick(60)];
     expect(brief(buildIntervals(log))[0]?.[4]).toBe('unknown');
+  });
+
+  it('carries the last client into another app, as inferred', () => {
+    const log = [
+      ctx(0, 1, 'A'),
+      tab(0, 1),
+      ctx(0, 2, null, 'purchases', 'quickbooks'),
+      tab(60, 2),
+      tick(120),
+    ];
+    expect(brief(buildIntervals(log))).toEqual([
+      [0, 60, 'A', 'bank_reconciliation', 'observed'],
+      [60, 120, 'A', 'purchases', 'inferred'],
+    ]);
+  });
+
+  it('stops carrying five minutes after time was last counted against the client', () => {
+    const log = [ctx(0, 1, 'A'), tab(0, 1), ctx(0, 2, null, 'purchases', 'quickbooks'), tab(60, 2)];
+    for (let sec = 120; sec <= 480; sec += 60) log.push(tick(sec));
+    expect(brief(buildIntervals(log))).toEqual([
+      [0, 60, 'A', 'bank_reconciliation', 'observed'],
+      [60, 360, 'A', 'purchases', 'inferred'],
+      [360, 480, null, 'purchases', 'unknown'],
+    ]);
+  });
+
+  it('carries the most recent client, and prefers the one last seen in the same tab', () => {
+    const log = [
+      ctx(0, 1, 'A'),
+      ctx(0, 2, 'B', 'sales'),
+      ctx(0, 3, null, 'tax'),
+      tab(0, 1),
+      tab(30, 2),
+      tab(60, 3),
+      ctx(90, 1, null, 'transactions'),
+      tab(90, 1),
+      tick(120),
+    ];
+    expect(brief(buildIntervals(log))).toEqual([
+      [0, 30, 'A', 'bank_reconciliation', 'observed'],
+      [30, 60, 'B', 'sales', 'observed'],
+      [60, 90, 'B', 'tax', 'inferred'],
+      [90, 120, 'A', 'transactions', 'inferred'],
+    ]);
   });
 
   it('forgets the browser state when the service worker restarts', () => {
@@ -192,7 +236,7 @@ function randomLog(seed: number): Observation[] {
   const log: Observation[] = [];
   let sec = 0;
   for (let k = 0; k < n; k++) {
-    sec += pick([0, 1, 5, 20, 45, 60, 90, 91, 200]);
+    sec += pick([0, 1, 5, 20, 45, 60, 90, 91, 200, 299, 301]);
     const tabId = pick([1, 2, 3]);
     const roll = r();
     if (roll < 0.3)
@@ -202,7 +246,7 @@ function randomLog(seed: number): Observation[] {
           tabId,
           pick(['A', 'B', null]),
           pick(['sales', 'tax'] as const),
-          pick(['xero', 'xero', null] as const),
+          pick(['xero', 'xero', 'quickbooks', null] as const),
         ),
       );
     else if (roll < 0.45) log.push(tab(sec, tabId));
@@ -216,12 +260,14 @@ function randomLog(seed: number): Observation[] {
 }
 
 /** Independent model: replays state for each whole second and decides whether it counts. */
-function oracle(log: Observation[], maxGapSec: number) {
+function oracle(log: Observation[], maxGapSec: number, carrySec = 300) {
   const events = canonicalise(log);
   const counted = new Map<number, string>();
   if (events.length === 0) return counted;
   const first = (events[0] as Observation).ts;
   const last = (events[events.length - 1] as Observation).ts;
+  let carryOrg: string | null = null;
+  let carryUntil = 0;
   for (let t = first; t < last; t += S) {
     const before = events.filter((e) => e.ts <= t);
     const after = events.find((e) => e.ts > t);
@@ -257,8 +303,17 @@ function oracle(log: Observation[], maxGapSec: number) {
     if (idleState !== 'active' || paused || active === null) continue;
     const c = tabs.get(active);
     if (!c || c.p === null) continue;
-    const attribution = c.o ? 'observed' : c.seen ? 'inferred' : 'unknown';
-    counted.set(t, `${c.o ?? c.seen}|${c.w}|${attribution}`);
+    if (c.o) {
+      counted.set(t, `${c.o}|${c.w}|observed`);
+      carryOrg = c.o;
+      carryUntil = t + S + carrySec * S;
+    } else if (c.seen) {
+      counted.set(t, `${c.seen}|${c.w}|inferred`);
+    } else if (carryOrg && t < carryUntil) {
+      counted.set(t, `${carryOrg}|${c.w}|inferred`);
+    } else {
+      counted.set(t, `null|${c.w}|unknown`);
+    }
   }
   return counted;
 }

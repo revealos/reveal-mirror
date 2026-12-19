@@ -14,9 +14,15 @@ export interface TimelineOptions {
    * the service worker was not running and nothing is known about that time.
    */
   maxGapMs: number;
+  /**
+   * How long after time was last counted against an observed client that a page showing no
+   * client, in any tab or application, is suggested as the same client. People move from a
+   * client's ledger to its documents or payroll and back; this carries the client across.
+   */
+  carryMs: number;
 }
 
-export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = { maxGapMs: 90_000 };
+export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = { maxGapMs: 90_000, carryMs: 300_000 };
 
 interface TabContext {
   provider: ProviderId | null;
@@ -152,6 +158,10 @@ export function intervalId(start: Timestamp): string {
  * not the browser is in front), recording is not paused, and the active tab is on an enabled provider.
  * Time after the last observation, or across a gap longer than `maxGapMs`, is never counted.
  *
+ * A page that shows no client is suggested as the last observed client: first the one last
+ * seen in the same tab, otherwise, within `carryMs`, the one time was last counted against in
+ * any tab or application. Suggested time is marked `inferred` and waits for confirmation.
+ *
  * The result is sorted, non-overlapping, and contiguous runs with the same key are merged.
  */
 export function buildIntervals(
@@ -161,6 +171,19 @@ export function buildIntervals(
   const events = canonicalise(observations);
   const out: Interval[] = [];
   let state = freshState(false);
+  // The client time was last counted against, and until when it may be carried to pages that
+  // show no client. Kept outside `state`, which a service worker restart resets.
+  let carry: { orgKey: string; until: Timestamp } | null = null;
+
+  const emit = (start: Timestamp, end: Timestamp, key: SegmentKey) => {
+    if (end <= start) return;
+    const last = out[out.length - 1];
+    if (last && last.end === start && sameKey(last, key)) {
+      last.end = end;
+    } else {
+      out.push({ id: intervalId(start), start, end, ...key });
+    }
+  };
 
   for (let i = 0; i < events.length; i++) {
     const event = events[i] as Observation;
@@ -171,11 +194,15 @@ export function buildIntervals(
     const key = currentKey(state);
     if (!key) continue;
 
-    const last = out[out.length - 1];
-    if (last && last.end === event.ts && sameKey(last, key)) {
-      last.end = next.ts;
-    } else {
-      out.push({ id: intervalId(event.ts), start: event.ts, end: next.ts, ...key });
+    if (key.attribution === 'unknown' && carry && event.ts < carry.until) {
+      const split = Math.min(next.ts, carry.until);
+      emit(event.ts, split, { ...key, orgKey: carry.orgKey, attribution: 'inferred' });
+      emit(split, next.ts, key);
+      continue;
+    }
+    emit(event.ts, next.ts, key);
+    if (key.attribution === 'observed' && key.orgKey !== null) {
+      carry = { orgKey: key.orgKey, until: next.ts + options.carryMs };
     }
   }
   return out;
