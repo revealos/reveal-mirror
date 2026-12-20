@@ -1,0 +1,66 @@
+# Privacy model
+
+This document describes what the Mirror browser extension observes, what it stores and what it
+never collects. It is the reference for contributors and reviewers. If the code and this document
+ever disagree, that is a bug.
+
+> Mirror is under active development. This document describes the intended design and will be
+> updated as features are built.
+
+## Principles
+
+1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
+   makes no network requests, and CI fails the build if a network API appears in the extension.
+2. **Least privilege.** Mirror requests only the browser permissions it needs, and access to each
+   accounting application is granted separately by you.
+3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
+4. **Honest about uncertainty.** Time that cannot be attributed to a client with confidence is
+   shown as unattributed rather than guessed.
+5. **You are in control.** You can pause recording, review what has been recorded, export it and
+   delete it at any time.
+
+## Browser permissions
+
+| Permission | Why it is needed |
+| --- | --- |
+| `storage` | Keep settings and measurement data on your device. |
+| `idle` | Stop counting time when you step away or lock your screen. |
+| `alarms` | Periodically save progress so time is not lost if the browser restarts. |
+| Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application. |
+
+Mirror does not request the `tabs`, `history`, `webNavigation`, `cookies` or `<all_urls>`
+permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`.
+
+## What is observed
+
+While recording is on, Mirror considers only the tab you are actively using, in the window that
+has focus, on an application you have enabled. From that tab it derives:
+
+- which supported application is in use;
+- the broad area of work, such as bank reconciliation or reporting, derived from the page address;
+- an identifier for the organisation or client file, taken from the page address or, where the
+  address has none, from a single identifier on the page. It is immediately replaced by a keyed
+  hash generated on your device, and nothing else on the page is read; and
+- whether you are active or idle, from the browser's idle detection.
+
+Background tabs, audio-playing tabs and unsupported websites are not measured.
+
+## What is stored
+
+- Timestamped activity intervals: start, end, application, area of work, hashed organisation key
+  and how the client was determined (observed, inferred, confirmed or unknown).
+- Mappings you create between a hashed organisation key and a label you choose.
+- Information you enter yourself, such as fees.
+
+## What is never collected
+
+- Full page addresses, query strings or record identifiers.
+- Page titles, page content, screenshots, keystrokes or form contents.
+- Financial data, such as transactions, balances or invoices.
+- Passwords, cookies or session tokens.
+- Browsing activity on any website you have not enabled.
+
+## Export and deletion
+
+You can export your data as a file you control, and delete all data held by Mirror from within the
+extension. Uninstalling the extension also removes its stored data from the browser profile.

@@ -1,0 +1,14 @@
+{
+  "name": "@mirror/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Measurement engine for Mirror: observations, intervals, attribution and rollups.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
