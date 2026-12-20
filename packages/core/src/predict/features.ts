@@ -2,8 +2,8 @@ import type { WorkflowId } from '../types.ts';
 
 /**
  * The fixed task list a predictor chooses from. It is Mirror's own list of areas of work, plus
- * `unknown` for an answer the predictor is not sure enough to give. Benchmark labels use exactly
- * these codes.
+ * `unknown` for an answer the predictor is not sure enough to give. Test labels use exactly these
+ * codes.
  */
 export const TASKS: readonly WorkflowId[] = [
   'bank_reconciliation',

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Runs a predictor over captured benchmark pages and writes results in the evaluation kit's
-// run format. Learned predictors are scored out of fold: each page is predicted by a model
+// Runs a predictor over captured test pages and writes the results as JSON, one prediction per
+// page. Learned predictors are scored out of fold: each page is predicted by a model
 // trained without any page from its group.
 //
 //   node scripts/lab/run.mjs <fixtures.json> <labels.json> <out.json> [--no-rules] [--folds 5]

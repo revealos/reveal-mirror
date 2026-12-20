@@ -9,3 +9,4 @@ coverage/
 web-ext.config.ts
 .output-e2e/
 e2e/.artifacts/
+lab-data/
