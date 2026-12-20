@@ -113,6 +113,25 @@ as its own settings, the button opens a small popup instead, which web pages can
 
 Briefcase is added here once it is supported.
 
+## Smart mode
+
+Some pages do not say in their address what they are for. Smart mode, which set-up recommends
+and Settings can turn off, recognises them on this computer:
+
+- **When it runs.** Only on an allowed application's page whose address and layout do not say
+  which task it is, once per page, a few seconds after it opens.
+- **What it reads.** The same short interface labels the page reader in
+  `packages/core/src/predict` keeps: headings, menu items, buttons and the address with every
+  identifier replaced. Labels that look like names, amounts, email addresses or identifiers are
+  dropped, and form fields and hidden elements are never read.
+- **Where it runs.** A small language model (IBM Granite Embedding Small English R2, Apache 2.0)
+  ships inside Mirror and runs in a hidden extension page. The page loads the model only from
+  Mirror's own files; its content security policy blocks every other address, and
+  `scripts/check-network.mjs` checks that only that page carries the model's code.
+- **What is kept.** Only the task it recognised, for that tab, until the tab moves to another
+  page. The labels and the model's output are not stored. When it is not sure, it leaves the
+  page as "other".
+
 ## Contacting Reveal
 
 Mirror's Help menu, Help page and dashboard let you ask Reveal, the company that makes Mirror,

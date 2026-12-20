@@ -6,6 +6,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppList } from '../../lib/AppList.tsx';
 import { Lockup } from '../../lib/Mark.tsx';
+import { SmartModeSetting } from '../../lib/SmartModeSetting.tsx';
 
 /** Joins names as "Xero, Sage and FreeAgent". */
 function names(ids: readonly ProviderId[]): string {
@@ -58,6 +59,7 @@ function Welcome() {
 
         <h2 className="apps-heading">{ready ? 'Your software' : 'Which software do you use?'}</h2>
         <AppList onChange={setAllowed} />
+        <SmartModeSetting />
         <p className="note">
           Allow each one you use; your browser asks first. Everything stays on this computer: never
           screens or keystrokes, and you add client names yourself.

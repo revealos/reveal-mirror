@@ -11,6 +11,7 @@ import { LINKS } from '../../lib/links.ts';
 import { type LogEntry, REQUESTS_URL, requestLog } from '../../lib/net/requests.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
+import { SmartModeSetting } from '../../lib/SmartModeSetting.tsx';
 import { useDb } from '../../lib/useDb.ts';
 
 const WHEN = new Intl.DateTimeFormat('en-GB', {
@@ -60,6 +61,15 @@ function Settings() {
         <span className="hint">
           Mirror reads only the applications allowed here. Removing one stops it at once; time
           already measured stays until you delete it.
+        </span>
+      </section>
+
+      <section className="card setting" aria-labelledby="smart">
+        <h2 id="smart">Recognising pages</h2>
+        <SmartModeSetting />
+        <span className="hint">
+          Turning smart mode off stops it at once. Pages whose address says the task are recognised
+          either way.
         </span>
       </section>
 

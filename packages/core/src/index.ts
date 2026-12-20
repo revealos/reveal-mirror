@@ -20,6 +20,8 @@ export type { ExtractNode, ExtractOptions } from './predict/extract.ts';
 export { extractFeatures } from './predict/extract.ts';
 export type { Candidate, PageFeatures, Region, TaskLabel } from './predict/features.ts';
 export { looksLikeOrg, routeTemplate, TASKS, uiLabel } from './predict/features.ts';
+export type { SmartGuess, TaskCentroids } from './predict/smart.ts';
+export { guessTask, pageText } from './predict/smart.ts';
 export type { FreeAgentPage } from './providers/freeagent.ts';
 export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';

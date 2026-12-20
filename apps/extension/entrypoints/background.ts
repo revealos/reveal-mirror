@@ -1,5 +1,8 @@
 import {
+  guessTask,
+  type PageFeatures,
   type ProviderId,
+  pageText,
   providerById,
   quickBooksCompanyId,
   sageBusinessId,
@@ -17,6 +20,8 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
+import { CENTROIDS, ensureModelPage } from '../lib/smart/model.ts';
+import { smartModeOn } from '../lib/smart/settings.ts';
 import { todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
 
 /**
@@ -27,6 +32,10 @@ const IDLE_SECONDS = 600;
 const CHECKPOINT_ALARM = 'checkpoint';
 const PAGE_KEYS = 'pageKeys';
 const PAGE_TASKS = 'pageTasks';
+/** Tabs whose task smart mode recognised, so the panel can say it was recognised, not read. */
+const SMART_TASKS = 'smartTasks';
+/** How long a page has to draw before smart mode reads it. */
+const SMART_DELAY_MS = 2500;
 /** Tasks a page may report; anything else from a page is ignored. */
 const WORKFLOWS = new Set(Object.keys(WORKFLOW_LABELS));
 const PAUSED = 'paused';
@@ -103,11 +112,63 @@ export default defineBackground(() => {
   const pageTasks = async (): Promise<Record<string, WorkflowId>> =>
     ((await browser.storage.session.get(PAGE_TASKS))[PAGE_TASKS] as Record<string, WorkflowId>) ??
     {};
-  const setPageTask = async (tabId: number, task: WorkflowId | null) => {
+  const setPageTask = async (tabId: number, task: WorkflowId | null, smart = false) => {
     const tasks = await pageTasks();
     if (task) tasks[tabId] = task;
     else delete tasks[tabId];
-    await browser.storage.session.set({ [PAGE_TASKS]: tasks });
+    const flagged =
+      ((await browser.storage.session.get(SMART_TASKS))[SMART_TASKS] as Record<string, true>) ?? {};
+    if (task && smart) flagged[tabId] = true;
+    else delete flagged[tabId];
+    await browser.storage.session.set({ [PAGE_TASKS]: tasks, [SMART_TASKS]: flagged });
+  };
+
+  // ---- Smart mode: recognises a page from its interface labels, with a model on this device.
+  // Each new page in a tab gets a new generation; a reading that finishes after the person has
+  // moved on is dropped.
+  const generation = new Map<number, number>();
+  const smartTried = new Map<number, number>();
+  const nextPage = (tabId: number) => generation.set(tabId, (generation.get(tabId) ?? 0) + 1);
+
+  const smartRead = async (tabId: number, provider: ProviderId, gen: number) => {
+    if (generation.get(tabId) !== gen || !(await smartModeOn())) return;
+    let features: PageFeatures | undefined;
+    try {
+      const [frame] = await browser.scripting.executeScript({
+        target: { tabId },
+        files: ['/smart-reader.js'],
+      });
+      features = frame?.result as PageFeatures | undefined;
+    } catch {
+      return;
+    }
+    if (!features || generation.get(tabId) !== gen) return;
+    await ensureModelPage();
+    const vector: unknown = await browser.runtime
+      .sendMessage({
+        target: 'offscreen',
+        type: 'smart-embed',
+        text: pageText({ ...features, app: provider }),
+      })
+      .catch(() => null);
+    if (!Array.isArray(vector) || generation.get(tabId) !== gen) return;
+    const guess = guessTask(vector as number[], CENTROIDS);
+    if (!guess || guess.task === 'other') return;
+    enqueue(async () => {
+      if (generation.get(tabId) !== gen) return;
+      await setPageTask(tabId, guess.task, true);
+      await reportTab(tabId);
+    });
+  };
+
+  /** Reads a page once, after it has drawn, when nothing else said which task it is for. */
+  const scheduleSmart = (tabId: number, provider: ProviderId) => {
+    const gen = generation.get(tabId) ?? 0;
+    if (smartTried.get(tabId) === gen) return;
+    smartTried.set(tabId, gen);
+    setTimeout(() => {
+      smartRead(tabId, provider, gen).catch(() => {});
+    }, SMART_DELAY_MS);
   };
 
   const reportTab = async (tabId: number, address?: string) => {
@@ -124,6 +185,8 @@ export default defineBackground(() => {
     url = undefined;
     // An address that does not say the task may be recognised by its layout instead.
     if (page?.workflow === 'other') page.workflow = (await pageTasks())[tabId] ?? 'other';
+    // Still unknown: smart mode may recognise it from what the page says.
+    if (page?.workflow === 'other') scheduleSmart(tabId, page.provider);
     const urlKey = page?.urlCode ? await hash(page.provider, page.urlCode) : null;
     const pageKey = page ? ((await pageKeys())[tabId] ?? null) : null;
     await put(contextObservation(ts, tabId, page, urlKey, pageKey));
@@ -209,6 +272,7 @@ export default defineBackground(() => {
     // Mirror may not see is reported as no provider.
     if (change.url !== undefined || change.status === 'loading') {
       const address = change.url !== undefined ? tab.url : undefined;
+      nextPage(tabId);
       enqueue(async () => {
         await setPageKey(tabId, null);
         await setPageTask(tabId, null);
@@ -218,6 +282,8 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
+    generation.delete(tabId);
+    smartTried.delete(tabId);
     enqueue(async () => {
       await setPageKey(tabId, null);
       await setPageTask(tabId, null);

@@ -1,0 +1,15 @@
+Mirror by Reveal includes the following third-party components for smart mode.
+
+IBM Granite Embedding Small English R2 (onnx-community ONNX export)
+  https://huggingface.co/ibm-granite/granite-embedding-small-english-r2
+  Copyright IBM Corp. Licensed under the Apache License, Version 2.0.
+
+Transformers.js (@huggingface/transformers)
+  https://github.com/huggingface/transformers.js
+  Copyright Hugging Face. Licensed under the Apache License, Version 2.0.
+
+ONNX Runtime Web (onnxruntime-web)
+  https://github.com/microsoft/onnxruntime
+  Copyright Microsoft Corporation. Licensed under the MIT License.
+
+The Apache License, Version 2.0 is available at https://www.apache.org/licenses/LICENSE-2.0
