@@ -1,7 +1,7 @@
 import type { MirrorDB } from './db.ts';
 
 const DAY = 86_400_000;
-/** No invitation in the first three days of recording. */
+/** No invitation in the first three days of measuring. */
 const QUIET_START_DAYS = 3;
 /** At least a week between invitations. */
 const GAP_MS = 7 * DAY;
@@ -9,7 +9,7 @@ const GAP_MS = 7 * DAY;
 const SNOOZE_MS = 30 * DAY;
 /** The review invitation stops after this many days shown without a reply either way. */
 const REVIEW_MAX_DAYS = 3;
-/** The reminder is offered from this day of recording. */
+/** The reminder is offered from this day of measuring. */
 const REMINDER_FROM_DAY = 4;
 
 export type Invitation = 'reminder' | 'review';
@@ -42,7 +42,7 @@ export const INITIAL_STATE: InvitationState = {
 /** What the dashboard knows about the data at the time of a visit. */
 export interface VisitFacts {
   now: number;
-  /** When Mirror first recorded time, or null before any. */
+  /** When Mirror first measured time, or null before any. */
   firstRecordedAt: number | null;
   /** Per-hour figures are not yet reliable. */
   figuresEarly: boolean;
@@ -57,7 +57,7 @@ function dayStart(ts: number): number {
 
 const sameDay = (a: number, b: number) => dayStart(a) === dayStart(b);
 
-/** 1 on the day recording started. */
+/** 1 on the day measuring started. */
 export function dayOfRecording(firstRecordedAt: number | null, now: number): number {
   if (firstRecordedAt === null) return 0;
   return Math.round((dayStart(now) - dayStart(firstRecordedAt)) / DAY) + 1;

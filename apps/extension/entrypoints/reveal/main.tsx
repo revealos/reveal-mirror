@@ -55,7 +55,7 @@ function AboutReveal() {
           </div>
           <div>
             <strong>Your figures stay on this computer</strong>
-            Reveal never receives Mirror’s records. Starting with Reveal starts from nothing.
+            Reveal never receives Mirror’s measurements. Starting with Reveal starts from nothing.
           </div>
           <div>
             <strong>Made by the same team</strong>

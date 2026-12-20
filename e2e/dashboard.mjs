@@ -1,4 +1,4 @@
-// End-to-end check of the dashboard in a real Chrome, run by `pnpm e2e` after the recording test.
+// End-to-end check of the dashboard in a real Chrome, run by `pnpm e2e` after the measuring test.
 // Loads six months of generated sample activity into the extension's own database, then uses the
 // dashboard as a person would: adds a fee and a name, places time to check, and deletes everything.
 import assert from 'node:assert/strict';

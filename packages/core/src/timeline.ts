@@ -10,7 +10,7 @@ import type {
 export interface TimelineOptions {
   /**
    * Longest gap between two consecutive observations that is still counted. The runtime writes
-   * a checkpoint at least once a minute while recording, so a longer gap means the browser or
+   * a checkpoint at least once a minute while measuring, so a longer gap means the browser or
    * the service worker was not running and nothing is known about that time.
    */
   maxGapMs: number;
@@ -155,7 +155,7 @@ export function intervalId(start: Timestamp): string {
  * Turns a log of observations into intervals of active time.
  *
  * Time counts only while all of these hold: the system reports the user as active (whether or
- * not the browser is in front), recording is not paused, and the active tab is on an enabled provider.
+ * not the browser is in front), measuring is not paused, and the active tab is on an enabled provider.
  * Time after the last observation, or across a gap longer than `maxGapMs`, is never counted.
  *
  * A page that shows no client is suggested as the last observed client: first the one last
