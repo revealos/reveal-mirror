@@ -89,7 +89,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
       {report.activeMs > 0 ? (
         <p className="lede">{lede(report)}</p>
       ) : (
-        <p className="lede">Nothing was recorded in {report.title}.</p>
+        <p className="lede">Nothing was measured in {report.title}.</p>
       )}
 
       {rows.length > 0 && (
@@ -143,7 +143,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
             </tbody>
           </table>
           <p className="note">
-            Effective hourly = monthly fee ÷ recorded time, for clients with a fee and at least 15
+            Effective hourly = monthly fee ÷ measured time, for clients with a fee and at least 15
             minutes; staff cost is not included.
             {report.current &&
               ` The month is still running, so ${report.feeDays} of ${report.monthDays} days of each fee are counted.`}{' '}
@@ -188,12 +188,12 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
           single identifier on the page.{' '}
           {report.toCheckMs > 0
             ? `${formatDuration(report.toCheckMs)} could not be placed and is excluded from the client figures above.`
-            : 'All recorded time was placed with a client.'}
+            : 'All measured time was placed with a client.'}
           {report.confirmedMs > 0 &&
             ` ${formatDuration(report.confirmedMs)} was assigned to clients by hand.`}
         </p>
         <p>
-          Recorded on {report.daysRecorded} of {report.workingDays} working days, {rangeLabel}.{' '}
+          Measured on {report.daysRecorded} of {report.workingDays} working days, {rangeLabel}.{' '}
           {withNames
             ? 'This copy includes the names you gave clients.'
             : 'Clients are shown as references; names you added stay on your computer and are left out of this report.'}{' '}

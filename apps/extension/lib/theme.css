@@ -177,7 +177,7 @@ a:hover {
   border-radius: 9px;
 }
 
-/* Recording indicator: the mark itself, breathing while time is being counted. */
+/* Measuring indicator: the mark itself, breathing while time is being counted. */
 .live-mark {
   display: inline-flex;
   flex: none;

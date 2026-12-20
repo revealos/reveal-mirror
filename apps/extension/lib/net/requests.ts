@@ -49,7 +49,7 @@ async function addToLog(db: MirrorDB, entry: LogEntry): Promise<void> {
   await db.put('meta', [entry, ...(await requestLog(db, entry.at))], LOG_KEY);
 }
 
-/** Sends one request and records it in the log shown in Settings. True when Reveal received it. */
+/** Sends one request and adds it to the log shown in Settings. True when Reveal received it. */
 export async function sendRequest(db: MirrorDB, body: RequestBody, what: string): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

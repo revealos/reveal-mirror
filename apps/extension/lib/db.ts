@@ -59,7 +59,7 @@ export async function observationsBetween(
   return db.getAllFromIndex('observations', 'ts', IDBKeyRange.bound(from, to, false, true));
 }
 
-/** When Mirror first recorded anything, or null before it has. */
+/** When Mirror first measured anything, or null before it has. */
 export async function firstRecordedAt(db: MirrorDB): Promise<number | null> {
   const cursor = await db.transaction('observations').store.index('ts').openCursor();
   return cursor?.value.ts ?? null;

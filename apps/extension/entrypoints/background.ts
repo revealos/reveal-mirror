@@ -40,7 +40,7 @@ export default defineBackground(() => {
   const enqueue = (work: () => Promise<unknown>): void => {
     queue = queue.then(work).catch((error: unknown) => console.error('Mirror:', error));
   };
-  /** The last context written per tab, so a page that fires several events is recorded once. */
+  /** The last context written per tab, so a page that fires several events is stored once. */
   const lastContext = new Map<number, string>();
   const put = async (observation: Obs) => {
     if (observation.kind === 'context') {

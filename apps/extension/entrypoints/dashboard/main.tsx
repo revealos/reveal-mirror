@@ -193,7 +193,7 @@ function KpiStrip({
 function Chart({ months }: { months: MonthPoint[] }) {
   const maxHours = Math.max(...months.map((m) => m.ms / HOUR));
   if (maxHours === 0) {
-    return <p className="empty">Months appear here as time is recorded.</p>;
+    return <p className="empty">Months appear here as time is measured.</p>;
   }
   const W = 640;
   const left = 36;
@@ -601,7 +601,7 @@ function Tasks({ report }: { report: Report }) {
         <span className="meta">from the area of the software in use</span>
       </div>
       {top.length === 0 ? (
-        <p className="empty">Tasks appear here as time is recorded.</p>
+        <p className="empty">Tasks appear here as time is measured.</p>
       ) : (
         <>
           <div className="stack" aria-hidden="true">
@@ -742,7 +742,7 @@ function Dashboard() {
           style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
         >
           <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
-          {paused ? 'Paused' : 'Recording'}
+          {paused ? 'Paused' : 'Measuring'}
         </span>
         <button
           type="button"
@@ -979,8 +979,8 @@ function Dashboard() {
           </button>
           {confirming ? (
             <span className="confirm" role="alert">
-              Delete every recording, name, fee and contact detail on this computer? This can’t be
-              undone.
+              Delete all measured time, names, fees and contact details on this computer? This can’t
+              be undone.
               <button type="button" className="small-button" onClick={() => setConfirming(false)}>
                 Cancel
               </button>

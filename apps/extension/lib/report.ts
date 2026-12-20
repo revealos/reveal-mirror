@@ -94,10 +94,10 @@ export interface Report {
   allClients: ClientName[];
   /** Placed time the user assigned by hand. */
   confirmedMs: number;
-  /** Days in the month with any recorded time, and weekdays in the month so far. */
+  /** Days in the month with any measured time, and weekdays in the month so far. */
   daysRecorded: number;
   workingDays: number;
-  /** Weekdays in the month with any recorded time. */
+  /** Weekdays in the month with any measured time. */
   workingDaysRecorded: number;
   /** Days of the month counted so far, and days in the month, for pro-rating fees. */
   feeDays: number;

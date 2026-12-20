@@ -13,7 +13,7 @@ const GUIDES = [
   { title: 'Quick-start: your first week', href: LINKS.guide },
   { title: 'Naming clients and adding fees', href: `${LINKS.guide}#clients-and-fees` },
   { title: 'Reading your results', href: `${LINKS.guide}#results` },
-  { title: 'What Mirror records, and what it never does', href: LINKS.privacyModel },
+  { title: 'What Mirror measures, and what it never does', href: LINKS.privacyModel },
 ];
 
 function Help() {

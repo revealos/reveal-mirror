@@ -61,7 +61,7 @@ export function findingCards(report: Report, previous: Report | null): FindingCa
       title: `${name(top.workflow)}: ${formatDuration(top.ms)}`,
       detail: second
         ? `The largest task, ahead of ${name(second.workflow).toLowerCase()} at ${formatDuration(second.ms)}.`
-        : 'The only task recorded this month.',
+        : 'The only task measured this month.',
     });
   }
   if (previous && !report.current) {

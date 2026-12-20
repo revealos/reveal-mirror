@@ -39,7 +39,7 @@ export function ProgressLine({
   return (
     <section className="card progress" aria-label="How firm the figures are">
       <div className="progress-text">
-        <strong>{startedThisMonth ? `Day ${day} of recording` : 'Early in the month'}</strong>
+        <strong>{startedThisMonth ? `Day ${day} of measuring` : 'Early in the month'}</strong>
         <span>
           {remind || outcome
             ? `Per-hour figures should firm up around ${LONG_DATE.format(firmUp)}.`
@@ -49,7 +49,7 @@ export function ProgressLine({
       <div
         className="progress-meter"
         role="img"
-        aria-label={`${done} of ${need} working days recorded`}
+        aria-label={`${done} of ${need} working days measured`}
       >
         <div className="track">
           <div style={{ width: `${Math.max(4, (done / need) * 100)}%` }} />

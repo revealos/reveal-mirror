@@ -27,7 +27,7 @@ export interface ViewProps {
   headerEnd?: ReactNode;
 }
 
-/** What Mirror is recording now and today, shown in the toolbar popup and the panel on provider pages. */
+/** What Mirror is measuring now and today, shown in the toolbar popup and the panel on provider pages. */
 export function PopupView({
   summary,
   paused,
@@ -42,7 +42,7 @@ export function PopupView({
   const status = paused
     ? { text: 'Paused', colour: 'var(--mute)', dot: 'var(--mute-2)' }
     : xeroEnabled
-      ? { text: 'Recording', colour: 'var(--green-dark)', dot: 'var(--green)' }
+      ? { text: 'Measuring', colour: 'var(--green-dark)', dot: 'var(--green)' }
       : { text: 'Not set up', colour: 'var(--mute)', dot: 'var(--mute-2)' };
 
   const current = summary?.current ?? null;
@@ -52,7 +52,7 @@ export function PopupView({
       <header className="popup-header">
         <Lockup />
         <span className="label status" style={{ color: status.colour }}>
-          <LiveMark on={status.text === 'Recording'} colour={status.dot} />
+          <LiveMark on={status.text === 'Measuring'} colour={status.dot} />
           {status.text}
         </span>
         {headerEnd}
@@ -67,7 +67,7 @@ export function PopupView({
           </button>
         </section>
       ) : (
-        <section className="strip" aria-label="Now recording">
+        <section className="strip" aria-label="Now measuring">
           <div className="now">
             <div className="quiet now-line">
               <LiveMark

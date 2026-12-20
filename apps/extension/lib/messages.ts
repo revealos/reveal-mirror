@@ -12,7 +12,7 @@ export type Message =
   | { type: 'open-dashboard' }
   | { type: 'pause' }
   | { type: 'resume' }
-  /** Answered once everything is deleted and recording has started again. */
+  /** Answered once everything is deleted and measuring has started again. */
   | { type: 'delete-all' };
 
 /** What the panel shows. It runs inside a web page, so it cannot read Mirror's storage itself. */

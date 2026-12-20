@@ -19,7 +19,7 @@ ever disagree, that is a bug.
 3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
 4. **Honest about uncertainty.** Time that cannot be attributed to a client with confidence is
    shown as unattributed rather than guessed.
-5. **You are in control.** You can pause recording, review what has been recorded, export it and
+5. **You are in control.** You can pause measuring, review what has been measured, export it and
    delete it at any time.
 
 ## Browser permissions
@@ -38,7 +38,7 @@ permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`
 
 ## What is observed
 
-While recording is on, Mirror considers only the open tab in your browser, and only when it is on
+While measuring is on, Mirror considers only the open tab in your browser, and only when it is on
 an application you have enabled. Time keeps counting while you work in another app beside it, and
 stops after 10 minutes without keyboard or mouse use, or when you lock your screen. From that tab it derives:
 
@@ -76,17 +76,17 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 
 ## How each provider is read
 
-**Xero.** Mirror records on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
+**Xero.** Mirror measures on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
 enable Xero. Most Xero addresses contain the organisation's short code. Where an address does not,
 a small script on those three sites reads the address of one Xero navigation link, which contains
 the same code. That script reads nothing else on the page and sends only the code to the
 extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
-recorded.
+measured.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and
-any name you gave that client. It reads nothing from the page and records nothing about it. Its
+any name you gave that client. It reads nothing from the page and stores nothing about it. Its
 typeface is carried inside the extension, so showing it makes no network request. Because the
 panel is drawn inside the page, that site's own scripts could in principle read what it shows
 while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
