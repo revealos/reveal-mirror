@@ -42,6 +42,7 @@ try {
     await page.close();
   };
 
+  const INVOICE_ID = '1f0c9d2e-4b5a-4c3d-9e8f-0a1b2c3d4e5f';
   const tabA = (await browser.pages())[0] ?? (await browser.newPage());
   await tabA.bringToFront();
 
@@ -53,6 +54,29 @@ try {
   await tabA.goto('https://go.xero.com/BankRec/BankRec.aspx?accountID=1');
   await sleep(12_000);
   await snapPopup('on-client');
+
+  step('marking the task in front of the person as done from the popup');
+  {
+    const { targetId } = await browserCdp.send('Target.createTarget', {
+      url: `chrome-extension://${id}/popup.html`,
+      background: true,
+    });
+    const target = await browser.waitForTarget((t) => t._targetId === targetId);
+    const page = await target.page();
+    await page.waitForSelector('.mark');
+    const marked = await page.evaluate(() => {
+      const done = [...document.querySelectorAll('.mark')].find((b) => b.textContent === 'Done');
+      done?.click();
+      return Boolean(done);
+    });
+    assert(marked, 'the popup offers Done for the client in front of the person');
+    await sleep(800);
+    await page.close();
+  }
+
+  step('an invoice in Xero: only its kind and a hashed key are kept');
+  await tabA.goto(`https://go.xero.com/app/!AAAA!/invoicing/view/${INVOICE_ID}`);
+  await sleep(6_000);
 
   step('stopping the background worker');
   const ext = await browser.newPage();
@@ -92,10 +116,12 @@ try {
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const db = open.result;
-          const tx = db.transaction(['observations', 'clients'], 'readonly');
+          const tx = db.transaction(['observations', 'clients', 'facts'], 'readonly');
           const obs = tx.objectStore('observations').getAll();
           const clients = tx.objectStore('clients').getAll();
-          tx.oncomplete = () => resolve({ observations: obs.result, clients: clients.result });
+          const facts = tx.objectStore('facts').getAll();
+          tx.oncomplete = () =>
+            resolve({ observations: obs.result, clients: clients.result, facts: facts.result });
         };
       }),
   );
@@ -113,10 +139,37 @@ try {
     'accountID',
     'other.test',
     'xero.com',
+    INVOICE_ID,
+    '1f0c9d2e',
   ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
   step('no organisation codes, addresses or hosts in storage');
+
+  const contexts = stored.observations.filter((o) => o.kind === 'context');
+  assert(
+    contexts.every((o) => o.v === 2 && typeof o.taskSource === 'string'),
+    'every context record says its format and where its task came from',
+  );
+  assert(
+    contexts.some((o) => o.provider && o.taskSource === 'address'),
+    'tasks read from the address are marked as such',
+  );
+  const invoice = contexts.find((o) => o.record);
+  assert(
+    invoice?.record.type === 'invoice' && /^xero\./.test(invoice.record.key),
+    'invoice kept as a hashed key',
+  );
+  assert(
+    stored.observations.some((o) => o.kind === 'checkpoint' && o.input === true),
+    'each minute notes whether there was input',
+  );
+  step('records carry their format, task source, input each minute and hashed record keys');
+
+  assert.equal(stored.facts.length, 1, 'one status given');
+  assert.equal(stored.facts[0].state, 'done');
+  assert.equal(stored.facts[0].workflow, 'bank_reconciliation');
+  step('the status the person gave is kept apart from what was observed');
 
   const kinds = new Set(stored.observations.map((o) => o.kind));
   for (const k of ['lifecycle', 'focus', 'activeTab', 'idle', 'context']) {

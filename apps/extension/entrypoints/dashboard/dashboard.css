@@ -641,3 +641,28 @@ a:hover,
 .import select.cell-input {
   max-width: 280px;
 }
+
+.table tbody th[scope="row"] {
+  font: 600 14px / 1.1 var(--sans);
+}
+
+.state-select {
+  width: 100%;
+  max-width: 190px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid #c8c7c0;
+  border-radius: 8px;
+  font: 500 12.5px / 1 var(--sans);
+  color: var(--ink);
+  background: #fff;
+}
+
+.state-select:invalid,
+.state-select option[value=""] {
+  color: var(--mute);
+}
+
+.work-panel {
+  margin-top: 18px;
+}

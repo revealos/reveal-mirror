@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import type { Observation } from '@mirror/core';
+import { RECORD_VERSION } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import { contextObservation, resolvePage } from './context.ts';
 import {
@@ -37,12 +38,28 @@ describe('orgKey', () => {
 });
 
 describe('resolvePage', () => {
-  it('keeps only provider, code and area of work', () => {
+  it('keeps only provider, code, area of work and a published kind of record', () => {
     expect(resolvePage('https://go.xero.com/app/!K7PQ!/bills/list/draft?x=1')).toEqual({
       provider: 'xero',
       urlCode: '!K7PQ!',
       workflow: 'purchases',
+      record: null,
     });
+    const id = '1f0c9d2e-4b5a-4c3d-9e8f-0a1b2c3d4e5f';
+    expect(resolvePage(`https://go.xero.com/app/!K7PQ!/invoicing/view/${id}`)?.record).toEqual({
+      type: 'invoice',
+      code: id,
+    });
+  });
+
+  it('stores a record only as its kind and a hashed key', () => {
+    const page = resolvePage(
+      'https://go.xero.com/app/!K7PQ!/invoicing/view/1f0c9d2e-4b5a-4c3d-9e8f-0a1b2c3d4e5f',
+    );
+    const o = contextObservation(1, 7, page, 'u', null, { source: 'address' }, 'xero.hashed');
+    expect(o.record).toEqual({ type: 'invoice', key: 'xero.hashed' });
+    expect(JSON.stringify(o)).not.toContain('1f0c9d2e');
+    expect(contextObservation(1, 7, page, 'u', null).record).toBeUndefined();
   });
 
   it('ignores pages that are not enabled providers', () => {
@@ -66,6 +83,23 @@ describe('resolvePage', () => {
       provider: null,
       orgKey: null,
     });
+  });
+
+  it('keeps where the task came from, and the model only when it recognised the task', () => {
+    const page = resolvePage('https://go.xero.com/app/!K7PQ!/workspace');
+    expect(contextObservation(1, 7, page, null, null)).toMatchObject({
+      v: RECORD_VERSION,
+      taskSource: 'none',
+    });
+    expect(
+      contextObservation(1, 7, page, null, null, { source: 'layout', model: 'm' }),
+    ).not.toHaveProperty('model');
+    expect(
+      contextObservation(1, 7, page, null, null, { source: 'model', model: 'm' }),
+    ).toMatchObject({ taskSource: 'model', model: 'm' });
+    expect(
+      contextObservation(1, 7, null, null, null, { source: 'model', model: 'm' }),
+    ).toMatchObject({ taskSource: 'none' });
   });
 });
 

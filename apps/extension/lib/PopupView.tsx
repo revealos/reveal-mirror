@@ -1,6 +1,8 @@
+import type { JobState } from '@mirror/core';
 import type { ReactNode } from 'react';
 import { DurationFigure } from './DurationFigure.tsx';
 import { LiveMark, Lockup } from './Mark.tsx';
+import { QUICK_LABELS, QUICK_STATES, STATE_LABELS } from './states.ts';
 import { formatDuration, PROVIDER_LABELS, type TodaySummary, WORKFLOW_LABELS } from './summary.ts';
 
 function Duration({ ms, warn = false }: { ms: number; warn?: boolean }) {
@@ -26,6 +28,8 @@ export interface ViewProps {
   className?: string;
   /** Shown in the header, after the status. */
   headerEnd?: ReactNode;
+  /** Marks the client's task in front of the person. Optional: nothing needs marking. */
+  onMark?: (state: JobState) => void;
 }
 
 /** What Mirror is measuring now and today, shown in the toolbar popup and the panel on provider pages. */
@@ -39,6 +43,7 @@ export function PopupView({
   onOpenDashboard,
   className,
   headerEnd,
+  onMark,
 }: ViewProps) {
   const status = paused
     ? { text: 'Paused', colour: 'var(--mute)', dot: 'var(--mute-2)' }
@@ -102,6 +107,22 @@ export function PopupView({
                 <span className="big">{formatDuration(current.msOnClientToday)}</span>
                 <span className="sub">on this client today</span>
               </div>
+            )}
+            {current?.clientName && onMark && !paused && (
+              <fieldset className="mark-line" aria-label="Mark this client's task">
+                {QUICK_STATES.map((state) => (
+                  <button
+                    key={state}
+                    type="button"
+                    className={`mark${current.state === state ? ' on' : ''}`}
+                    aria-pressed={current.state === state}
+                    title={STATE_LABELS[state]}
+                    onClick={() => onMark(state)}
+                  >
+                    {QUICK_LABELS[state] ?? STATE_LABELS[state]}
+                  </button>
+                ))}
+              </fieldset>
             )}
           </div>
           <div className="hairlines three">

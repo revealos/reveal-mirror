@@ -3,15 +3,20 @@ import {
   belowTarget,
   buildIntervals,
   clientRates,
+  clientSwitches,
   effectiveHourly,
+  episodes,
   type Interval,
+  type JobState,
   medianRate,
   normalise,
   type ProviderId,
+  quietTime,
   rollup,
   type WorkflowId,
 } from '@mirror/core';
 import {
+  allFacts,
   type ClientRecord,
   clientRef,
   dismissed,
@@ -19,6 +24,7 @@ import {
   type MirrorDB,
   observationsBetween,
   targetPence,
+  weeklyHours,
 } from './db.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
@@ -55,6 +61,20 @@ export interface CheckItem {
   provider: ProviderId;
   /** The client open in the same tab just before, offered as a suggestion only. */
   suggestion: ClientName | null;
+}
+
+/** A run of work on one client's task that touched the month shown. */
+export interface WorkRow extends ClientName {
+  workflow: WorkflowId;
+  /** First and last activity, which may fall outside the month. */
+  start: number;
+  end: number;
+  /** All placed time in the run, not only this month's. */
+  ms: number;
+  sittings: number;
+  /** The state the person last gave it; Mirror never sets one. */
+  state: JobState | null;
+  stateTs: number | null;
 }
 
 export interface MonthPoint {
@@ -99,6 +119,15 @@ export interface Report {
   workingDays: number;
   /** Weekdays in the month with any measured time. */
   workingDaysRecorded: number;
+  /** Counted time with no keyboard or mouse input in the minute: reading, or away. */
+  quietMs: number;
+  /** Moves between clients without a break, per placed hour; null under an hour. */
+  switchesPerHour: number | null;
+  /** Runs of work per client and task that touched the month, most recent first. */
+  work: WorkRow[];
+  /** Hours a week the person said they work, and the hours that makes for the month so far. */
+  weeklyHours: number | null;
+  expectedMs: number | null;
   /** Days of the month counted so far, and days in the month, for pro-rating fees. */
   feeDays: number;
   monthDays: number;
@@ -249,6 +278,22 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
       d.setHours(0, 0, 0, 0);
     }
   }
+  const quiet = quietTime(intervals, observations, from, to);
+  const switches = clientSwitches(intervals, from, to);
+  const work: WorkRow[] = episodes(intervals, await allFacts(db))
+    .filter((e) => e.end > from && e.start < to)
+    .sort((a, b) => b.end - a.end)
+    .map((e) => ({
+      ...nameOf(e.orgKey, clients),
+      workflow: e.workflow,
+      start: e.start,
+      end: e.end,
+      ms: e.activeMs,
+      sittings: e.sittings,
+      state: e.state,
+      stateTs: e.stateTs,
+    }));
+  const hours = await weeklyHours(db);
   let workingDays = 0;
   for (let d = new Date(from); d.getTime() < to; d.setDate(d.getDate() + 1)) {
     if (d.getDay() !== 0 && d.getDay() !== 6) workingDays++;
@@ -277,6 +322,11 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     daysRecorded: days.size,
     workingDays,
     workingDaysRecorded: [...days].filter((d) => new Date(d).getDay() % 6 !== 0).length,
+    quietMs: quiet.quietMs,
+    switchesPerHour: r.placedMs >= 3_600_000 ? switches / (r.placedMs / 3_600_000) : null,
+    work,
+    weeklyHours: hours,
+    expectedMs: hours === null ? null : (hours / 5) * workingDays * 3_600_000,
     feeDays: lastDay,
     monthDays: new Date(monthEnd - 1).getDate(),
     allClients: [...clients.values()]

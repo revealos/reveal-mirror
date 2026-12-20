@@ -1,4 +1,4 @@
-import type { Observation, Resolution } from '@mirror/core';
+import type { Fact, Observation, Resolution } from '@mirror/core';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { newDeviceKey } from './hash.ts';
 
@@ -15,6 +15,8 @@ export interface ClientRecord {
 export interface MirrorSchema extends DBSchema {
   observations: { key: number; value: Observation; indexes: { ts: number } };
   resolutions: { key: number; value: Resolution };
+  /** What the person told Mirror, kept apart from what it observed. */
+  facts: { key: number; value: Fact; indexes: { ts: number } };
   clients: { key: string; value: ClientRecord; indexes: { ref: number } };
   /** Monthly fee per client in pence. */
   fees: { key: string; value: { orgKey: string; feePence: number } };
@@ -22,7 +24,7 @@ export interface MirrorSchema extends DBSchema {
 }
 
 export const DB_NAME = 'mirror';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export type MirrorDB = IDBPDatabase<MirrorSchema>;
 
@@ -41,6 +43,10 @@ export function openMirrorDB(name: string = DB_NAME): Promise<MirrorDB> {
         clients.createIndex('ref', 'ref', { unique: true });
         db.createObjectStore('fees', { keyPath: 'orgKey' });
         db.createObjectStore('meta');
+      }
+      if (oldVersion < 2) {
+        const facts = db.createObjectStore('facts', { autoIncrement: true });
+        facts.createIndex('ts', 'ts');
       }
     },
   });
@@ -117,7 +123,7 @@ export function clientRef(ref: number): string {
 
 /** Removes everything Mirror has stored, including the device key. */
 export async function deleteEverything(db: MirrorDB): Promise<void> {
-  const stores = ['observations', 'resolutions', 'clients', 'fees', 'meta'] as const;
+  const stores = ['observations', 'resolutions', 'facts', 'clients', 'fees', 'meta'] as const;
   const tx = db.transaction(stores, 'readwrite');
   await Promise.all([...stores.map((s) => tx.objectStore(s).clear()), tx.done]);
 }
@@ -159,4 +165,24 @@ export async function dismiss(db: MirrorDB, id: string): Promise<void> {
   const ids = await dismissed(db);
   ids.add(id);
   await db.put('meta', [...ids], 'dismissed');
+}
+
+/** Keeps something the person told Mirror. Facts are added, never edited: the latest one wins. */
+export async function addFact(db: MirrorDB, fact: Fact): Promise<void> {
+  await db.add('facts', fact);
+}
+
+export async function allFacts(db: MirrorDB): Promise<Fact[]> {
+  return db.getAll('facts');
+}
+
+/** Hours a week the person works, if they said, for showing how much of it Mirror saw. */
+export async function weeklyHours(db: MirrorDB): Promise<number | null> {
+  const value = await db.get('meta', 'weeklyHours');
+  return typeof value === 'number' && value > 0 ? value : null;
+}
+
+export async function setWeeklyHours(db: MirrorDB, hours: number | null): Promise<void> {
+  if (hours === null || !(hours > 0)) await db.delete('meta', 'weeklyHours');
+  else await db.put('meta', Math.min(100, hours), 'weeklyHours');
 }

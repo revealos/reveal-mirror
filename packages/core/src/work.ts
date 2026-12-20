@@ -1,0 +1,225 @@
+import { normalise } from './normalise.ts';
+import type { Interval, Observation, ProviderId, Timestamp, WorkflowId } from './types.ts';
+
+/**
+ * States a person can give a piece of work. Mirror never sets one itself: a state is something the
+ * person said, at a time, about one client's task.
+ */
+export type JobState =
+  | 'in_progress'
+  | 'done'
+  | 'waiting_client'
+  | 'waiting_documents'
+  | 'waiting_review'
+  | 'waiting_third_party'
+  | 'blocked'
+  | 'paused'
+  | 'later'
+  | 'other';
+
+export const JOB_STATES: readonly JobState[] = [
+  'in_progress',
+  'done',
+  'waiting_client',
+  'waiting_documents',
+  'waiting_review',
+  'waiting_third_party',
+  'blocked',
+  'paused',
+  'later',
+  'other',
+];
+
+/**
+ * Something the person told Mirror. Facts are kept apart from observations and never change them:
+ * every figure is worked out from both, so a fact can be withdrawn and the figures follow.
+ */
+export interface StateFact {
+  kind: 'state';
+  ts: Timestamp;
+  orgKey: string;
+  workflow: WorkflowId;
+  state: JobState;
+}
+
+export type Fact = StateFact;
+
+export interface WorkOptions {
+  /** Activity closer together than this is one sitting. */
+  sittingGapMs: number;
+  /**
+   * A longer pause than this starts a new episode of the same client's task: by then the work is
+   * usually a new period's, not the same job resumed.
+   */
+  episodeGapMs: number;
+}
+
+export const DEFAULT_WORK_OPTIONS: WorkOptions = {
+  sittingGapMs: 30 * 60_000,
+  episodeGapMs: 14 * 86_400_000,
+};
+
+/**
+ * A run of work on one client's task: first and last activity, the time it took, and how many
+ * separate sittings it was spread over. Built from placed time only.
+ */
+export interface Episode {
+  orgKey: string;
+  workflow: WorkflowId;
+  /** First and last observed activity. */
+  start: Timestamp;
+  end: Timestamp;
+  activeMs: number;
+  /** Separate sittings; more than one means the work was returned to. */
+  sittings: number;
+  providers: ProviderId[];
+  /** The latest state the person gave it, if any. */
+  state: JobState | null;
+  stateTs: Timestamp | null;
+}
+
+const placed = (i: Interval): i is Interval & { orgKey: string } =>
+  (i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey !== null;
+
+/**
+ * Groups placed time into episodes per client and task. An episode ends at a long pause, or when
+ * the person marked it done: the next activity on that task starts a new one. Gaps inside an
+ * episode are not waiting time; Mirror does not know why work paused unless the person says.
+ */
+export function episodes(
+  intervals: readonly Interval[],
+  facts: readonly Fact[] = [],
+  options: WorkOptions = DEFAULT_WORK_OPTIONS,
+): Episode[] {
+  const groups = new Map<string, (Interval & { orgKey: string })[]>();
+  for (const i of normalise(intervals)) {
+    if (!placed(i)) continue;
+    const key = `${i.orgKey}|${i.workflow}`;
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  }
+  const statesFor = new Map<string, StateFact[]>();
+  for (const f of [...facts].sort((a, b) => a.ts - b.ts)) {
+    const key = `${f.orgKey}|${f.workflow}`;
+    const list = statesFor.get(key);
+    if (list) list.push(f);
+    else statesFor.set(key, [f]);
+  }
+
+  const out: Episode[] = [];
+  for (const [key, list] of groups) {
+    const states = statesFor.get(key) ?? [];
+    let current: (Episode & { providerSet: Set<ProviderId> }) | null = null;
+    const close = () => {
+      if (!current) return;
+      const { providerSet, ...episode } = current;
+      out.push({ ...episode, providers: [...providerSet].sort() });
+      current = null;
+    };
+    for (const i of list) {
+      const open = current as (Episode & { providerSet: Set<ProviderId> }) | null;
+      const doneBetween =
+        open !== null &&
+        states.some((s) => s.state === 'done' && s.ts >= open.start && s.ts <= i.start);
+      if (open && (i.start - open.end > options.episodeGapMs || doneBetween)) close();
+      const cur = current as (Episode & { providerSet: Set<ProviderId> }) | null;
+      if (!cur) {
+        current = {
+          orgKey: i.orgKey,
+          workflow: i.workflow,
+          start: i.start,
+          end: i.end,
+          activeMs: i.end - i.start,
+          sittings: 1,
+          providers: [],
+          providerSet: new Set([i.provider]),
+          state: null,
+          stateTs: null,
+        };
+        continue;
+      }
+      if (i.start - cur.end > options.sittingGapMs) cur.sittings++;
+      cur.end = Math.max(cur.end, i.end);
+      cur.activeMs += i.end - i.start;
+      cur.providerSet.add(i.provider);
+    }
+    close();
+  }
+
+  // A state belongs to the episode it was given during or after, up to the next one's start.
+  out.sort((a, b) => a.start - b.start);
+  for (const [key, states] of statesFor) {
+    const mine = out.filter((e) => `${e.orgKey}|${e.workflow}` === key);
+    for (const s of states) {
+      const target = [...mine].reverse().find((e) => e.start <= s.ts);
+      if (target && (target.stateTs === null || s.ts >= target.stateTs)) {
+        target.state = s.state;
+        target.stateTs = s.ts;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * How often placed work moved from one client to another without a break of more than `gapMs`.
+ * A pattern to look at, not a fault: some work is naturally done across clients.
+ */
+export function clientSwitches(
+  intervals: readonly Interval[],
+  from: Timestamp,
+  to: Timestamp,
+  gapMs = 5 * 60_000,
+): number {
+  let switches = 0;
+  let last: { orgKey: string; end: Timestamp } | null = null;
+  for (const i of normalise(intervals)) {
+    if (!placed(i) || i.end <= from || i.start >= to) continue;
+    if (last && last.orgKey !== i.orgKey && i.start - last.end <= gapMs) switches++;
+    last = { orgKey: i.orgKey, end: i.end };
+  }
+  return switches;
+}
+
+/**
+ * Time without keyboard or mouse input, within counted time. Mirror notes each minute whether there
+ * was input; a minute without any is quiet. Quiet time may be reading or thinking, or the person
+ * may have stepped away: Mirror reports it apart and does not decide which.
+ */
+export function quietTime(
+  intervals: readonly Interval[],
+  observations: readonly Observation[],
+  from: Timestamp,
+  to: Timestamp,
+): { quietMs: number; byClient: Map<string, number> } {
+  const windows: [number, number][] = [];
+  for (const o of observations) {
+    if (o.kind === 'checkpoint' && o.input === false) windows.push([o.ts - 60_000, o.ts]);
+  }
+  windows.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const w of windows) {
+    const last = merged[merged.length - 1];
+    if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]);
+    else merged.push([w[0], w[1]]);
+  }
+  let quietMs = 0;
+  const byClient = new Map<string, number>();
+  let k = 0;
+  for (const i of normalise(intervals)) {
+    const start = Math.max(i.start, from);
+    const end = Math.min(i.end, to);
+    if (end <= start) continue;
+    while (k < merged.length && (merged[k] as [number, number])[1] <= start) k++;
+    for (let j = k; j < merged.length; j++) {
+      const [ws, we] = merged[j] as [number, number];
+      if (ws >= end) break;
+      const ms = Math.min(we, end) - Math.max(ws, start);
+      if (ms <= 0) continue;
+      quietMs += ms;
+      if (placed(i)) byClient.set(i.orgKey, (byClient.get(i.orgKey) ?? 0) + ms);
+    }
+  }
+  return { quietMs, byClient };
+}
