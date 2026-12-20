@@ -25,13 +25,20 @@ export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';
 export { classifyPage, PROVIDERS, providerById } from './providers/index.ts';
 export type { QuickBooksPage } from './providers/quickbooks.ts';
-export { classifyQuickBooks, QUICKBOOKS_HOSTS } from './providers/quickbooks.ts';
+export {
+  classifyQuickBooks,
+  QUICKBOOKS_COMPANY_COOKIE,
+  QUICKBOOKS_HOSTS,
+  quickBooksCompanyFromCookies,
+  quickBooksCompanyId,
+} from './providers/quickbooks.ts';
 export type { SagePage } from './providers/sage.ts';
 export {
   classifySage,
   SAGE_HOSTS,
   sageBusinessId,
   sageBusinessIdFromHref,
+  sageBusinessIdFromHrefs,
 } from './providers/sage.ts';
 export type { PageLocation, XeroPage } from './providers/xero.ts';
 export { classifyXero, XERO_HOSTS, xeroCodeFromNavHref } from './providers/xero.ts';

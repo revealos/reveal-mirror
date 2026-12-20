@@ -71,7 +71,8 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - Full page addresses, query strings or record identifiers.
 - Page titles, page content, screenshots, keystrokes or form contents.
 - Financial data, such as transactions, balances or invoices.
-- Passwords, cookies or session tokens.
+- Passwords, sign-in cookies or session tokens. The one exception is described under QuickBooks
+  below: a company number, which is hashed and never kept as it is.
 - Browsing activity on any website you have not enabled.
 
 ## How each provider is read
@@ -85,7 +86,10 @@ measured.
 
 **QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you
 allow QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so
-on). QuickBooks addresses do not say which company is open.
+on). QuickBooks addresses do not say which company is open, but QuickBooks keeps the open
+company's number in one value of its own, `qbo.currentcompanyid`. A small script on those sites
+reads that one value, and nothing else, and sends only the number to the extension, which hashes it
+before storing anything. Mirror never reads or keeps any other cookie.
 
 **Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
 `accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the

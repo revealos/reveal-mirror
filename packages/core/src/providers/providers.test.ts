@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classifyPage, PROVIDERS } from './index.ts';
-import { sageBusinessIdFromHref } from './sage.ts';
+import { quickBooksCompanyFromCookies } from './quickbooks.ts';
+import { sageBusinessIdFromHref, sageBusinessIdFromHrefs } from './sage.ts';
 
 const BID = '1b2c3d4e-0000-4a7a-8f24-123456789abc';
 /** Splits an address the way the extension does, without a URL parser. */
@@ -105,5 +106,33 @@ describe('PROVIDERS', () => {
         );
       }
     }
+  });
+});
+
+describe('sageBusinessIdFromHrefs', () => {
+  const OTHER = '9f8e7d6c-1111-4b2b-9c3c-abcdefabcdef';
+  const link = (id: string) => `/contacts/contacts?bid=${id}`;
+
+  it('takes the business most links point to, not one listed in a switcher', () => {
+    expect(sageBusinessIdFromHrefs([link(BID), link(OTHER), link(BID), link(BID)])).toBe(BID);
+  });
+
+  it('leaves the business unknown when links disagree evenly or carry none', () => {
+    expect(sageBusinessIdFromHrefs([link(BID), link(OTHER)])).toBeNull();
+    expect(sageBusinessIdFromHrefs(['/contacts/contacts', '/home'])).toBeNull();
+  });
+});
+
+describe('quickBooksCompanyFromCookies', () => {
+  it('reads only the open company number', () => {
+    const cookies =
+      'userIdentifier=1111222233334444; qbo.currentcompanyid=9876543210123456; other=x';
+    expect(quickBooksCompanyFromCookies(cookies)).toBe('9876543210123456');
+  });
+
+  it('ignores look-alike names and values that are not company numbers', () => {
+    expect(quickBooksCompanyFromCookies('x.qbo.currentcompanyid=123')).toBeNull();
+    expect(quickBooksCompanyFromCookies('qbo.currentcompanyid=abc')).toBeNull();
+    expect(quickBooksCompanyFromCookies('')).toBeNull();
   });
 });

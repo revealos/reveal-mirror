@@ -1,4 +1,10 @@
-import { type ProviderId, providerById, sageBusinessId, type WorkflowId } from '@mirror/core';
+import {
+  type ProviderId,
+  providerById,
+  quickBooksCompanyId,
+  sageBusinessId,
+  type WorkflowId,
+} from '@mirror/core';
 import { APP_ORIGINS, anyAppAllowed } from '../lib/apps.ts';
 import { contextObservation, resolvePage } from '../lib/context.ts';
 import {
@@ -37,6 +43,7 @@ function pageOrgCode(provider: ProviderId, value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 64) return null;
   if (provider === 'xero') return /^![A-Za-z0-9!]{3,12}$/.test(value) ? value : null;
   if (provider === 'sage') return sageBusinessId(value);
+  if (provider === 'quickbooks') return quickBooksCompanyId(value);
   return null;
 }
 

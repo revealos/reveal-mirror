@@ -42,6 +42,23 @@ export function sageBusinessIdFromHref(href: string): string | null {
   return query ? sageBusinessId(queryValue(query, 'bid')) : null;
 }
 
+/**
+ * The business a Sage page is for, from its links: the id most of them carry. A page that lists
+ * several businesses, such as a switcher, links each of those once, while the open business is
+ * linked from every menu. With no clear majority the business is left unknown.
+ */
+export function sageBusinessIdFromHrefs(hrefs: Iterable<string>): string | null {
+  const counts = new Map<string, number>();
+  for (const href of hrefs) {
+    const id = sageBusinessIdFromHref(href);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const ranked = [...counts].sort((a, b) => b[1] - a[1]);
+  const [first, second] = ranked;
+  if (!first) return null;
+  return second && second[1] === first[1] ? null : first[0];
+}
+
 /** Ordered: the first pattern that matches the path decides. */
 const RULES: readonly [RegExp, WorkflowId][] = [
   [/reconcil|\/banking\/bank_accounts\/\d+/, 'bank_reconciliation'],

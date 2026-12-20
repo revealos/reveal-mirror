@@ -30,6 +30,10 @@
         "https://payroll.sageone.com/*"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://qbo.intuit.com/*", "https://app.qbo.intuit.com/*"],
+      "run_at": "document_idle"
     }
   ],
   "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"],

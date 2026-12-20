@@ -2,7 +2,7 @@ import type { WorkflowId } from '../types.ts';
 import type { PageLocation } from './xero.ts';
 
 export interface QuickBooksPage {
-  /** QuickBooks addresses never say which company is open; the page is read for that. */
+  /** QuickBooks addresses never say which company is open; the page's reader reports it. */
   orgCode: null;
   workflow: WorkflowId;
 }
@@ -47,4 +47,26 @@ export function classifyQuickBooks(loc: PageLocation): QuickBooksPage | null {
     }
   }
   return { orgCode: null, workflow };
+}
+
+/** The name of the value QuickBooks keeps for the company open in its pages. */
+export const QUICKBOOKS_COMPANY_COOKIE = 'qbo.currentcompanyid';
+
+/** QuickBooks company numbers are digits only. */
+export function quickBooksCompanyId(value: string | null | undefined): string | null {
+  return value && /^\d{1,20}$/.test(value) ? value : null;
+}
+
+/**
+ * The open company's number from the page's cookie string. Only the one named value is looked at;
+ * everything else in the string is skipped without being kept.
+ */
+export function quickBooksCompanyFromCookies(cookies: string): string | null {
+  for (const part of cookies.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq > 0 && part.slice(0, eq).trim() === QUICKBOOKS_COMPANY_COOKIE) {
+      return quickBooksCompanyId(part.slice(eq + 1).trim());
+    }
+  }
+  return null;
 }
