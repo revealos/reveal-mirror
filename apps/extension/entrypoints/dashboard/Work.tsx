@@ -1,7 +1,7 @@
 import { JOB_STATES, type JobState } from '@mirror/core';
 import { useState } from 'react';
 import type { Report, WorkRow } from '../../lib/report.ts';
-import { STATE_LABELS } from '../../lib/states.ts';
+import { formatDays, STATE_LABELS } from '../../lib/states.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
 const ROWS_SHOWN = 8;
@@ -24,12 +24,40 @@ function span(row: WorkRow): string {
  * Runs of work per client and task. Mirror sees when work happened and how often it was returned
  * to; whether it is done or waiting is the person's to say, and is optional.
  */
+function Ask({
+  row,
+  onAnswer,
+}: {
+  row: WorkRow;
+  onAnswer: (row: WorkRow, yes: boolean) => Promise<void>;
+}) {
+  const q = row.question;
+  if (!q) return null;
+  const text =
+    q.kind === 'waiting'
+      ? `Paused ${formatDays(q.end - q.start)}. Waiting on the client?`
+      : `Nothing for ${formatDays(q.end - q.start)}. Finished?`;
+  return (
+    <div className="ask">
+      <span>{text}</span>
+      <button type="button" className="link" onClick={() => onAnswer(row, true)}>
+        Yes
+      </button>
+      <button type="button" className="link" onClick={() => onAnswer(row, false)}>
+        No
+      </button>
+    </div>
+  );
+}
+
 export function Work({
   report,
   onState,
+  onAnswer,
 }: {
   report: Report;
   onState: (row: WorkRow, state: JobState) => Promise<void>;
+  onAnswer: (row: WorkRow, yes: boolean) => Promise<void>;
 }) {
   const [all, setAll] = useState(false);
   const rows = all ? report.work : report.work.slice(0, ROWS_SHOWN);
@@ -80,7 +108,12 @@ export function Work({
                 <td>{WORKFLOW_LABELS[row.workflow] ?? row.workflow}</td>
                 <td>{span(row)}</td>
                 <td className="num">{row.sittings}</td>
-                <td className="num">{hours(row.ms)}</td>
+                <td className="num">
+                  {hours(row.ms)}
+                  {row.waitingMs > 0 && (
+                    <div className="client-sub">{formatDays(row.waitingMs)} waiting</div>
+                  )}
+                </td>
                 <td style={{ paddingLeft: 20 }}>
                   <select
                     className="state-select"
@@ -99,6 +132,7 @@ export function Work({
                       </option>
                     ))}
                   </select>
+                  <Ask row={row} onAnswer={onAnswer} />
                 </td>
               </tr>
             ))}
@@ -108,7 +142,9 @@ export function Work({
       {rows.length > 0 && (
         <p className="table-note">
           Sittings are separate stretches of work on the same task; a gap of two weeks, or marking
-          it done, starts a new row. Status is optional and only what you set.
+          it done, starts a new row. Status is optional and only what you set. Mirror asks about a
+          long pause or a quiet task only from when work happened, and changes nothing unless you
+          answer yes.
         </p>
       )}
     </section>

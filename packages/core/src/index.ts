@@ -70,11 +70,24 @@ export type {
   WorkflowId,
 } from './types.ts';
 export { RECORD_VERSION } from './types.ts';
-export type { Episode, Fact, JobState, StateFact, WorkOptions } from './work.ts';
+export type {
+  DismissFact,
+  Episode,
+  Fact,
+  JobState,
+  Question,
+  QuestionKind,
+  QuestionOptions,
+  StateFact,
+  WaitFact,
+  WorkOptions,
+} from './work.ts';
 export {
   clientSwitches,
+  DEFAULT_QUESTION_OPTIONS,
   DEFAULT_WORK_OPTIONS,
   episodes,
   JOB_STATES,
+  questionFor,
   quietTime,
 } from './work.ts';

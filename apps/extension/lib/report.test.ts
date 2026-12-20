@@ -199,6 +199,26 @@ describe('buildReport work and coverage', () => {
     expect(r.work.some((w) => w.workflow === 'sales')).toBe(false);
   });
 
+  it('asks whether quiet work is finished, and stops once answered', async () => {
+    const { db, dec, now } = await seed();
+    let r = await buildReport(db, dec, now);
+    const bank = r.work.find((w) => w.workflow === 'bank_reconciliation');
+    expect(bank?.question?.kind).toBe('done');
+    await addFact(db, {
+      kind: 'dismiss',
+      ts: now,
+      orgKey: 'xero.aaa',
+      workflow: 'bank_reconciliation',
+      question: 'done',
+      at: bank?.question?.at ?? 0,
+    });
+    r = await buildReport(db, dec, now);
+    expect(r.work.find((w) => w.workflow === 'bank_reconciliation')?.question).toBeNull();
+    // A past month is a record and asks nothing.
+    const nov = await buildReport(db, monthStart(dec, -1), now);
+    expect(nov.work.every((w) => w.question === null)).toBe(true);
+  });
+
   it('shows quiet minutes apart and compares with the hours the person works', async () => {
     const { db, dec, now } = await seed();
     await record(db, { kind: 'checkpoint', ts: dec + 30 * MIN, input: false });
