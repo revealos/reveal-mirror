@@ -20,6 +20,19 @@ export type { ExtractNode, ExtractOptions } from './predict/extract.ts';
 export { extractFeatures } from './predict/extract.ts';
 export type { Candidate, PageFeatures, Region, TaskLabel } from './predict/features.ts';
 export { looksLikeOrg, routeTemplate, TASKS, uiLabel } from './predict/features.ts';
+export type { FreeAgentPage } from './providers/freeagent.ts';
+export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
+export type { Provider, ProviderPage } from './providers/index.ts';
+export { classifyPage, PROVIDERS, providerById } from './providers/index.ts';
+export type { QuickBooksPage } from './providers/quickbooks.ts';
+export { classifyQuickBooks, QUICKBOOKS_HOSTS } from './providers/quickbooks.ts';
+export type { SagePage } from './providers/sage.ts';
+export {
+  classifySage,
+  SAGE_HOSTS,
+  sageBusinessId,
+  sageBusinessIdFromHref,
+} from './providers/sage.ts';
 export type { PageLocation, XeroPage } from './providers/xero.ts';
 export { classifyXero, XERO_HOSTS, xeroCodeFromNavHref } from './providers/xero.ts';
 export type { ClientRate, Rollup } from './rollup.ts';

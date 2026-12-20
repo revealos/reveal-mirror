@@ -30,7 +30,7 @@ export default defineContentScript({
       const code = read();
       if (!force && code === lastSent) return;
       lastSent = code;
-      browser.runtime.sendMessage({ type: 'xero-org', code }).catch(() => {
+      browser.runtime.sendMessage({ type: 'page-org', provider: 'xero', code }).catch(() => {
         // The background worker may be restarting; the next check reports again.
         lastSent = undefined;
       });

@@ -112,3 +112,10 @@ body {
   color: var(--mute);
   text-align: center;
 }
+
+.apps-heading {
+  margin: 10px 0 0;
+  font: 600 13px / 1.3 var(--sans);
+  letter-spacing: 0.02em;
+  color: var(--mute);
+}

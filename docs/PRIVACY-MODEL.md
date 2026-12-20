@@ -83,6 +83,21 @@ the same code. That script reads nothing else on the page and sends only the cod
 extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
 measured.
 
+**QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you
+allow QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so
+on). QuickBooks addresses do not say which company is open.
+
+**Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
+`accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
+business by an id in the address (`bid`). Where an address leaves it out, a small script on those
+sites reads the id from one Sage link on the page, reads nothing else, and sends only the id to
+the extension, which hashes it before storing anything.
+
+**FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
+FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
+that part of the address is hashed to tell businesses apart. FreeAgent's own pages, such as
+`www.freeagent.com`, are not measured.
+
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and
@@ -92,7 +107,7 @@ panel is drawn inside the page, that site's own scripts could in principle read 
 while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
 as its own settings, the button opens a small popup instead, which web pages cannot read.
 
-Other providers are added here as they are supported.
+Briefcase is added here once it is supported.
 
 ## Contacting Reveal
 

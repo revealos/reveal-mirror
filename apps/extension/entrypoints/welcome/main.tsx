@@ -1,44 +1,35 @@
 import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './welcome.css';
-import { XERO_HOSTS } from '@mirror/core';
-import { StrictMode, useEffect, useState } from 'react';
+import { type ProviderId, providerById } from '@mirror/core';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AppList } from '../../lib/AppList.tsx';
 import { Lockup } from '../../lib/Mark.tsx';
 
-const XERO_ORIGINS = XERO_HOSTS.map((host) => `https://${host}/*`);
+/** Joins names as "Xero, Sage and FreeAgent". */
+function names(ids: readonly ProviderId[]): string {
+  const list = ids.map((id) => providerById(id)?.name ?? id);
+  return list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
+}
 
 function Welcome() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [declined, setDeclined] = useState(false);
-
-  useEffect(() => {
-    browser.permissions.contains({ origins: XERO_ORIGINS }).then(setEnabled);
-  }, []);
-
-  const enableXero = async () => {
-    // Must run directly from the click so the browser shows its own permission prompt.
-    const granted = await browser.permissions.request({ origins: XERO_ORIGINS });
-    setEnabled(granted);
-    setDeclined(!granted);
-  };
+  const [allowed, setAllowed] = useState<ProviderId[] | null>(null);
+  const ready = (allowed?.length ?? 0) > 0;
 
   return (
     <main className="welcome">
       <section className="sheet">
         <Lockup size="large" byline />
 
-        {enabled ? (
+        {ready ? (
           <>
-            <span className="label done">Xero is connected</span>
+            <span className="label done">Measuring {names(allowed ?? [])}</span>
             <h1>Mirror is counting your client time</h1>
             <p className="lede">
-              Reload any Xero tabs you already have open. Then click Mirror in your toolbar on any
-              page to see today’s time. More accounting software is on the way.
+              Reload any of these tabs you already have open. Then click Mirror in your toolbar on
+              any page to see today’s time.
             </p>
-            <a className="button" href="https://go.xero.com/">
-              Open Xero
-            </a>
           </>
         ) : (
           <>
@@ -62,21 +53,15 @@ function Welcome() {
                 <span>Clients earning under your target rate, worst first.</span>
               </li>
             </ul>
-            <button
-              type="button"
-              className="button"
-              onClick={enableXero}
-              disabled={enabled === null}
-            >
-              Start with Xero
-            </button>
-            <p className="note">
-              {declined
-                ? 'Nothing was turned on. Click Start with Xero again whenever you are ready.'
-                : 'Xero is the first; more accounting software is on the way. Your browser asks first, and everything stays on this computer: never screens or keystrokes, and you add client names yourself.'}
-            </p>
           </>
         )}
+
+        <h2 className="apps-heading">{ready ? 'Your software' : 'Which software do you use?'}</h2>
+        <AppList onChange={setAllowed} />
+        <p className="note">
+          Allow each one you use; your browser asks first. Everything stays on this computer: never
+          screens or keystrokes, and you add client names yourself.
+        </p>
       </section>
 
       <p className="pin">

@@ -1,0 +1,51 @@
+import type { ProviderId, WorkflowId } from '../types.ts';
+import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
+import { classifyQuickBooks, QUICKBOOKS_HOSTS } from './quickbooks.ts';
+import { classifySage, SAGE_HOSTS } from './sage.ts';
+import { classifyXero, type PageLocation, XERO_HOSTS } from './xero.ts';
+
+/** What Mirror takes from one page address: which application, which business, which task. */
+export interface ProviderPage {
+  provider: ProviderId;
+  /** The business's identifier from the address, if it carries one. Hash before keeping. */
+  orgCode: string | null;
+  workflow: WorkflowId;
+}
+
+/** An application Mirror can measure, and the sites the user is asked to allow for it. */
+export interface Provider {
+  id: ProviderId;
+  name: string;
+  /** Match patterns for the browser's permission prompt; one application may need several. */
+  origins: readonly string[];
+  classify(loc: PageLocation): Omit<ProviderPage, 'provider'> | null;
+}
+
+const hostOrigins = (hosts: readonly string[]) => hosts.map((host) => `https://${host}/*`);
+
+/** Every application Mirror can measure, in the order they are offered. */
+export const PROVIDERS: readonly Provider[] = [
+  { id: 'xero', name: 'Xero', origins: hostOrigins(XERO_HOSTS), classify: classifyXero },
+  {
+    id: 'quickbooks',
+    name: 'QuickBooks',
+    origins: hostOrigins(QUICKBOOKS_HOSTS),
+    classify: classifyQuickBooks,
+  },
+  { id: 'sage', name: 'Sage', origins: hostOrigins(SAGE_HOSTS), classify: classifySage },
+  { id: 'freeagent', name: 'FreeAgent', origins: FREEAGENT_ORIGINS, classify: classifyFreeAgent },
+];
+
+/** The application, business and task for a page address, or null when Mirror does not measure it. */
+export function classifyPage(loc: PageLocation): ProviderPage | null {
+  for (const provider of PROVIDERS) {
+    const page = provider.classify(loc);
+    if (page) return { provider: provider.id, ...page };
+  }
+  return null;
+}
+
+/** The provider entry for an id. */
+export function providerById(id: ProviderId): Provider | undefined {
+  return PROVIDERS.find((p) => p.id === id);
+}
