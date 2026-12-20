@@ -60,6 +60,17 @@ Background tabs, audio-playing tabs and unsupported websites are not measured.
 - Passwords, cookies or session tokens.
 - Browsing activity on any website you have not enabled.
 
+## How each provider is read
+
+**Xero.** Mirror records on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
+enable Xero. Most Xero addresses contain the organisation's short code. Where an address does not,
+a small script on those three sites reads the address of one Xero navigation link, which contains
+the same code. That script reads nothing else on the page and sends only the code to the
+extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
+recorded.
+
+Other providers are added here as they are supported.
+
 ## Export and deletion
 
 You can export your data as a file you control, and delete all data held by Mirror from within the
