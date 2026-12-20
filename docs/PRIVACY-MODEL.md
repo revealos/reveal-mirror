@@ -128,6 +128,10 @@ press Send on the form, and the form says exactly what will be sent.
   where in Mirror you asked, whether you ticked the separate box for research emails, and
   Mirror's version number. No measurement data, client references, names, fees or figures. No
   cookies or identifiers are attached.
+- **What Reveal keeps.** The request exactly as sent, with the time it arrived, so that Miles can
+  reply. Nothing else: the service refuses any field the form does not show, does not log what you
+  sent and does not keep your internet address. Requests are removed after 12 months, or sooner
+  if you ask at hello@revealos.com. The service's code is in `apps/requests`.
 - **What is kept on your device.** The contact details you typed, so you need not type them
   again; you can clear them in Settings or with "Not you?" on the form. A log of each request
   (when, to which address, what it was for and whether it was received), kept for 90 days and
