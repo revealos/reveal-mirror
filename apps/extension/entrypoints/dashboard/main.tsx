@@ -35,6 +35,7 @@ import {
 import { LiveMark } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import { PageHeader, RevealBand, SiteFooter } from '../../lib/PageChrome.tsx';
+import { PAUSED, pausedLine, resumesAt } from '../../lib/pause.ts';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import {
   buildReport,
@@ -694,7 +695,8 @@ function Dashboard() {
   const dbRef = useRef<MirrorDB | null>(null);
   const [month, setMonth] = useState(() => monthStart(Date.now()));
   const [report, setReport] = useState<Report | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [pausedUntil, setPausedUntil] = useState<number | null>(null);
+  const paused = pausedUntil !== null;
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
   const [notice, setNotice] = useState('');
@@ -714,7 +716,7 @@ function Dashboard() {
     const shown = await buildReport(d, month, now);
     setReport(shown);
     setPrevious(shown.current ? null : await buildReport(d, monthStart(month, -1), now));
-    setPaused(Boolean((await browser.storage.local.get('paused')).paused));
+    setPausedUntil(resumesAt((await browser.storage.local.get(PAUSED))[PAUSED], Date.now()));
   }, [db, month]);
 
   // Decide once per visit which invitation, if any, to show, and remember that it was shown.
@@ -794,7 +796,7 @@ function Dashboard() {
           style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
         >
           <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
-          {paused ? 'Paused' : 'Measuring'}
+          {pausedUntil !== null ? pausedLine(pausedUntil) : 'Measuring'}
         </span>
         <button
           type="button"

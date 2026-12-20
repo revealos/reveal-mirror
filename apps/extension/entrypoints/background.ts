@@ -24,6 +24,7 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
+import { PAUSE_MS, PAUSED, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
 import { currentWork, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
@@ -44,7 +45,6 @@ const SMART_TASKS = 'smartTasks';
 const SMART_DELAY_MS = 2500;
 /** Tasks a page may report; anything else from a page is ignored. */
 const WORKFLOWS = new Set(Object.keys(WORKFLOW_LABELS));
-const PAUSED = 'paused';
 
 /** Applications whose pages report the business they show. Anything else is ignored. */
 function pageOrgProvider(value: unknown): ProviderId | null {
@@ -243,10 +243,32 @@ export default defineBackground(() => {
 
   /** Starts measuring from nothing: the browser state is read again in full. */
   const start = async () => {
-    await put({ kind: 'lifecycle', ts: Date.now(), event: 'sw-start' });
-    const stored = await browser.storage.local.get(PAUSED);
-    if (stored[PAUSED]) await put({ kind: 'lifecycle', ts: Date.now(), event: 'pause' });
+    const now = Date.now();
+    await put({ kind: 'lifecycle', ts: now, event: 'sw-start' });
+    const stored = (await browser.storage.local.get(PAUSED))[PAUSED];
+    const until = resumesAt(stored, now);
+    if (until !== null) {
+      await browser.storage.local.set({ [PAUSED]: until });
+      browser.alarms.create(RESUME_ALARM, { when: until });
+      await put({ kind: 'lifecycle', ts: now, event: 'pause' });
+    } else if (stored) {
+      // The pause ended while the browser was closed.
+      await browser.storage.local.set({ [PAUSED]: false });
+    }
     await snapshot();
+  };
+
+  const setPaused = async (paused: boolean) => {
+    const now = Date.now();
+    if (paused) {
+      const until = now + PAUSE_MS;
+      await browser.storage.local.set({ [PAUSED]: until });
+      browser.alarms.create(RESUME_ALARM, { when: until });
+    } else {
+      await browser.storage.local.set({ [PAUSED]: false });
+      await browser.alarms.clear(RESUME_ALARM);
+    }
+    await put({ kind: 'lifecycle', ts: now, event: paused ? 'pause' : 'resume' });
   };
 
   // ---- Start-up: the worker may have been stopped and restarted at any point. ----
@@ -269,6 +291,10 @@ export default defineBackground(() => {
   });
 
   browser.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === RESUME_ALARM) {
+      enqueue(() => setPaused(false));
+      return;
+    }
     if (alarm.name !== CHECKPOINT_ALARM) return;
     enqueue(async () => {
       const ts = Date.now();
@@ -373,7 +399,7 @@ export default defineBackground(() => {
       (async () => {
         const state: PanelState = {
           summary: await todaySummary(await db(), Date.now()),
-          paused: Boolean((await browser.storage.local.get(PAUSED))[PAUSED]),
+          resumesAt: resumesAt((await browser.storage.local.get(PAUSED))[PAUSED], Date.now()),
           enabled: await anyAppAllowed(),
         };
         sendResponse(state);
@@ -419,12 +445,8 @@ export default defineBackground(() => {
       return;
     }
     if ((message?.type === 'pause' || message?.type === 'resume') && (fromMirror || fromPanel)) {
-      const paused = message.type === 'pause';
-      // The popup follows the stored flag, so no reply is needed.
-      enqueue(async () => {
-        await browser.storage.local.set({ [PAUSED]: paused });
-        await put({ kind: 'lifecycle', ts: Date.now(), event: message.type });
-      });
+      // The popup follows the stored value, so no reply is needed.
+      enqueue(() => setPaused(message.type === 'pause'));
     }
   });
 });

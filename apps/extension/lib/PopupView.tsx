@@ -2,6 +2,7 @@ import type { JobState } from '@mirror/core';
 import type { ReactNode } from 'react';
 import { DurationFigure } from './DurationFigure.tsx';
 import { LiveMark, Lockup } from './Mark.tsx';
+import { pausedLine } from './pause.ts';
 import { QUICK_LABELS, QUICK_STATES, STATE_LABELS } from './states.ts';
 import { formatDuration, PROVIDER_LABELS, type TodaySummary, WORKFLOW_LABELS } from './summary.ts';
 
@@ -16,7 +17,8 @@ function Duration({ ms, warn = false }: { ms: number; warn?: boolean }) {
 
 export interface ViewProps {
   summary: TodaySummary | null;
-  paused: boolean;
+  /** When measuring starts again by itself; null while measuring. */
+  resumesAt: number | null;
   /** Null while still being checked. */
   enabled: boolean | null;
   /** Opens the page where applications are allowed. */
@@ -35,7 +37,7 @@ export interface ViewProps {
 /** What Mirror is measuring now and today, shown in the toolbar popup and the panel on provider pages. */
 export function PopupView({
   summary,
-  paused,
+  resumesAt,
   enabled,
   onSetUp,
   enableLabel = 'Choose your software',
@@ -45,6 +47,7 @@ export function PopupView({
   headerEnd,
   onMark,
 }: ViewProps) {
+  const paused = resumesAt !== null;
   const status = paused
     ? { text: 'Paused', colour: 'var(--mute)', dot: 'var(--mute-2)' }
     : enabled
@@ -82,8 +85,8 @@ export function PopupView({
               />
               {current && !paused
                 ? `Now · ${PROVIDER_LABELS[current.provider] ?? current.provider} · ${WORKFLOW_LABELS[current.workflow] ?? ''}`
-                : paused
-                  ? 'Paused'
+                : resumesAt !== null
+                  ? pausedLine(resumesAt)
                   : 'Not on an enabled site'}
             </div>
             <div className="now-client">

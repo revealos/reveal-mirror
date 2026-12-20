@@ -74,6 +74,47 @@ try {
     await page.close();
   }
 
+  step('pausing from the popup: it says when measuring starts again, and Resume ends it');
+  {
+    const { targetId } = await browserCdp.send('Target.createTarget', {
+      url: `chrome-extension://${id}/popup.html`,
+      background: true,
+    });
+    const target = await browser.waitForTarget((t) => t._targetId === targetId);
+    const page = await target.page();
+    await page.waitForSelector('.actions button');
+    const click = (label) =>
+      page.evaluate((text) => {
+        const b = [...document.querySelectorAll('.actions button')].find(
+          (x) => x.textContent === text,
+        );
+        b?.click();
+        return Boolean(b);
+      }, label);
+    assert(await click('Pause'), 'the popup offers Pause');
+    await sleep(1500);
+    const until = await page.evaluate(
+      async () => (await chrome.storage.local.get('paused')).paused,
+    );
+    assert(
+      typeof until === 'number' &&
+        until - Date.now() > 55 * 60_000 &&
+        until - Date.now() <= 60 * 60_000,
+      'a pause ends by itself within the hour',
+    );
+    const alarm = await page.evaluate(() => chrome.alarms.get('mirror-resume'));
+    assert(alarm && Math.abs(alarm.scheduledTime - until) < 1000, 'measuring is set to resume');
+    const line = await page.evaluate(() => document.querySelector('.now-line')?.textContent ?? '');
+    assert(/^Paused until \d\d:\d\d$/.test(line.trim()), `says when it resumes: ${line}`);
+    assert(await click('Resume'), 'the popup offers Resume');
+    await sleep(1500);
+    const after = await page.evaluate(
+      async () => (await chrome.storage.local.get('paused')).paused,
+    );
+    assert.equal(after, false, 'Resume ends the pause');
+    await page.close();
+  }
+
   step('an invoice in Xero: only its kind and a hashed key are kept');
   await tabA.goto(`https://go.xero.com/app/!AAAA!/invoicing/view/${INVOICE_ID}`);
   await sleep(6_000);

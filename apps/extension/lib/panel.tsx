@@ -75,14 +75,14 @@ function Panel({ onClose }: { onClose: () => void }) {
     <PopupView
       className="panel surface"
       summary={state.summary}
-      paused={state.paused}
+      resumesAt={state.resumesAt}
       enabled={state.enabled}
       enableLabel="Set up Mirror"
       onSetUp={() => {
         send({ type: 'open-welcome' });
         onClose();
       }}
-      onTogglePause={() => send({ type: state.paused ? 'resume' : 'pause' })}
+      onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(mark) => send({ type: 'mark-state', state: mark })}
       onOpenDashboard={() => {
         send({ type: 'open-dashboard' });
