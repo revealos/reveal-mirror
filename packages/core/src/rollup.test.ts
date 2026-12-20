@@ -10,7 +10,16 @@ const iv = (
   orgKey: string | null,
   attribution: Attribution = 'observed',
   workflow: WorkflowId = 'sales',
-): Interval => ({ id: `x${start}`, start, end, provider: 'xero', orgKey, workflow, attribution });
+): Interval => ({
+  id: `x${start}`,
+  start,
+  end,
+  provider: 'xero',
+  orgKey,
+  workflow,
+  attribution,
+  taskSource: 'address',
+});
 
 describe('rollup', () => {
   const data = [
