@@ -9,6 +9,17 @@ export {
   shapeSimilarity,
   shapeTokens,
 } from './pagemap.ts';
+export type {
+  BaselineOptions,
+  LabelledPage,
+  Prediction,
+  Predictor,
+} from './predict/baseline.ts';
+export { pickClient, trainBaseline } from './predict/baseline.ts';
+export type { ExtractNode, ExtractOptions } from './predict/extract.ts';
+export { extractFeatures } from './predict/extract.ts';
+export type { Candidate, PageFeatures, Region, TaskLabel } from './predict/features.ts';
+export { looksLikeOrg, routeTemplate, TASKS, uiLabel } from './predict/features.ts';
 export type { PageLocation, XeroPage } from './providers/xero.ts';
 export { classifyXero, XERO_HOSTS, xeroCodeFromNavHref } from './providers/xero.ts';
 export type { ClientRate, Rollup } from './rollup.ts';
