@@ -988,6 +988,20 @@ function Dashboard() {
                   }),
                 )()
               }
+              onAnswer={(row, yes) =>
+                after(async (d) => {
+                  const q = row.question;
+                  if (!q) return;
+                  const base = { ts: Date.now(), orgKey: row.orgKey, workflow: row.workflow };
+                  if (!yes) {
+                    await addFact(d, { kind: 'dismiss', ...base, question: q.kind, at: q.at });
+                  } else if (q.kind === 'waiting') {
+                    await addFact(d, { kind: 'wait', ...base, start: q.start, end: q.end });
+                  } else {
+                    await addFact(d, { kind: 'state', ...base, state: 'done' });
+                  }
+                })()
+              }
             />
           </div>
 

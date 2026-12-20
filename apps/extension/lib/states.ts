@@ -23,3 +23,12 @@ export const QUICK_LABELS: Partial<Record<JobState, string>> = {
   waiting_client: 'Waiting on client',
   paused: 'Paused',
 };
+
+const DAY_MS = 86_400_000;
+
+/** "3 days", "1 day", "under a day". */
+export function formatDays(ms: number): string {
+  const days = Math.floor(ms / DAY_MS);
+  if (days < 1) return 'under a day';
+  return days === 1 ? '1 day' : `${days} days`;
+}

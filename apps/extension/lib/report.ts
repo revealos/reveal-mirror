@@ -11,6 +11,8 @@ import {
   medianRate,
   normalise,
   type ProviderId,
+  type Question,
+  questionFor,
   quietTime,
   rollup,
   type WorkflowId,
@@ -75,6 +77,10 @@ export interface WorkRow extends ClientName {
   /** The state the person last gave it; Mirror never sets one. */
   state: JobState | null;
   stateTs: number | null;
+  /** Time between sittings the person confirmed was waiting on the client. */
+  waitingMs: number;
+  /** A question Mirror would like answered about this run, if any. */
+  question: Question | null;
 }
 
 export interface MonthPoint {
@@ -280,7 +286,8 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   }
   const quiet = quietTime(intervals, observations, from, to);
   const switches = clientSwitches(intervals, from, to);
-  const work: WorkRow[] = episodes(intervals, await allFacts(db))
+  const facts = await allFacts(db);
+  const work: WorkRow[] = episodes(intervals, facts)
     .filter((e) => e.end > from && e.start < to)
     .sort((a, b) => b.end - a.end)
     .map((e) => ({
@@ -292,6 +299,9 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
       sittings: e.sittings,
       state: e.state,
       stateTs: e.stateTs,
+      waitingMs: e.waitingMs,
+      // Only the month still running asks anything; past months are a record.
+      question: current ? questionFor(e, facts, now) : null,
     }));
   const hours = await weeklyHours(db);
   let workingDays = 0;

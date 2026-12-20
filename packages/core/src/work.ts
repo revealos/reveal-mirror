@@ -42,7 +42,47 @@ export interface StateFact {
   state: JobState;
 }
 
-export type Fact = StateFact;
+/** The person confirmed that a pause in a client's task was spent waiting on the client. */
+export interface WaitFact {
+  kind: 'wait';
+  ts: Timestamp;
+  orgKey: string;
+  workflow: WorkflowId;
+  /** The pause, from the last activity before it to the first after it. */
+  start: Timestamp;
+  end: Timestamp;
+}
+
+/** The person said no to one of Mirror's questions, so it is not asked again. */
+export interface DismissFact {
+  kind: 'dismiss';
+  ts: Timestamp;
+  orgKey: string;
+  workflow: WorkflowId;
+  question: QuestionKind;
+  /** What the question was about: the pause's start, or the run's last activity. */
+  at: Timestamp;
+}
+
+export type Fact = StateFact | WaitFact | DismissFact;
+
+/**
+ * Questions Mirror may ask about a run of work. They come from when work happened, never from
+ * what a page said, and nothing changes until the person answers.
+ *
+ * - `waiting`: work paused for days and then carried on. Was it waiting on the client?
+ * - `done`: nothing has happened on the task for a while. Is it finished?
+ */
+export type QuestionKind = 'waiting' | 'done';
+
+export interface Question {
+  kind: QuestionKind;
+  /** The pause's start, or the run's last activity. */
+  at: Timestamp;
+  /** The pause, for `waiting`. */
+  start: Timestamp;
+  end: Timestamp;
+}
 
 export interface WorkOptions {
   /** Activity closer together than this is one sitting. */
@@ -76,6 +116,10 @@ export interface Episode {
   /** The latest state the person gave it, if any. */
   state: JobState | null;
   stateTs: Timestamp | null;
+  /** Pauses between sittings, oldest first. */
+  gaps: { start: Timestamp; end: Timestamp }[];
+  /** Time between sittings the person confirmed was waiting on the client. */
+  waitingMs: number;
 }
 
 const placed = (i: Interval): i is Interval & { orgKey: string } =>
@@ -101,6 +145,7 @@ export function episodes(
   }
   const statesFor = new Map<string, StateFact[]>();
   for (const f of [...facts].sort((a, b) => a.ts - b.ts)) {
+    if (f.kind !== 'state') continue;
     const key = `${f.orgKey}|${f.workflow}`;
     const list = statesFor.get(key);
     if (list) list.push(f);
@@ -136,10 +181,15 @@ export function episodes(
           providerSet: new Set([i.provider]),
           state: null,
           stateTs: null,
+          gaps: [],
+          waitingMs: 0,
         };
         continue;
       }
-      if (i.start - cur.end > options.sittingGapMs) cur.sittings++;
+      if (i.start - cur.end > options.sittingGapMs) {
+        cur.sittings++;
+        cur.gaps.push({ start: cur.end, end: i.start });
+      }
       cur.end = Math.max(cur.end, i.end);
       cur.activeMs += i.end - i.start;
       cur.providerSet.add(i.provider);
@@ -159,7 +209,58 @@ export function episodes(
       }
     }
   }
+  for (const f of facts) {
+    if (f.kind !== 'wait') continue;
+    for (const e of out) {
+      if (e.orgKey !== f.orgKey || e.workflow !== f.workflow) continue;
+      for (const g of e.gaps) {
+        const ms = Math.min(g.end, f.end) - Math.max(g.start, f.start);
+        if (ms > 0) e.waitingMs += ms;
+      }
+    }
+  }
   return out;
+}
+
+export interface QuestionOptions {
+  /** A pause at least this long, followed by more work, may be asked about. */
+  waitingAfterMs: number;
+  /** Ask whether a task is finished once nothing has happened on it for this long. */
+  doneAfterMs: number;
+}
+
+export const DEFAULT_QUESTION_OPTIONS: QuestionOptions = {
+  waitingAfterMs: 3 * 86_400_000,
+  doneAfterMs: 7 * 86_400_000,
+};
+
+/**
+ * The one question worth asking about a run of work, if any. A run the person has given a state
+ * is not asked about, nor is anything they already answered or said no to.
+ */
+export function questionFor(
+  episode: Episode,
+  facts: readonly Fact[],
+  now: Timestamp,
+  options: QuestionOptions = DEFAULT_QUESTION_OPTIONS,
+): Question | null {
+  if (episode.state !== null) return null;
+  const mine = facts.filter((f) => f.orgKey === episode.orgKey && f.workflow === episode.workflow);
+  const dismissed = (kind: QuestionKind, at: Timestamp) =>
+    mine.some((f) => f.kind === 'dismiss' && f.question === kind && f.at === at);
+
+  if (now - episode.end >= options.doneAfterMs && !dismissed('done', episode.end)) {
+    return { kind: 'done', at: episode.end, start: episode.end, end: now };
+  }
+  const answered = (g: { start: Timestamp; end: Timestamp }) =>
+    mine.some((f) => f.kind === 'wait' && f.start < g.end && f.end > g.start);
+  const gap = [...episode.gaps]
+    .reverse()
+    .find(
+      (g) =>
+        g.end - g.start >= options.waitingAfterMs && !answered(g) && !dismissed('waiting', g.start),
+    );
+  return gap ? { kind: 'waiting', at: gap.start, start: gap.start, end: gap.end } : null;
 }
 
 /**

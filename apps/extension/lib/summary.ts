@@ -4,6 +4,7 @@ import {
   type Interval,
   type JobState,
   rollup,
+  type StateFact,
 } from '@mirror/core';
 import {
   allFacts,
@@ -65,7 +66,11 @@ export async function currentState(
   workedSince: (ts: number) => boolean,
 ): Promise<JobState | null> {
   const facts = (await allFacts(db)).filter(
-    (f) => f.orgKey === orgKey && f.workflow === workflow && now - f.ts < STATE_MAX_AGE_MS,
+    (f): f is StateFact =>
+      f.kind === 'state' &&
+      f.orgKey === orgKey &&
+      f.workflow === workflow &&
+      now - f.ts < STATE_MAX_AGE_MS,
   );
   const last = facts.sort((a, b) => b.ts - a.ts)[0];
   if (!last) return null;

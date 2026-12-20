@@ -89,6 +89,10 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
   work in a week, stretches of time you place with a client or choose to leave unplaced, and the
   status you give a client's task (such as done, or waiting on the client). Mirror never sets a
   status itself; it is kept apart from what Mirror observed and never changes it.
+- Your answers to Mirror's questions about a client's task: whether a pause of several days was
+  spent waiting on the client, and whether a task left alone for a week is finished. Mirror asks
+  only from when work happened, never from what a page said, and changes nothing unless you
+  answer yes. A no is kept so the same question is not asked again.
 
 ## What is never collected
 

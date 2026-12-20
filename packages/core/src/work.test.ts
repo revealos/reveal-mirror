@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Interval, Observation } from './types.ts';
-import { clientSwitches, episodes, type Fact, quietTime } from './work.ts';
+import {
+  clientSwitches,
+  type Episode,
+  episodes,
+  type Fact,
+  questionFor,
+  quietTime,
+} from './work.ts';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 function iv(start: number, end: number, orgKey: string | null, extra: Partial<Interval> = {}) {
   return {
@@ -87,5 +95,39 @@ describe('quietTime', () => {
     const r = quietTime([iv(0, 5 * MIN, 'xero.a')], observations, 0, 30 * MIN);
     expect(r.quietMs).toBe(MIN);
     expect(r.byClient.get('xero.a')).toBe(MIN);
+  });
+});
+
+describe('questionFor', () => {
+  const run = (list: Interval[], facts: Fact[] = []) => episodes(list, facts)[0] as Episode;
+  const bank = { orgKey: 'xero.a', workflow: 'bank_reconciliation' as const };
+
+  it('asks whether a long pause was waiting on the client, once', () => {
+    const list = [iv(0, 10 * MIN, 'xero.a'), iv(5 * DAY, 5 * DAY + 10 * MIN, 'xero.a')];
+    const now = 5 * DAY + HOUR;
+    expect(questionFor(run(list), [], now)).toEqual({
+      kind: 'waiting',
+      at: 10 * MIN,
+      start: 10 * MIN,
+      end: 5 * DAY,
+    });
+    const yes: Fact = { kind: 'wait', ts: now, ...bank, start: 10 * MIN, end: 5 * DAY };
+    expect(questionFor(run(list, [yes]), [yes], now)).toBeNull();
+    expect(run(list, [yes]).waitingMs).toBe(5 * DAY - 10 * MIN);
+    const no: Fact = { kind: 'dismiss', ts: now, ...bank, question: 'waiting', at: 10 * MIN };
+    expect(questionFor(run(list, [no]), [no], now)).toBeNull();
+  });
+
+  it('asks whether quiet work is finished, and not once it has a state', () => {
+    const list = [iv(0, 10 * MIN, 'xero.a')];
+    expect(questionFor(run(list), [], 2 * DAY)).toBeNull();
+    expect(questionFor(run(list), [], 8 * DAY)?.kind).toBe('done');
+    const done: Fact = { kind: 'state', ts: 8 * DAY, ...bank, state: 'done' };
+    expect(questionFor(run(list, [done]), [done], 9 * DAY)).toBeNull();
+  });
+
+  it('never asks about short pauses', () => {
+    const list = [iv(0, 10 * MIN, 'xero.a'), iv(DAY, DAY + MIN, 'xero.a')];
+    expect(questionFor(run(list), [], DAY + HOUR)).toBeNull();
   });
 });
