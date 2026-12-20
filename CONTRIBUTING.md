@@ -17,7 +17,7 @@ pnpm --filter @mirror/extension dev   # development build with live reload
 Before opening a pull request, run the same checks as CI:
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:manifest && pnpm check:no-network
+pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:manifest && pnpm check:network
 ```
 
 ## Workflow
@@ -47,7 +47,8 @@ git commit -s -m "Describe the change"
 Mirror's privacy guarantees are part of its design, so they apply to every contribution:
 
 - Do not add browser permissions, host permissions or network requests without prior discussion in
-  an issue. CI enforces the approved permission set and rejects network APIs in the build.
+  an issue. CI enforces the approved permission set and the content security policy, and rejects
+  network code outside `apps/extension/lib/net/requests.ts`.
 - Never read tab titles, page text or form contents beyond what [docs/PRIVACY-MODEL.md](docs/PRIVACY-MODEL.md) describes.
 - Never persist URLs, query strings, record identifiers or client names.
 - Do not add analytics, telemetry or error-reporting services.

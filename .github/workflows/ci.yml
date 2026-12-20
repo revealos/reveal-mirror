@@ -47,8 +47,8 @@ jobs:
       - name: Check manifest permissions
         run: pnpm check:manifest
 
-      - name: Check for network APIs
-        run: pnpm check:no-network
+      - name: Check network code and addresses
+        run: pnpm check:network
 
   browser:
     name: Browser test

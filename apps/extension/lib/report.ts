@@ -97,6 +97,8 @@ export interface Report {
   /** Days in the month with any recorded time, and weekdays in the month so far. */
   daysRecorded: number;
   workingDays: number;
+  /** Weekdays in the month with any recorded time. */
+  workingDaysRecorded: number;
   /** Days of the month counted so far, and days in the month, for pro-rating fees. */
   feeDays: number;
   monthDays: number;
@@ -274,6 +276,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     confirmedMs,
     daysRecorded: days.size,
     workingDays,
+    workingDaysRecorded: [...days].filter((d) => new Date(d).getDay() % 6 !== 0).length,
     feeDays: lastDay,
     monthDays: new Date(monthEnd - 1).getDate(),
     allClients: [...clients.values()]

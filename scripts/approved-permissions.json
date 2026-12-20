@@ -20,5 +20,10 @@
       "run_at": "document_idle"
     }
   ],
-  "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"]
+  "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"],
+  "extension_pages_csp": "script-src 'self'; object-src 'self'; connect-src https://api.revealos.com/mirror/v1/requests",
+  "network": {
+    "files": ["apps/extension/lib/net/requests.ts"],
+    "urls": ["https://api.revealos.com/mirror/v1/requests"]
+  }
 }

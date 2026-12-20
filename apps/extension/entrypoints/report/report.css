@@ -167,6 +167,8 @@ body {
 .report-foot {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   align-items: center;
   margin-top: 36px;
   padding-top: 14px;

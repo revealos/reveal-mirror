@@ -1,20 +1,39 @@
 import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './dashboard.css';
+import '../../lib/pages.css';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addResolution,
   dismiss,
+  firstRecordedAt,
   type MirrorDB,
   openMirrorDB,
   setFee,
   setLabel,
   setTargetPence,
 } from '../../lib/db.ts';
-import { LiveMark, Lockup } from '../../lib/Mark.tsx';
+import { findingCards, findingsReady } from '../../lib/findings.ts';
+import {
+  afterVisit,
+  chooseInvitation,
+  closeReminder,
+  closeReview,
+  type Invitation,
+  type InvitationState,
+  loadInvitations,
+  reopenReview,
+  reviewRequested,
+  saveInvitations,
+  showBand,
+  type VisitFacts,
+} from '../../lib/invitations.ts';
+import { LiveMark } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
+import { PageHeader, RevealBand, SiteFooter } from '../../lib/PageChrome.tsx';
+import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import {
   buildReport,
   type CheckItem,
@@ -28,6 +47,18 @@ import {
 } from '../../lib/report.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
 import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
+import { FindingCards, ProgressLine, ReviewInvite } from './Guidance.tsx';
+
+/** What this visit shows besides the figures. Decided once, when the dashboard opens. */
+interface Visit {
+  state: InvitationState;
+  facts: VisitFacts;
+  invitation: Invitation | null;
+  firstRecordedAt: number | null;
+  /** The review invitation was closed on this visit; `before` allows Undo. */
+  reviewClosed: InvitationState | null;
+  bandJustHidden: boolean;
+}
 
 const HOUR = 3_600_000;
 const REFRESH_MS = 30_000;
@@ -615,6 +646,9 @@ function Dashboard() {
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
   const [notice, setNotice] = useState('');
+  const [previous, setPrevious] = useState<Report | null>(null);
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const [sheet, setSheet] = useState<SheetRequest | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const db = useCallback(async () => {
@@ -623,9 +657,52 @@ function Dashboard() {
   }, []);
 
   const refresh = useCallback(async () => {
-    setReport(await buildReport(await db(), month, Date.now()));
+    const d = await db();
+    const now = Date.now();
+    const shown = await buildReport(d, month, now);
+    setReport(shown);
+    setPrevious(shown.current ? null : await buildReport(d, monthStart(month, -1), now));
     setPaused(Boolean((await browser.storage.local.get('paused')).paused));
   }, [db, month]);
+
+  // Decide once per visit which invitation, if any, to show, and remember that it was shown.
+  useEffect(() => {
+    (async () => {
+      const d = await db();
+      const now = Date.now();
+      const thisMonth = await buildReport(d, monthStart(now), now);
+      const lastMonth = await buildReport(d, monthStart(now, -1), now);
+      const ready = findingsReady(thisMonth) || findingsReady(lastMonth);
+      const first = await firstRecordedAt(d);
+      const facts: VisitFacts = {
+        now,
+        firstRecordedAt: first,
+        figuresEarly: !ready,
+        findingsReady: ready,
+        hasClientData: thisMonth.allClients.length > 0,
+      };
+      const before = await loadInvitations(d);
+      const invitation = chooseInvitation(before, facts);
+      const state = afterVisit(before, facts, invitation);
+      await saveInvitations(d, state);
+      setVisit({
+        state,
+        facts,
+        invitation,
+        firstRecordedAt: first,
+        reviewClosed: null,
+        bandJustHidden: false,
+      });
+    })();
+  }, [db]);
+
+  const updateVisit = (change: (v: Visit) => Visit) =>
+    setVisit((current) => {
+      if (!current) return current;
+      const next = change(current);
+      db().then((d) => saveInvitations(d, next.state));
+      return next;
+    });
 
   useEffect(() => {
     refresh();
@@ -657,28 +734,27 @@ function Dashboard() {
 
   return (
     <div className="page">
-      <header className="top">
-        <Lockup size="large" />
-        <div className="top-right">
-          <span
-            className="label status"
-            style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
-          >
-            <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
-            {paused ? 'Paused' : 'Recording'}
-          </span>
-          <button
-            type="button"
-            className="small-button"
-            onClick={async () => {
-              await send({ type: paused ? 'resume' : 'pause' });
-              setTimeout(refresh, 300);
-            }}
-          >
-            {paused ? 'Resume' : 'Pause'}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        onDiscuss={() => setSheet({ kind: 'review', mode: 'video', source: 'help-menu' })}
+      >
+        <span
+          className="label status"
+          style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
+        >
+          <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
+          {paused ? 'Paused' : 'Recording'}
+        </span>
+        <button
+          type="button"
+          className="small-button"
+          onClick={async () => {
+            await send({ type: paused ? 'resume' : 'pause' });
+            setTimeout(refresh, 300);
+          }}
+        >
+          {paused ? 'Resume' : 'Pause'}
+        </button>
+      </PageHeader>
 
       {report && (
         <>
@@ -769,6 +845,51 @@ function Dashboard() {
 
           <KpiStrip report={report} onTarget={(p) => after((d) => setTargetPence(d, p))()} />
 
+          {report.current && !findingsReady(report) && report.activeMs > 0 && (
+            <ProgressLine
+              report={report}
+              firstRecordedAt={visit?.firstRecordedAt ?? null}
+              remind={visit?.invitation === 'reminder'}
+              onReminderClosed={(saved) =>
+                updateVisit((v) => ({ ...v, state: closeReminder(v.state, saved) }))
+              }
+            />
+          )}
+
+          {visit?.invitation === 'review' && !visit.reviewClosed && (
+            <ReviewInvite
+              onChoose={(mode) => setSheet({ kind: 'review', mode, source: 'review-invite' })}
+              onClose={() =>
+                updateVisit((v) => ({
+                  ...v,
+                  reviewClosed: v.state,
+                  state: closeReview(v.state, Date.now()),
+                }))
+              }
+            />
+          )}
+          {visit?.reviewClosed && (
+            <p className="quiet-line" role="status">
+              {visit.state.review.ended ? 'Mirror won’t show this again.' : 'Hidden for 30 days.'}{' '}
+              Discuss my results is always in the Help menu.{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  updateVisit((v) => ({
+                    ...v,
+                    state: reopenReview(v.state, v.reviewClosed ?? v.state),
+                    reviewClosed: null,
+                  }))
+                }
+              >
+                Undo
+              </button>
+            </p>
+          )}
+
+          {findingsReady(report) && <FindingCards cards={findingCards(report, previous)} />}
+
           <div className="grid">
             <section className="chart-panel panel">
               <div className="panel-head">
@@ -810,6 +931,36 @@ function Dashboard() {
         </>
       )}
 
+      {visit && showBand(visit.state, visit.facts, visit.invitation) && (
+        <RevealBand
+          onHide={() =>
+            updateVisit((v) => ({
+              ...v,
+              bandJustHidden: true,
+              state: { ...v.state, bandHidden: true },
+            }))
+          }
+        />
+      )}
+      {visit?.bandJustHidden && visit.state.bandHidden && (
+        <p className="quiet-line" role="status">
+          Hidden. Reveal stays in the Help menu.{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              updateVisit((v) => ({
+                ...v,
+                bandJustHidden: false,
+                state: { ...v.state, bandHidden: false },
+              }))
+            }
+          >
+            Undo
+          </button>
+        </p>
+      )}
+
       <footer className="foot">
         <p>
           Clients appear as references until you name them; names and fees stay on this computer.
@@ -828,7 +979,8 @@ function Dashboard() {
           </button>
           {confirming ? (
             <span className="confirm" role="alert">
-              Delete every recording, name and fee on this computer? This can’t be undone.
+              Delete every recording, name, fee and contact detail on this computer? This can’t be
+              undone.
               <button type="button" className="small-button" onClick={() => setConfirming(false)}>
                 Cancel
               </button>
@@ -848,6 +1000,17 @@ function Dashboard() {
           )}
         </div>
       </footer>
+      <SiteFooter note="measured and kept on this computer" />
+      <RequestSheet
+        request={sheet}
+        db={db}
+        onClose={() => setSheet(null)}
+        onSent={(r) => {
+          if (r.source === 'review-invite' || r.kind === 'review') {
+            updateVisit((v) => ({ ...v, state: reviewRequested(v.state) }));
+          }
+        }}
+      />
     </div>
   );
 }

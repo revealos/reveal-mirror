@@ -10,7 +10,10 @@ ever disagree, that is a bug.
 ## Principles
 
 1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
-   makes no network requests, and CI fails the build if a network API appears in the extension.
+   sends nothing unless you ask it to. The only request it can make is when you press Send on a
+   form to contact Reveal, and that request goes to one address. CI fails the build if network
+   code appears anywhere else, and the extension's content security policy makes the browser
+   refuse any other connection from Mirror's pages.
 2. **Least privilege.** Mirror requests only the browser permissions it needs, and access to each
    accounting application is granted separately by you.
 3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
@@ -91,6 +94,34 @@ as its own settings, the button opens a small popup instead, which web pages can
 
 Other providers are added here as they are supported.
 
+## Contacting Reveal
+
+Mirror's Help menu, Help page and dashboard let you ask Reveal, the company that makes Mirror,
+for a review of your results, help setting up or an answer by email. Nothing is sent until you
+press Send on the form, and the form says exactly what will be sent.
+
+- **Where it goes.** `https://api.revealos.com/mirror/v1/requests`, and nowhere else. The address
+  is pinned in the manifest's content security policy and in `scripts/approved-permissions.json`;
+  `scripts/check-network.mjs` checks that only `apps/extension/lib/net/requests.ts` contains
+  network code.
+- **What is sent.** What you typed (your name and an email address or phone number, plus any
+  optional practice name, role, team size, topics or message), which kind of help you asked for,
+  where in Mirror you asked, whether you ticked the separate box for research emails, and
+  Mirror's version number. No measurement data, client references, names, fees or figures. No
+  cookies or identifiers are attached.
+- **What is kept on your device.** The contact details you typed, so you need not type them
+  again; you can clear them in Settings or with "Not you?" on the form. A log of each request
+  (when, to which address, what it was for and whether it was received), kept for 90 days and
+  shown in Settings.
+- **Invitations.** Mirror may show an occasional invitation, such as a free review, on the
+  dashboard: at most one a week, none in the first three days, and never in the panel. When they
+  were shown and whether you closed them is stored on your device only, and Settings turns them
+  off. A short note about Reveal at the foot of the dashboard can be hidden too.
+- **Links.** Links to revealos.com, the guides and email addresses open in your browser or mail
+  app. Mirror sends nothing when you follow them.
+- **Calendar reminder.** While figures are still early, Mirror may offer a calendar file for the
+  day they should firm up. It is saved on your computer; nothing is sent.
+
 ## Export and deletion
 
 Fee spreadsheets you import are read inside the extension page; only the fees you choose to save
@@ -98,4 +129,5 @@ are kept. Monthly reports are produced on your device and list clients by refere
 choose to include the names you gave them.
 
 You can export your data as a file you control, and delete all data held by Mirror from within the
-extension. Uninstalling the extension also removes its stored data from the browser profile.
+extension, including stored contact details and the request log. Reveal keeps what you sent in
+each request; to have it deleted, write to hello@revealos.com. Uninstalling the extension also removes its stored data from the browser profile.
