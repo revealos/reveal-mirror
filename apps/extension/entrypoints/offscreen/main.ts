@@ -13,14 +13,15 @@ const IDLE_MS = 10 * 60_000;
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
-env.localModelPath = browser.runtime.getURL('/models/');
+env.localModelPath = new URL('/models/', location.href).href;
 env.useBrowserCache = false;
 // The WebAssembly runtime ships inside Mirror too. Without these paths the library would load it
 // from a public CDN, which the content security policy blocks.
-env.backends.onnx.wasm ??= {};
 const wasm = env.backends.onnx.wasm;
-wasm.wasmPaths = { mjs: runtimeScript, wasm: runtimeBinary };
-wasm.numThreads = 1;
+if (wasm) {
+  wasm.wasmPaths = { mjs: runtimeScript, wasm: runtimeBinary };
+  wasm.numThreads = 1;
+}
 
 let model: Promise<FeatureExtractionPipeline> | null = null;
 let idle: ReturnType<typeof setTimeout> | undefined;
