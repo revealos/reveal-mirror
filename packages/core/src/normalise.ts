@@ -1,0 +1,88 @@
+import { intervalId } from './timeline.ts';
+import type { Attribution, Interval, Resolution } from './types.ts';
+
+const RANK: Record<Attribution, number> = { confirmed: 3, observed: 2, inferred: 1, unknown: 0 };
+
+type Body = Omit<Interval, 'id' | 'start' | 'end'>;
+
+function body(i: Interval): Body {
+  return {
+    provider: i.provider,
+    orgKey: i.orgKey,
+    workflow: i.workflow,
+    attribution: i.attribution,
+  };
+}
+
+function sameBody(a: Body, b: Body): boolean {
+  return (
+    a.provider === b.provider &&
+    a.orgKey === b.orgKey &&
+    a.workflow === b.workflow &&
+    a.attribution === b.attribution
+  );
+}
+
+function tieBreak(a: Interval, b: Interval): number {
+  return (
+    RANK[b.attribution] - RANK[a.attribution] ||
+    a.start - b.start ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) ||
+    JSON.stringify(body(a)).localeCompare(JSON.stringify(body(b)))
+  );
+}
+
+/**
+ * Makes any set of intervals safe to sum: the result is sorted, never overlaps, and covers
+ * exactly the union of the input. Where inputs overlap, the strongest attribution wins
+ * (confirmed, then observed, inferred, unknown), so duplicated or re-derived batches never
+ * count the same minute twice. Empty and inverted intervals are dropped.
+ */
+export function normalise(intervals: readonly Interval[]): Interval[] {
+  const valid = intervals.filter((i) => i.end > i.start);
+  const bounds = [...new Set(valid.flatMap((i) => [i.start, i.end]))].sort((a, b) => a - b);
+  const out: Interval[] = [];
+
+  for (let k = 0; k + 1 < bounds.length; k++) {
+    const from = bounds[k] as number;
+    const to = bounds[k + 1] as number;
+    const covering = valid.filter((i) => i.start <= from && i.end >= to);
+    if (covering.length === 0) continue;
+    const winner = covering.sort(tieBreak)[0] as Interval;
+    const last = out[out.length - 1];
+    if (last && last.end === from && sameBody(last, winner)) {
+      last.end = to;
+    } else {
+      out.push({ id: intervalId(from), start: from, end: to, ...body(winner) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Applies the user's decisions. Any time inside a resolution becomes `confirmed` for the chosen
+ * organisation, whatever it was before; time outside is unchanged. Later resolutions win.
+ */
+export function applyResolutions(
+  intervals: readonly Interval[],
+  resolutions: readonly Resolution[],
+): Interval[] {
+  let current = normalise(intervals);
+  for (const r of resolutions) {
+    if (r.end <= r.start) continue;
+    const next: Interval[] = [];
+    for (const i of current) {
+      const from = Math.max(i.start, r.start);
+      const to = Math.min(i.end, r.end);
+      if (from >= to) {
+        next.push(i);
+        continue;
+      }
+      if (i.start < from) next.push({ ...i, end: from });
+      next.push({ ...i, start: from, end: to, orgKey: r.orgKey, attribution: 'confirmed' });
+      if (to < i.end) next.push({ ...i, start: to });
+    }
+    current = next;
+  }
+  return normalise(current);
+}
