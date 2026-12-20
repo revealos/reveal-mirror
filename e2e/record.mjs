@@ -28,10 +28,17 @@ try {
     });
     const target = await browser.waitForTarget((t) => t._targetId === targetId);
     const page = await target.page();
-    await page.setViewport({ width: 360, height: 400, deviceScaleFactor: 2 });
+    // Chrome sizes the popup window to the page, which is 272 pixels wide.
+    await page.setViewport({ width: 272, height: 600, deviceScaleFactor: 2 });
     await page.reload({ waitUntil: 'load' });
     await sleep(800);
-    await page.screenshot({ path: join(artifacts, `popup-${name}.png`) });
+    const height = await page.evaluate(() =>
+      Math.ceil(document.body.getBoundingClientRect().height),
+    );
+    await page.screenshot({
+      path: join(artifacts, `popup-${name}.png`),
+      clip: { x: 0, y: 0, width: 272, height },
+    });
     await page.close();
   };
 

@@ -26,6 +26,8 @@ ever disagree, that is a bug.
 | `storage` | Keep settings and measurement data on your device. |
 | `idle` | Stop counting time when you step away or lock your screen. |
 | `alarms` | Periodically save progress so time is not lost if the browser restarts. |
+| `activeTab` | When you click Mirror's toolbar button, lend Mirror the tab you clicked on, once, so its panel can be shown there. Chrome shows no install warning for it. |
+| `scripting` | Put Mirror's panel into that tab. It gives no access to any site by itself. |
 | Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application. |
 
 Mirror does not request the `tabs`, `history`, `webNavigation`, `cookies` or `<all_urls>`
@@ -33,8 +35,9 @@ permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`
 
 ## What is observed
 
-While recording is on, Mirror considers only the tab you are actively using, in the window that
-has focus, on an application you have enabled. From that tab it derives:
+While recording is on, Mirror considers only the open tab in your browser, and only when it is on
+an application you have enabled. Time keeps counting while you work in another app beside it, and
+stops after 10 minutes without keyboard or mouse use, or when you lock your screen. From that tab it derives:
 
 - which supported application is in use;
 - the broad area of work, such as bank reconciliation or reporting, derived from the page address;
@@ -70,9 +73,22 @@ the same code. That script reads nothing else on the page and sends only the cod
 extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
 recorded.
 
+**Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
+on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
+The panel shows the same figures as the dashboard summary: today's time, the current client and
+any name you gave that client. It reads nothing from the page and records nothing about it. Its
+typeface is carried inside the extension, so showing it makes no network request. Because the
+panel is drawn inside the page, that site's own scripts could in principle read what it shows
+while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
+as its own settings, the button opens a small popup instead, which web pages cannot read.
+
 Other providers are added here as they are supported.
 
 ## Export and deletion
+
+Fee spreadsheets you import are read inside the extension page; only the fees you choose to save
+are kept. Monthly reports are produced on your device and list clients by reference unless you
+choose to include the names you gave them.
 
 You can export your data as a file you control, and delete all data held by Mirror from within the
 extension. Uninstalling the extension also removes its stored data from the browser profile.

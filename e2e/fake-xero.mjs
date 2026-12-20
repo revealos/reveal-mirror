@@ -48,7 +48,13 @@ export function startFakeXero(port = 0) {
     const host = (req.headers.host ?? '').split(':')[0];
     const cookieOrg = /org=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
     let org = cookieOrg ? decodeURIComponent(cookieOrg) : null;
-    const headers = { 'content-type': 'text/html; charset=utf-8' };
+    const headers = {
+      'content-type': 'text/html; charset=utf-8',
+      // As strict as a real site can be, so the panel is tested against pages that forbid inline
+      // styles and outside fonts.
+      'content-security-policy':
+        "default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'",
+    };
 
     const appMatch = /^\/app\/(![A-Za-z0-9!]+)\//.exec(url.pathname);
     if (host === 'go.xero.com' && appMatch) {

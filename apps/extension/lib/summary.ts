@@ -67,12 +67,41 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
   };
 }
 
-/** "3h 12m", "42m", "0m". */
+export interface DurationPart {
+  value: string;
+  unit: 'h' | 'm' | 's';
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Splits a duration for display. Under an hour it keeps the seconds, so short spells are not
+ * rounded away ("45s", "3m 45s"); from an hour up it rounds to the nearest minute ("3h 12m").
+ */
+export function durationParts(ms: number): DurationPart[] {
+  const safe = Math.max(0, ms);
+  if (safe < HOUR_MS) {
+    const seconds = Math.floor(safe / 1000);
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    if (m === 0) return [{ value: String(s), unit: 's' }];
+    return [
+      { value: String(m), unit: 'm' },
+      { value: String(s).padStart(2, '0'), unit: 's' },
+    ];
+  }
+  const minutes = Math.round(safe / 60_000);
+  return [
+    { value: String(Math.floor(minutes / 60)), unit: 'h' },
+    { value: String(minutes % 60).padStart(2, '0'), unit: 'm' },
+  ];
+}
+
+/** "3h 12m", "3m 45s", "45s", "0s". */
 export function formatDuration(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+  return durationParts(ms)
+    .map((part) => `${part.value}${part.unit}`)
+    .join(' ');
 }
 
 export const WORKFLOW_LABELS: Record<string, string> = {

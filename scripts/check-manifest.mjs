@@ -73,6 +73,13 @@ for (const target of targets) {
       }
     }
   }
+  // Nothing in the extension may be loaded by web pages.
+  if (manifest.web_accessible_resources?.length) {
+    fail(target, 'web_accessible_resources must be empty');
+  }
+  if (manifest.action?.default_popup) {
+    fail(target, 'the toolbar button must open the panel, so it has no default popup');
+  }
   for (const term of approved.forbidden) {
     if (raw.includes(`"${term}"`))
       fail(target, `forbidden permission "${term}" appears in the manifest`);
