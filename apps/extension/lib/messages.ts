@@ -21,7 +21,8 @@ export type Message =
 /** What the panel shows. It runs inside a web page, so it cannot read Mirror's storage itself. */
 export interface PanelState {
   summary: TodaySummary;
-  paused: boolean;
+  /** When measuring starts again by itself; null while measuring. */
+  resumesAt: number | null;
   /** At least one accounting application has been allowed. */
   enabled: boolean;
 }

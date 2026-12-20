@@ -20,7 +20,8 @@ ever disagree, that is a bug.
 4. **Honest about uncertainty.** Time that cannot be attributed to a client with confidence is
    shown as unattributed rather than guessed.
 5. **You are in control.** You can pause measuring, review what has been measured, export it and
-   delete it at any time.
+   delete it at any time. A pause lasts an hour and then measuring starts again by itself, so it
+   is never left off by mistake; you can resume sooner, or pause again for another hour.
 
 ## Browser permissions
 

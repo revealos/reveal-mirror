@@ -7,13 +7,14 @@ import { anyAppAllowed } from '../../lib/apps.ts';
 import { openMirrorDB } from '../../lib/db.ts';
 import type { Message } from '../../lib/messages.ts';
 import { PopupView } from '../../lib/PopupView.tsx';
+import { PAUSED, resumesAt } from '../../lib/pause.ts';
 import { type TodaySummary, todaySummary } from '../../lib/summary.ts';
 
 const REFRESH_MS = 5000;
 
 interface PopupState {
   summary: TodaySummary;
-  paused: boolean;
+  resumesAt: number | null;
   enabled: boolean;
 }
 
@@ -29,10 +30,10 @@ function Popup() {
         db.close();
         return result;
       }),
-      browser.storage.local.get('paused'),
+      browser.storage.local.get(PAUSED),
       anyAppAllowed(),
     ]);
-    setState({ summary, paused: Boolean(stored.paused), enabled });
+    setState({ summary, resumesAt: resumesAt(stored[PAUSED], Date.now()), enabled });
   }, []);
 
   useEffect(() => {
@@ -52,14 +53,14 @@ function Popup() {
     browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') });
 
   if (!state) return null;
-  const { summary, paused, enabled } = state;
+  const { summary, enabled } = state;
   return (
     <PopupView
       summary={summary}
-      paused={paused}
+      resumesAt={state.resumesAt}
       enabled={enabled}
       onSetUp={setUp}
-      onTogglePause={() => send({ type: paused ? 'resume' : 'pause' })}
+      onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(state) => send({ type: 'mark-state', state })}
       onOpenDashboard={openDashboard}
     />
