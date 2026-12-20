@@ -25,9 +25,8 @@ export function SmartModeSetting() {
           Smart mode <span className="smart-recommended">Recommended</span>
         </span>
         <span className="smart-detail">
-          When a page’s address does not say what you are working on, a small model on this computer
-          recognises the page from its headings, menus and buttons. Names, figures and anything you
-          type are left out, and nothing is sent anywhere.
+          Recognises pages from their headings and buttons, using a model that runs on this
+          computer. Nothing is sent.
         </span>
       </span>
     </label>

@@ -67,10 +67,7 @@ function Settings() {
       <section className="card setting" aria-labelledby="smart">
         <h2 id="smart">Recognising pages</h2>
         <SmartModeSetting />
-        <span className="hint">
-          Turning smart mode off stops it at once. Pages whose address says the task are recognised
-          either way.
-        </span>
+        <span className="hint">Most pages are recognised from their address either way.</span>
       </section>
 
       <section className="card setting" aria-labelledby="contact">
