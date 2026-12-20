@@ -83,6 +83,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         onClose();
       }}
       onTogglePause={() => send({ type: state.paused ? 'resume' : 'pause' })}
+      onMark={(mark) => send({ type: 'mark-state', state: mark })}
       onOpenDashboard={() => {
         send({ type: 'open-dashboard' });
         onClose();

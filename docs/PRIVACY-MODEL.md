@@ -49,8 +49,28 @@ stops after 10 minutes without keyboard or mouse use, or when you lock your scre
   values or links, and only the matching area of work is kept;
 - an identifier for the organisation or client file, taken from the page address or, where the
   address has none, from a single identifier on the page. It is immediately replaced by a keyed
-  hash generated on your device, and nothing else on the page is read; and
-- whether you are active or idle, from the browser's idle detection.
+  hash generated on your device, and nothing else on the page is read;
+- for a few published kinds of record only, listed below, the record's identifier from the page
+  address, replaced at once by a keyed hash in the same way. It lets Mirror tell when the same
+  record is opened again, without keeping which record it was;
+- where the area of work came from: the address, the page layout, or smart mode (with the version
+  of its model); and
+- whether you are active or idle, from the browser's idle detection, and, once a minute, whether
+  there was any keyboard or mouse use in that minute. Only yes or no is kept, never what was
+  typed or where. Minutes without input are shown apart because they may be reading, or time
+  away.
+
+### Kinds of record
+
+| Application | Record | Read from |
+| --- | --- | --- |
+| Xero | A sales invoice | `/app/…/invoicing/view/<id>` |
+| Sage | A bank account | `/banking/bank_accounts/<id>` |
+| FreeAgent | An income tax return | `/tax/income_tax/<id>` |
+
+A kind is added to this list, and to `RECORD_TYPES` in the code, only after its address has been
+seen in a demo account. Nothing that identifies a person, such as a member of staff or an
+employee, is ever on it.
 
 Background tabs, audio-playing tabs and unsupported websites are not measured.
 
@@ -60,15 +80,20 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 
 ## What is stored
 
-- Timestamped activity intervals: start, end, application, area of work, hashed organisation key
-  and how the client was determined (observed, inferred, confirmed or unknown).
+- Timestamped activity intervals: start, end, application, area of work and where it came from,
+  hashed organisation key and how the client was determined (observed, inferred, confirmed or
+  unknown), and the hashed key of a published kind of record when one was open.
+- A yes or no each minute for whether there was keyboard or mouse use.
 - Mappings you create between a hashed organisation key and a label you choose.
-- Information you enter yourself: monthly fees, your target hourly rate, and stretches of time you
-  place with a client or choose to leave unplaced.
+- Information you enter yourself: monthly fees, your target hourly rate, the hours you usually
+  work in a week, stretches of time you place with a client or choose to leave unplaced, and the
+  status you give a client's task (such as done, or waiting on the client). Mirror never sets a
+  status itself; it is kept apart from what Mirror observed and never changes it.
 
 ## What is never collected
 
-- Full page addresses, query strings or record identifiers.
+- Full page addresses, query strings, or record identifiers as they are. Only the published kinds
+  of record above are read, and only as a keyed hash.
 - Page titles, page content, screenshots, keystrokes or form contents.
 - Financial data, such as transactions, balances or invoices.
 - Passwords, sign-in cookies or session tokens. The one exception is described under QuickBooks

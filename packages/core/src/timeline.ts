@@ -3,6 +3,7 @@ import type {
   Interval,
   Observation,
   ProviderId,
+  TaskSource,
   Timestamp,
   WorkflowId,
 } from './types.ts';
@@ -28,6 +29,7 @@ interface TabContext {
   provider: ProviderId | null;
   orgKey: string | null;
   workflow: WorkflowId;
+  taskSource: TaskSource;
   /** Last organisation observed in this tab for the same provider, used for `inferred`. */
   lastSeen: { provider: ProviderId; orgKey: string } | null;
 }
@@ -44,6 +46,7 @@ interface SegmentKey {
   orgKey: string | null;
   workflow: WorkflowId;
   attribution: Attribution;
+  taskSource: TaskSource;
 }
 
 /**
@@ -105,6 +108,7 @@ function apply(state: State, o: Observation): State {
         provider: o.provider,
         orgKey: o.orgKey,
         workflow: o.workflow,
+        taskSource: o.taskSource ?? 'unknown',
         lastSeen,
       });
       return state;
@@ -124,6 +128,7 @@ function currentKey(state: State): SegmentKey | null {
       provider: tab.provider,
       orgKey: tab.orgKey,
       workflow: tab.workflow,
+      taskSource: tab.taskSource,
       attribution: 'observed',
     };
   }
@@ -132,10 +137,17 @@ function currentKey(state: State): SegmentKey | null {
       provider: tab.provider,
       orgKey: tab.lastSeen.orgKey,
       workflow: tab.workflow,
+      taskSource: tab.taskSource,
       attribution: 'inferred',
     };
   }
-  return { provider: tab.provider, orgKey: null, workflow: tab.workflow, attribution: 'unknown' };
+  return {
+    provider: tab.provider,
+    orgKey: null,
+    workflow: tab.workflow,
+    taskSource: tab.taskSource,
+    attribution: 'unknown',
+  };
 }
 
 function sameKey(a: SegmentKey, b: SegmentKey): boolean {
@@ -143,7 +155,8 @@ function sameKey(a: SegmentKey, b: SegmentKey): boolean {
     a.provider === b.provider &&
     a.orgKey === b.orgKey &&
     a.workflow === b.workflow &&
-    a.attribution === b.attribution
+    a.attribution === b.attribution &&
+    a.taskSource === b.taskSource
   );
 }
 

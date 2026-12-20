@@ -1,4 +1,13 @@
-import { classifyPage, type Observation, type ProviderId, type WorkflowId } from '@mirror/core';
+import {
+  classifyPage,
+  type Observation,
+  type PageRecord,
+  type ProviderId,
+  RECORD_VERSION,
+  recordFromPage,
+  type TaskSource,
+  type WorkflowId,
+} from '@mirror/core';
 
 export type ContextObservation = Extract<Observation, { kind: 'context' }>;
 
@@ -7,6 +16,8 @@ export interface ResolvedPage {
   /** Raw organisation code from the address, if any. Hash it before keeping it anywhere. */
   urlCode: string | null;
   workflow: WorkflowId;
+  /** The record open, if it is a published kind. Hash its code before keeping it anywhere. */
+  record: PageRecord | null;
 }
 
 /**
@@ -17,8 +28,21 @@ export function resolvePage(address: string | undefined): ResolvedPage | null {
   if (!address) return null;
   const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i.exec(address);
   if (!m) return null;
-  const page = classifyPage({ host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '' });
-  return page ? { provider: page.provider, urlCode: page.orgCode, workflow: page.workflow } : null;
+  const loc = { host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '' };
+  const page = classifyPage(loc);
+  if (!page) return null;
+  return {
+    provider: page.provider,
+    urlCode: page.orgCode,
+    workflow: page.workflow,
+    record: recordFromPage(page.provider, loc),
+  };
+}
+
+/** Where the task came from, and which model recognised it when it was smart mode. */
+export interface TaskOrigin {
+  source: TaskSource;
+  model?: string;
 }
 
 /**
@@ -31,7 +55,14 @@ export function contextObservation(
   page: ResolvedPage | null,
   urlKey: string | null,
   pageKey: string | null,
+  task: TaskOrigin = { source: 'none' },
+  recordKey: string | null = null,
 ): ContextObservation {
+  const origin = {
+    v: RECORD_VERSION,
+    taskSource: page ? task.source : ('none' as const),
+    ...(page && task.source === 'model' && task.model ? { model: task.model } : {}),
+  };
   if (!page) {
     return {
       kind: 'context',
@@ -41,37 +72,19 @@ export function contextObservation(
       orgKey: null,
       workflow: 'other',
       source: 'none',
+      ...origin,
     };
   }
-  if (urlKey) {
-    return {
-      kind: 'context',
-      ts,
-      tabId,
-      provider: page.provider,
-      orgKey: urlKey,
-      workflow: page.workflow,
-      source: 'url',
-    };
-  }
-  if (pageKey) {
-    return {
-      kind: 'context',
-      ts,
-      tabId,
-      provider: page.provider,
-      orgKey: pageKey,
-      workflow: page.workflow,
-      source: 'page',
-    };
-  }
+  const orgKey = urlKey ?? pageKey;
   return {
     kind: 'context',
     ts,
     tabId,
     provider: page.provider,
-    orgKey: null,
+    orgKey,
     workflow: page.workflow,
-    source: 'none',
+    source: urlKey ? 'url' : pageKey ? 'page' : 'none',
+    ...origin,
+    ...(page.record && recordKey ? { record: { type: page.record.type, key: recordKey } } : {}),
   };
 }

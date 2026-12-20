@@ -25,6 +25,24 @@ export type WorkflowId =
  */
 export type Attribution = 'observed' | 'inferred' | 'confirmed' | 'unknown';
 
+/**
+ * Where a page's task came from. Kept on every record so that guessed tasks can always be shown
+ * apart, reviewed or left out.
+ *
+ * - `address`: the page's address said it.
+ * - `layout`: the page matched a known page layout.
+ * - `model`: smart mode's on-device model recognised it from the page's labels.
+ * - `none`: nothing said; the task is `other`.
+ * - `unknown`: recorded before Mirror kept this.
+ */
+export type TaskSource = 'address' | 'layout' | 'model' | 'none' | 'unknown';
+
+/**
+ * Format of the records Mirror writes. Records without a version were written by version 1, which
+ * kept neither the task source nor whether there was input each minute.
+ */
+export const RECORD_VERSION = 2;
+
 /** Milliseconds since the Unix epoch. */
 export type Timestamp = number;
 
@@ -34,7 +52,8 @@ export type LifecycleEvent = 'sw-start' | 'install' | 'update' | 'pause' | 'resu
 
 /**
  * A single timestamped signal from the browser, already reduced to the minimum Mirror keeps.
- * Observations never carry URLs, page titles, record identifiers or client names.
+ * Observations never carry URLs, page titles or client names. Organisation and record
+ * identifiers appear only as keyed hashes, and records only of the published kinds (RECORD_TYPES).
  */
 export type Observation =
   | {
@@ -48,11 +67,30 @@ export type Observation =
       workflow: WorkflowId;
       /** Where the organisation identifier was read from. */
       source: 'url' | 'page' | 'none';
+      v?: number;
+      /** Where the task came from; absent on version 1 records. */
+      taskSource?: TaskSource;
+      /** The smart-mode model and reference set that recognised the task, when it was `model`. */
+      model?: string;
+      /**
+       * The record open in the tab, when it is one of the published kinds (RECORD_TYPES): its kind
+       * and a keyed hash of its identifier, never the identifier itself.
+       */
+      record?: { type: string; key: string };
     }
   | { kind: 'focus'; ts: Timestamp; windowFocused: boolean }
   | { kind: 'activeTab'; ts: Timestamp; tabId: number }
   | { kind: 'idle'; ts: Timestamp; state: IdleState }
-  | { kind: 'checkpoint'; ts: Timestamp }
+  | {
+      kind: 'checkpoint';
+      ts: Timestamp;
+      v?: number;
+      /**
+       * Whether there was keyboard or mouse input anywhere on the computer in the minute before.
+       * Absent on version 1 records and on checkpoints Mirror adds when reading.
+       */
+      input?: boolean;
+    }
   | { kind: 'lifecycle'; ts: Timestamp; event: LifecycleEvent };
 
 /** A span of active working time in one provider. `end` is exclusive. */
@@ -65,6 +103,7 @@ export interface Interval {
   orgKey: string | null;
   workflow: WorkflowId;
   attribution: Attribution;
+  taskSource: TaskSource;
 }
 
 /** A user's decision to assign a span of time to an organisation. */

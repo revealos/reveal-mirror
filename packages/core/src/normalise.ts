@@ -11,6 +11,7 @@ function body(i: Interval): Body {
     orgKey: i.orgKey,
     workflow: i.workflow,
     attribution: i.attribution,
+    taskSource: i.taskSource,
   };
 }
 
@@ -19,7 +20,8 @@ function sameBody(a: Body, b: Body): boolean {
     a.provider === b.provider &&
     a.orgKey === b.orgKey &&
     a.workflow === b.workflow &&
-    a.attribution === b.attribution
+    a.attribution === b.attribution &&
+    a.taskSource === b.taskSource
   );
 }
 

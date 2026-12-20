@@ -1,16 +1,20 @@
 import {
   guessTask,
+  JOB_STATES,
+  type JobState,
   type PageFeatures,
   type ProviderId,
   pageText,
   providerById,
   quickBooksCompanyId,
+  RECORD_VERSION,
   sageBusinessId,
   type WorkflowId,
 } from '@mirror/core';
 import { APP_ORIGINS, anyAppAllowed } from '../lib/apps.ts';
-import { contextObservation, resolvePage } from '../lib/context.ts';
+import { contextObservation, resolvePage, type TaskOrigin } from '../lib/context.ts';
 import {
+  addFact,
   deleteEverything,
   deviceKey,
   ensureClient,
@@ -20,15 +24,17 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
-import { CENTROIDS, ensureModelPage } from '../lib/smart/model.ts';
+import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
-import { todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
+import { currentWork, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
 
 /**
  * Seconds without any keyboard or mouse input, anywhere on the computer, before the user counts as
  * away. Generous, because reading a report or a bank statement involves long spells without input.
  */
 const IDLE_SECONDS = 600;
+/** Each minute Mirror notes whether there was any input in that minute, so quiet time can be shown apart. */
+const INPUT_SECONDS = 60;
 const CHECKPOINT_ALARM = 'checkpoint';
 const PAGE_KEYS = 'pageKeys';
 const PAGE_TASKS = 'pageTasks';
@@ -112,12 +118,13 @@ export default defineBackground(() => {
   const pageTasks = async (): Promise<Record<string, WorkflowId>> =>
     ((await browser.storage.session.get(PAGE_TASKS))[PAGE_TASKS] as Record<string, WorkflowId>) ??
     {};
+  const smartTasks = async (): Promise<Record<string, true>> =>
+    ((await browser.storage.session.get(SMART_TASKS))[SMART_TASKS] as Record<string, true>) ?? {};
   const setPageTask = async (tabId: number, task: WorkflowId | null, smart = false) => {
     const tasks = await pageTasks();
     if (task) tasks[tabId] = task;
     else delete tasks[tabId];
-    const flagged =
-      ((await browser.storage.session.get(SMART_TASKS))[SMART_TASKS] as Record<string, true>) ?? {};
+    const flagged = await smartTasks();
     if (task && smart) flagged[tabId] = true;
     else delete flagged[tabId];
     await browser.storage.session.set({ [PAGE_TASKS]: tasks, [SMART_TASKS]: flagged });
@@ -183,13 +190,29 @@ export default defineBackground(() => {
     }
     const page = resolvePage(url);
     url = undefined;
-    // An address that does not say the task may be recognised by its layout instead.
-    if (page?.workflow === 'other') page.workflow = (await pageTasks())[tabId] ?? 'other';
+    let task: TaskOrigin = { source: page && page.workflow !== 'other' ? 'address' : 'none' };
+    // An address that does not say the task may be recognised by its layout, or by smart mode.
+    if (page?.workflow === 'other') {
+      const known = (await pageTasks())[tabId];
+      if (known) {
+        page.workflow = known;
+        task = (await smartTasks())[tabId]
+          ? { source: 'model', model: MODEL_VERSION }
+          : { source: 'layout' };
+      }
+    }
     // Still unknown: smart mode may recognise it from what the page says.
     if (page?.workflow === 'other') scheduleSmart(tabId, page.provider);
     const urlKey = page?.urlCode ? await hash(page.provider, page.urlCode) : null;
     const pageKey = page ? ((await pageKeys())[tabId] ?? null) : null;
-    await put(contextObservation(ts, tabId, page, urlKey, pageKey));
+    const recordKey = page?.record
+      ? await orgKey(
+          await deviceKey(await db()),
+          page.provider,
+          `record\u0000${page.record.type}\u0000${page.record.code}`,
+        )
+      : null;
+    await put(contextObservation(ts, tabId, page, urlKey, pageKey, task, recordKey));
   };
 
   const reportActiveTab = async (windowId: number) => {
@@ -246,7 +269,14 @@ export default defineBackground(() => {
   });
 
   browser.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === CHECKPOINT_ALARM) write({ kind: 'checkpoint', ts: Date.now() });
+    if (alarm.name !== CHECKPOINT_ALARM) return;
+    enqueue(async () => {
+      const ts = Date.now();
+      const input = __MIRROR_E2E__
+        ? true
+        : (await browser.idle.queryState(INPUT_SECONDS)) === 'active';
+      await put({ kind: 'checkpoint', ts, v: RECORD_VERSION, input });
+    });
   });
 
   browser.idle.onStateChanged.addListener((state) => {
@@ -318,6 +348,27 @@ export default defineBackground(() => {
     const fromMirror = sender.url?.startsWith(browser.runtime.getURL('/')) ?? false;
     // Mirror's own script in a page: the panel, or the Xero reader. Web pages cannot message Mirror.
     const fromPanel = sender.id === browser.runtime.id && sender.tab?.id !== undefined;
+    if (
+      message?.type === 'mark-state' &&
+      (fromPanel || fromMirror) &&
+      JOB_STATES.includes(message.state as JobState)
+    ) {
+      (async () => {
+        const now = Date.now();
+        const work = await currentWork(await db(), now);
+        if (work) {
+          await addFact(await db(), {
+            kind: 'state',
+            ts: now,
+            orgKey: work.orgKey,
+            workflow: work.workflow,
+            state: message.state as JobState,
+          });
+        }
+        sendResponse(Boolean(work));
+      })().catch(() => sendResponse(false));
+      return true;
+    }
     if (message?.type === 'panel-state' && fromPanel) {
       (async () => {
         const state: PanelState = {

@@ -1,5 +1,17 @@
-import { applyResolutions, buildIntervals, type Interval, rollup } from '@mirror/core';
-import { type ClientRecord, clientRef, type MirrorDB, observationsBetween } from './db.ts';
+import {
+  applyResolutions,
+  buildIntervals,
+  type Interval,
+  type JobState,
+  rollup,
+} from '@mirror/core';
+import {
+  allFacts,
+  type ClientRecord,
+  clientRef,
+  type MirrorDB,
+  observationsBetween,
+} from './db.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -16,6 +28,8 @@ export interface TodaySummary {
     workflow: string;
     attribution: Interval['attribution'];
     msOnClientToday: number;
+    /** The state the person last gave this client's task, while it still applies. */
+    state: JobState | null;
   } | null;
 }
 
@@ -34,6 +48,41 @@ export async function intervalsFor(db: MirrorDB, from: number, to: number): Prom
   observations.push({ kind: 'checkpoint', ts: to });
   const resolutions = await db.getAll('resolutions');
   return applyResolutions(buildIntervals(observations), resolutions);
+}
+
+/** States older than this are no longer shown as current. */
+const STATE_MAX_AGE_MS = 14 * 86_400_000;
+
+/**
+ * The latest state the person gave a client's task, if it still applies at `now`. Done stops
+ * applying once work on the task carries on after it.
+ */
+export async function currentState(
+  db: MirrorDB,
+  orgKey: string,
+  workflow: string,
+  now: number,
+  workedSince: (ts: number) => boolean,
+): Promise<JobState | null> {
+  const facts = (await allFacts(db)).filter(
+    (f) => f.orgKey === orgKey && f.workflow === workflow && now - f.ts < STATE_MAX_AGE_MS,
+  );
+  const last = facts.sort((a, b) => b.ts - a.ts)[0];
+  if (!last) return null;
+  if (last.state === 'done' && workedSince(last.ts)) return null;
+  return last.state;
+}
+
+/** The client and task time is being counted against right now, if it is placed. */
+export async function currentWork(
+  db: MirrorDB,
+  now: number,
+): Promise<{ orgKey: string; workflow: Interval['workflow'] } | null> {
+  const intervals = await intervalsFor(db, startOfDay(now), now);
+  const last = intervals[intervals.length - 1];
+  if (!last || last.end !== now || !last.orgKey) return null;
+  if (last.attribution !== 'observed' && last.attribution !== 'confirmed') return null;
+  return { orgKey: last.orgKey, workflow: last.workflow };
 }
 
 export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySummary> {
@@ -56,6 +105,18 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
       workflow: last.workflow,
       attribution: last.attribution,
       msOnClientToday: placed && last.orgKey ? (r.byClient.get(last.orgKey) ?? 0) : 0,
+      state:
+        placed && last.orgKey
+          ? await currentState(db, last.orgKey, last.workflow, now, (ts) =>
+              intervals.some(
+                (i) =>
+                  i.orgKey === last.orgKey &&
+                  i.workflow === last.workflow &&
+                  i.end > ts + 60_000 &&
+                  (i.attribution === 'observed' || i.attribution === 'confirmed'),
+              ),
+            )
+          : null,
     };
   }
   return {

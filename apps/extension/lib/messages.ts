@@ -11,6 +11,8 @@ export type Message =
   /** From the panel: open the page where Mirror is set up. */
   | { type: 'open-welcome' }
   | { type: 'open-dashboard' }
+  /** From the panel or popup: mark the client's task in front of the person. */
+  | { type: 'mark-state'; state: string }
   | { type: 'pause' }
   | { type: 'resume' }
   /** Answered once everything is deleted and measuring has started again. */

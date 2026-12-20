@@ -34,6 +34,8 @@ export {
   quickBooksCompanyFromCookies,
   quickBooksCompanyId,
 } from './providers/quickbooks.ts';
+export type { PageRecord, RecordType } from './providers/records.ts';
+export { RECORD_TYPES, recordFromPage } from './providers/records.ts';
 export type { SagePage } from './providers/sage.ts';
 export {
   classifySage,
@@ -63,6 +65,16 @@ export type {
   Observation,
   ProviderId,
   Resolution,
+  TaskSource,
   Timestamp,
   WorkflowId,
 } from './types.ts';
+export { RECORD_VERSION } from './types.ts';
+export type { Episode, Fact, JobState, StateFact, WorkOptions } from './work.ts';
+export {
+  clientSwitches,
+  DEFAULT_WORK_OPTIONS,
+  episodes,
+  JOB_STATES,
+  quietTime,
+} from './work.ts';

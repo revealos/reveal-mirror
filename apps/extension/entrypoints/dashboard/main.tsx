@@ -6,6 +6,7 @@ import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useStat
 import { createRoot } from 'react-dom/client';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
+  addFact,
   addResolution,
   dismiss,
   firstRecordedAt,
@@ -14,6 +15,7 @@ import {
   setFee,
   setLabel,
   setTargetPence,
+  setWeeklyHours,
 } from '../../lib/db.ts';
 import { findingCards, findingsReady } from '../../lib/findings.ts';
 import {
@@ -48,6 +50,7 @@ import {
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
 import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
 import { FindingCards, ProgressLine, ReviewInvite } from './Guidance.tsx';
+import { Work } from './Work.tsx';
 
 /** What this visit shows besides the figures. Decided once, when the dashboard opens. */
 interface Visit {
@@ -95,10 +98,23 @@ function useInlineEdit(save: (value: string) => Promise<boolean>) {
 function KpiStrip({
   report,
   onTarget,
+  onHours,
 }: {
   report: Report;
   onTarget: (pence: number) => Promise<void>;
+  onHours: (hours: number | null) => Promise<void>;
 }) {
+  const hours = useInlineEdit(async (value) => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      await onHours(null);
+      return true;
+    }
+    const n = Number(trimmed);
+    if (!(n > 0 && n <= 100)) return false;
+    await onHours(n);
+    return true;
+  });
   const target = useInlineEdit(async (value) => {
     const pence = parsePounds(value);
     if (pence === null || pence <= 0) return false;
@@ -116,6 +132,42 @@ function KpiStrip({
           </dd>
           <dd className="sub">
             <span className="green">{formatDuration(report.placedMs)}</span> placed with a client
+          </dd>
+          {report.quietMs >= 60_000 && (
+            <dd className="sub">{formatDuration(report.quietMs)} without keyboard or mouse</dd>
+          )}
+          <dd className="sub">
+            {hours.editing ? (
+              <label>
+                Usual week{' '}
+                <input
+                  // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
+                  autoFocus
+                  inputMode="decimal"
+                  aria-label="Hours you usually work in a week"
+                  value={hours.draft}
+                  onChange={(e) => hours.setDraft(e.target.value)}
+                  onKeyDown={hours.onKeyDown}
+                  onBlur={hours.commit}
+                />{' '}
+                hours
+              </label>
+            ) : report.expectedMs !== null ? (
+              <>
+                Of about {formatDuration(report.expectedMs)} you work ·{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => hours.start(String(report.weeklyHours ?? ''))}
+                >
+                  change
+                </button>
+              </>
+            ) : (
+              <button type="button" className="link" onClick={() => hours.start('')}>
+                Add your usual weekly hours
+              </button>
+            )}
           </dd>
         </div>
         <div className="kpi">
@@ -843,7 +895,11 @@ function Dashboard() {
             />
           )}
 
-          <KpiStrip report={report} onTarget={(p) => after((d) => setTargetPence(d, p))()} />
+          <KpiStrip
+            report={report}
+            onTarget={(p) => after((d) => setTargetPence(d, p))()}
+            onHours={(h) => after((d) => setWeeklyHours(d, h))()}
+          />
 
           {report.current && !findingsReady(report) && report.activeMs > 0 && (
             <ProgressLine
@@ -918,6 +974,23 @@ function Dashboard() {
             />
           </div>
 
+          <div className="work-panel">
+            <Work
+              report={report}
+              onState={(row, state) =>
+                after((d) =>
+                  addFact(d, {
+                    kind: 'state',
+                    ts: Date.now(),
+                    orgKey: row.orgKey,
+                    workflow: row.workflow,
+                    state,
+                  }),
+                )()
+              }
+            />
+          </div>
+
           <div className="grid">
             <Checks
               report={report}
@@ -966,8 +1039,9 @@ function Dashboard() {
           Clients appear as references until you name them; names and fees stay on this computer.
           Time counts while the open tab in your browser is an accounting site you enabled, even
           when you are working in another app beside it. It stops after 10 minutes with no keyboard
-          or mouse use, or when you lock your screen. Per hour is the monthly fee divided by
-          observed time, shown once a client has 15 minutes; staff cost is not included.
+          or mouse use, or when you lock your screen; minutes before that with no input are shown
+          apart, because they may be reading or may be time away. Per hour is the monthly fee
+          divided by observed time, shown once a client has 15 minutes; staff cost is not included.
         </p>
         <div className="foot-links">
           <button

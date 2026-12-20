@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import type { Observation } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import {
+  addFact,
   addResolution,
   DB_NAME,
   dismiss,
@@ -11,6 +12,7 @@ import {
   setFee,
   setLabel,
   setTargetPence,
+  setWeeklyHours,
 } from './db.ts';
 import { buildReport, feeShare, monthStart, pounds, reportCsv, summaryRows } from './report.ts';
 
@@ -165,6 +167,49 @@ describe('buildReport', () => {
     expect(r.activeMs).toBe(0);
     expect(r.clients).toEqual([]);
     expect(r.checks).toEqual([]);
+  });
+});
+
+describe('buildReport work and coverage', () => {
+  it('lists runs of work per client and task with the state the person gave them', async () => {
+    const { db, dec, now } = await seed();
+    await addFact(db, {
+      kind: 'state',
+      ts: dec + 3 * HOUR,
+      orgKey: 'xero.aaa',
+      workflow: 'bank_reconciliation',
+      state: 'waiting_client',
+    });
+    const r = await buildReport(db, dec, now);
+    const bank = r.work.find((w) => w.workflow === 'bank_reconciliation');
+    expect(bank).toMatchObject({
+      name: 'Client 001',
+      label: 'Harbour Bakery',
+      ms: 180 * MIN,
+      sittings: 1,
+      state: 'waiting_client',
+    });
+    // Time only suggested for a client is not part of any run.
+    expect(r.work.map((w) => w.workflow).sort()).toEqual([
+      'bank_reconciliation',
+      'reporting',
+      'transactions',
+    ]);
+    // Last month's work is not listed.
+    expect(r.work.some((w) => w.workflow === 'sales')).toBe(false);
+  });
+
+  it('shows quiet minutes apart and compares with the hours the person works', async () => {
+    const { db, dec, now } = await seed();
+    await record(db, { kind: 'checkpoint', ts: dec + 30 * MIN, input: false });
+    await record(db, { kind: 'checkpoint', ts: dec + 31 * MIN, input: false });
+    let r = await buildReport(db, dec, now);
+    expect(r.quietMs).toBe(2 * MIN);
+    expect(r.expectedMs).toBeNull();
+    await setWeeklyHours(db, 35);
+    r = await buildReport(db, dec, now);
+    expect(r.weeklyHours).toBe(35);
+    expect(r.expectedMs).toBe(7 * 14 * HOUR);
   });
 });
 

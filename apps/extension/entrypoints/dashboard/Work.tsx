@@ -1,0 +1,116 @@
+import { JOB_STATES, type JobState } from '@mirror/core';
+import { useState } from 'react';
+import type { Report, WorkRow } from '../../lib/report.ts';
+import { STATE_LABELS } from '../../lib/states.ts';
+import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
+
+const ROWS_SHOWN = 8;
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
+/** Whole minutes: seconds mean nothing over a run of work. */
+function hours(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes}m`;
+  return formatDuration(minutes * 60_000);
+}
+
+function span(row: WorkRow): string {
+  const a = DAY.format(row.start);
+  const b = DAY.format(row.end);
+  return a === b ? a : `${a} – ${b}`;
+}
+
+/**
+ * Runs of work per client and task. Mirror sees when work happened and how often it was returned
+ * to; whether it is done or waiting is the person's to say, and is optional.
+ */
+export function Work({
+  report,
+  onState,
+}: {
+  report: Report;
+  onState: (row: WorkRow, state: JobState) => Promise<void>;
+}) {
+  const [all, setAll] = useState(false);
+  const rows = all ? report.work : report.work.slice(0, ROWS_SHOWN);
+  return (
+    <section className="card panel">
+      <div className="panel-head">
+        <h2>Work by client and task</h2>
+        <span className="meta">most recent first</span>
+        {report.work.length > ROWS_SHOWN && (
+          <button type="button" className="link end" onClick={() => setAll(!all)}>
+            {all ? 'Fewer' : `All ${report.work.length}`}
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="empty">Work appears here once time is placed with a client.</p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: '28%' }}>
+                Client
+              </th>
+              <th scope="col" style={{ width: '20%' }}>
+                Task
+              </th>
+              <th scope="col" style={{ width: '16%' }}>
+                Worked on
+              </th>
+              <th scope="col" className="num" style={{ width: '10%' }}>
+                Sittings
+              </th>
+              <th scope="col" className="num" style={{ width: '10%' }}>
+                Hours
+              </th>
+              <th scope="col" style={{ width: '16%', paddingLeft: 20 }}>
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.orgKey}|${row.workflow}|${row.start}`}>
+                <th scope="row">
+                  {row.name}
+                  {row.label && <div className="client-sub">{row.label}</div>}
+                </th>
+                <td>{WORKFLOW_LABELS[row.workflow] ?? row.workflow}</td>
+                <td>{span(row)}</td>
+                <td className="num">{row.sittings}</td>
+                <td className="num">{hours(row.ms)}</td>
+                <td style={{ paddingLeft: 20 }}>
+                  <select
+                    className="state-select"
+                    aria-label={`Status of ${row.label ?? row.name}, ${WORKFLOW_LABELS[row.workflow] ?? row.workflow}`}
+                    value={row.state ?? ''}
+                    onChange={(e) => {
+                      if (e.target.value) onState(row, e.target.value as JobState);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Not marked
+                    </option>
+                    {JOB_STATES.map((s) => (
+                      <option key={s} value={s}>
+                        {STATE_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rows.length > 0 && (
+        <p className="table-note">
+          Sittings are separate stretches of work on the same task; a gap of two weeks, or marking
+          it done, starts a new row. Status is optional and only what you set.
+        </p>
+      )}
+    </section>
+  );
+}

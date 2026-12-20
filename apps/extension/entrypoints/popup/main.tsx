@@ -60,6 +60,7 @@ function Popup() {
       enabled={enabled}
       onSetUp={setUp}
       onTogglePause={() => send({ type: paused ? 'resume' : 'pause' })}
+      onMark={(state) => send({ type: 'mark-state', state })}
       onOpenDashboard={openDashboard}
     />
   );
