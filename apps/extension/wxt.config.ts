@@ -10,8 +10,10 @@ const XERO_TEST_HOSTS = [
   'https://payroll.xero.com/*',
 ];
 
+// 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
+// connect-src 'self' lets the model page read the model files shipped inside Mirror.
 const EXTENSION_PAGES_CSP =
-  "script-src 'self'; object-src 'self'; connect-src https://api.revealos.com/mirror/v1/requests";
+  "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests";
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
@@ -35,7 +37,8 @@ export default defineConfig({
     minimum_chrome_version: '120',
     // activeTab lends Mirror only the tab the user clicks the toolbar button on, so the panel can be
     // shown there; scripting is how it is put into that tab. Neither gives access to any site.
-    permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting'],
+    // offscreen opens the hidden page where smart mode's model runs; it gives no access to sites.
+    permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting', 'offscreen'],
     // Each provider is enabled separately by the user; one provider may need several hosts.
     // Xero, QuickBooks, Sage and FreeAgent are checked against demo accounts (accounts.sageone.com
     // is Sage's address for plans without the -extra suffix). Briefcase is still to be checked.

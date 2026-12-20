@@ -61,6 +61,16 @@ export function startFakeXero(port = 0) {
       org = appMatch[1];
       headers['set-cookie'] = `org=${encodeURIComponent(org)}; Path=/; Secure`;
     }
+    // A page whose address says nothing about the task, for smart mode: what it shows does.
+    if (/^\/app\/![A-Za-z0-9!]+\/workspace$/.test(url.pathname)) {
+      const body = `<nav aria-label="Main"><ul>
+<li><a href="#">Home</a></li><li><a href="#">Sales</a></li><li><a href="#" aria-current="page">Purchases</a></li>
+<li><a href="#">Reporting</a></li><li><a href="#">Accounting</a></li><li><a href="#">Contacts</a></li></ul></nav>
+<main><h2>Bills to pay</h2><button>New bill</button><button>Pay bills</button><button>Mark as paid</button>
+<table><tr><th>Supplier</th><th>Due date</th><th>Amount</th></tr></table></main>`;
+      res.writeHead(200, headers).end(page('Bills', org, body));
+      return;
+    }
     if (url.pathname === '/no-nav') {
       res.writeHead(200, headers).end(page('Page without navigation', null));
       return;

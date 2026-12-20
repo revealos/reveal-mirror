@@ -3,6 +3,9 @@
 // 2. Build: no other network API is in the extension, and every script that calls fetch() also
 //    contains an approved address. The manifest check separately pins the content security
 //    policy, which makes the browser refuse any other connection from Mirror's pages.
+// 3. Smart mode's model page loads its model with the library's own network code. Those scripts
+//    are allowed because they are loaded by that page alone and the policy lets Mirror's pages
+//    connect only to the extension itself and the approved addresses; this check confirms both.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,11 +62,36 @@ for (const target of targets) {
     continue;
   }
   const before = failures;
-  const scripts = walk(dir).filter((file) => file.endsWith('.js'));
+  const scripts = walk(dir).filter((file) => /\.(js|mjs)$/.test(file));
+  const localOnly = network.localOnly;
+  const isLocalOnly = (path) => localOnly.scripts.some((prefix) => path.startsWith(prefix));
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  const connect = /connect-src ([^;]*)/.exec(
+    manifest.content_security_policy?.extension_pages ?? '',
+  );
+  const sources = (connect?.[1] ?? '').trim().split(/\s+/);
+  if (!connect || sources.some((s) => s !== "'self'" && !network.urls.includes(s))) {
+    fail(`${target}: connect-src allows more than the extension and the approved addresses`);
+  }
+  // Model scripts must be reachable only from the model page.
+  const loaders = walk(dir).filter((f) => /\.(js|mjs|html)$/.test(f));
+  for (const file of loaders) {
+    const path = relative(dir, file);
+    if (path === localOnly.page || isLocalOnly(path)) continue;
+    const text = readFileSync(file, 'utf8');
+    for (const prefix of localOnly.scripts) {
+      if (text.includes(prefix.split('/').pop())) fail(`${target}: ${path} loads ${prefix}*`);
+    }
+  }
   let callers = 0;
+  let local = 0;
   for (const file of scripts) {
     const source = readFileSync(file, 'utf8');
     const path = relative(dir, file);
+    if (isLocalOnly(path)) {
+      local += 1;
+      continue;
+    }
     for (const api of apis.filter((a) => a !== 'fetch(')) {
       if (source.includes(api)) fail(`${target}: "${api}" found in ${path}`);
     }
@@ -76,7 +104,7 @@ for (const target of targets) {
   }
   if (failures === before) {
     console.log(
-      `✓ ${target}: ${callers} of ${scripts.length} scripts can send, all to approved addresses`,
+      `✓ ${target}: ${callers} of ${scripts.length} scripts can send, all to approved addresses; ${local} model scripts reach only the extension's own files`,
     );
   }
 }
