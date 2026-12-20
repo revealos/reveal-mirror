@@ -4,6 +4,7 @@ import type { TodaySummary } from './summary.ts';
 export type Message =
   | { type: 'xero-org'; code: string | null }
   | { type: 'report-org' }
+  | { type: 'page-task'; task: string | null }
   /** From the panel: answered with a PanelState. */
   | { type: 'panel-state' }
   /** From the panel: open the page where Mirror is set up. */
