@@ -37,17 +37,20 @@ export default defineConfig({
     // shown there; scripting is how it is put into that tab. Neither gives access to any site.
     permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting'],
     // Each provider is enabled separately by the user; one provider may need several hosts.
-    // Xero is verified against the demo company. The other patterns are still to be checked
-    // against live accounts before release; see scripts/approved-permissions.json.
+    // Xero, QuickBooks, Sage and FreeAgent are checked against demo accounts (accounts.sageone.com
+    // is Sage's address for plans without the -extra suffix). Briefcase is still to be checked.
     optional_host_permissions: [
       'https://go.xero.com/*',
       'https://reporting.xero.com/*',
       'https://payroll.xero.com/*',
-      'https://*.freeagent.com/*',
-      'https://app.briefcase.so/*',
       'https://qbo.intuit.com/*',
       'https://app.qbo.intuit.com/*',
-      'https://accounting.sage.com/*',
+      'https://app.sbc.sage.com/*',
+      'https://accounts.sageone.com/*',
+      'https://accounts-extra.sageone.com/*',
+      'https://payroll.sageone.com/*',
+      'https://*.freeagent.com/*',
+      'https://app.briefcase.so/*',
     ],
     ...(e2e ? { host_permissions: XERO_TEST_HOSTS } : {}),
     // Extension pages may contact one address, and only the request form uses it. The browser

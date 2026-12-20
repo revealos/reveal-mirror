@@ -4,6 +4,7 @@ import '../dashboard/dashboard.css';
 import '../../lib/pages.css';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AppList } from '../../lib/AppList.tsx';
 import { type ContactDetails, clearContact, loadContact } from '../../lib/contact.ts';
 import { type InvitationState, loadInvitations, saveInvitations } from '../../lib/invitations.ts';
 import { LINKS } from '../../lib/links.ts';
@@ -52,6 +53,15 @@ function Settings() {
         onDiscuss={() => setSheet({ kind: 'review', mode: 'video', source: 'help-menu' })}
       />
       <h1 className="page-title">Settings</h1>
+
+      <section className="card setting" aria-labelledby="software">
+        <h2 id="software">Your software</h2>
+        <AppList removable />
+        <span className="hint">
+          Mirror reads only the applications allowed here. Removing one stops it at once; time
+          already measured stays until you delete it.
+        </span>
+      </section>
 
       <section className="card setting" aria-labelledby="contact">
         <h2 id="contact">Your contact details on this computer</h2>

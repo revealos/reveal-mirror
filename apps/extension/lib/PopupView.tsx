@@ -16,8 +16,9 @@ export interface ViewProps {
   summary: TodaySummary | null;
   paused: boolean;
   /** Null while still being checked. */
-  xeroEnabled: boolean | null;
-  onEnableXero: () => void;
+  enabled: boolean | null;
+  /** Opens the page where applications are allowed. */
+  onSetUp: () => void;
   /** The setup button's words. */
   enableLabel?: string;
   onTogglePause: () => void;
@@ -31,9 +32,9 @@ export interface ViewProps {
 export function PopupView({
   summary,
   paused,
-  xeroEnabled,
-  onEnableXero,
-  enableLabel = 'Start with Xero',
+  enabled,
+  onSetUp,
+  enableLabel = 'Choose your software',
   onTogglePause,
   onOpenDashboard,
   className,
@@ -41,7 +42,7 @@ export function PopupView({
 }: ViewProps) {
   const status = paused
     ? { text: 'Paused', colour: 'var(--mute)', dot: 'var(--mute-2)' }
-    : xeroEnabled
+    : enabled
       ? { text: 'Measuring', colour: 'var(--green-dark)', dot: 'var(--green)' }
       : { text: 'Not set up', colour: 'var(--mute)', dot: 'var(--mute-2)' };
 
@@ -58,11 +59,11 @@ export function PopupView({
         {headerEnd}
       </header>
 
-      {xeroEnabled === false ? (
+      {enabled === false ? (
         <section className="card setup">
           <h1>Time per client across your accounting software</h1>
           <p className="setup-note">Never screens or keystrokes. You add client names.</p>
-          <button type="button" className="button" onClick={onEnableXero}>
+          <button type="button" className="button" onClick={onSetUp}>
             {enableLabel}
           </button>
         </section>
@@ -120,13 +121,13 @@ export function PopupView({
         </section>
       )}
 
-      {xeroEnabled !== false && (
+      {enabled !== false && (
         <div className="actions">
           <div className="row">
             <button
               type="button"
               className="button quiet-button"
-              disabled={!xeroEnabled}
+              disabled={!enabled}
               onClick={onTogglePause}
             >
               {paused ? 'Resume' : 'Pause'}

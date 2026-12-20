@@ -1,4 +1,4 @@
-import { classifyXero, type Observation, type ProviderId, type WorkflowId } from '@mirror/core';
+import { classifyPage, type Observation, type ProviderId, type WorkflowId } from '@mirror/core';
 
 export type ContextObservation = Extract<Observation, { kind: 'context' }>;
 
@@ -17,9 +17,8 @@ export function resolvePage(address: string | undefined): ResolvedPage | null {
   if (!address) return null;
   const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i.exec(address);
   if (!m) return null;
-  const xero = classifyXero({ host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '' });
-  if (xero) return { provider: 'xero', urlCode: xero.orgCode, workflow: xero.workflow };
-  return null;
+  const page = classifyPage({ host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '' });
+  return page ? { provider: page.provider, urlCode: page.orgCode, workflow: page.workflow } : null;
 }
 
 /**

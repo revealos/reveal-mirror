@@ -11,8 +11,7 @@ the client. Names, amounts, identifiers and form values are never part of it.
    the tab in front: background tabs may not finish drawing.
 2. Capture it:
    `node scripts/lab/capture.mjs <app> <page id> <group> <part of the address>`
-   This saves the page's structure to `LAB_DIR/pages` (default `.private/lab`), which must stay
-   outside version control.
+   This saves the page's structure to `LAB_DIR/pages` (default `lab-data`, which Git ignores).
 3. Read the saved pages into fixtures, as often as the page reader changes:
    `node scripts/lab/extract.mjs <lab folder> [more folders...]`
    This writes `fixtures.json` and `review.json` (each client candidate's text, for labelling).

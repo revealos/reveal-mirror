@@ -1,8 +1,9 @@
 import type { TodaySummary } from './summary.ts';
 
-/** Messages between the popup, Xero pages and the background worker. */
+/** Messages between the popup, Mirror's readers on accounting pages and the background worker. */
 export type Message =
-  | { type: 'xero-org'; code: string | null }
+  /** From a reader on an accounting page: the business the page shows, if it can tell. */
+  | { type: 'page-org'; provider: string; code: string | null }
   | { type: 'report-org' }
   | { type: 'page-task'; task: string | null }
   /** From the panel: answered with a PanelState. */
@@ -19,5 +20,6 @@ export type Message =
 export interface PanelState {
   summary: TodaySummary;
   paused: boolean;
-  xeroEnabled: boolean;
+  /** At least one accounting application has been allowed. */
+  enabled: boolean;
 }

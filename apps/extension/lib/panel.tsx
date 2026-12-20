@@ -76,9 +76,9 @@ function Panel({ onClose }: { onClose: () => void }) {
       className="panel surface"
       summary={state.summary}
       paused={state.paused}
-      xeroEnabled={state.xeroEnabled}
+      enabled={state.enabled}
       enableLabel="Set up Mirror"
-      onEnableXero={() => {
+      onSetUp={() => {
         send({ type: 'open-welcome' });
         onClose();
       }}

@@ -71,7 +71,8 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - Full page addresses, query strings or record identifiers.
 - Page titles, page content, screenshots, keystrokes or form contents.
 - Financial data, such as transactions, balances or invoices.
-- Passwords, cookies or session tokens.
+- Passwords, sign-in cookies or session tokens. The one exception is described under QuickBooks
+  below: a company number, which is hashed and never kept as it is.
 - Browsing activity on any website you have not enabled.
 
 ## How each provider is read
@@ -83,6 +84,24 @@ the same code. That script reads nothing else on the page and sends only the cod
 extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
 measured.
 
+**QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you
+allow QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so
+on). QuickBooks addresses do not say which company is open, but QuickBooks keeps the open
+company's number in one value of its own, `qbo.currentcompanyid`. A small script on those sites
+reads that one value, and nothing else, and sends only the number to the extension, which hashes it
+before storing anything. Mirror never reads or keeps any other cookie.
+
+**Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
+`accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
+business by an id in the address (`bid`). Where an address leaves it out, a small script on those
+sites reads the id from one Sage link on the page, reads nothing else, and sends only the id to
+the extension, which hashes it before storing anything.
+
+**FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
+FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
+that part of the address is hashed to tell businesses apart. FreeAgent's own pages, such as
+`www.freeagent.com`, are not measured.
+
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and
@@ -92,7 +111,7 @@ panel is drawn inside the page, that site's own scripts could in principle read 
 while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
 as its own settings, the button opens a small popup instead, which web pages cannot read.
 
-Other providers are added here as they are supported.
+Briefcase is added here once it is supported.
 
 ## Contacting Reveal
 

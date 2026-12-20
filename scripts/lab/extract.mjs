@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the page reader over every page saved by capture.mjs and writes the benchmark fixtures.
+// Runs the page reader over every page saved by capture.mjs and writes the test fixtures.
 //
 //   node scripts/lab/extract.mjs <lab folder> [more folders...]
 //

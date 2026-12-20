@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Captures one benchmark page from a Chrome started with remote debugging, such as the trial
+// Captures one test page from a Chrome started with remote debugging, such as the trial
 // window from e2e/trial.mjs. Use demo or trial accounts only.
 //
 // Saves the page's structure, with the short text of headings and controls, to pages/<id>.json
 // in a private folder outside version control, then prints what the page reader keeps of it.
-// scripts/lab/extract.mjs turns the saved pages into benchmark fixtures, so the reader can be
+// scripts/lab/extract.mjs turns the saved pages into test fixtures, so the reader can be
 // improved and rerun without visiting the sites again.
 //
 //   node scripts/lab/capture.mjs <app> <page id> <group> <part of the page address> [port]
-//   LAB_DIR=.private/lab LAB_BLOCKLIST="name one,name two" node scripts/lab/capture.mjs ...
+//   LAB_DIR=lab-data LAB_BLOCKLIST="name one,name two" node scripts/lab/capture.mjs ...
 //
 // LAB_BLOCKLIST stops the capture when the page mentions any listed text, as a guard against
 // capturing a real organisation by mistake.
@@ -22,7 +22,7 @@ if (!app || !id || !group || !match) {
   console.error('Usage: capture.mjs <app> <page id> <group> <part of the page address> [port]');
   process.exit(2);
 }
-const dir = process.env.LAB_DIR ?? '.private/lab';
+const dir = process.env.LAB_DIR ?? 'lab-data';
 const blocklist = (process.env.LAB_BLOCKLIST ?? '')
   .split(',')
   .map((s) => s.trim().toLowerCase())

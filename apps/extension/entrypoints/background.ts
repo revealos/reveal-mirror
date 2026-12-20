@@ -1,4 +1,11 @@
-import { type WorkflowId, XERO_HOSTS } from '@mirror/core';
+import {
+  type ProviderId,
+  providerById,
+  quickBooksCompanyId,
+  sageBusinessId,
+  type WorkflowId,
+} from '@mirror/core';
+import { APP_ORIGINS, anyAppAllowed } from '../lib/apps.ts';
 import { contextObservation, resolvePage } from '../lib/context.ts';
 import {
   deleteEverything,
@@ -23,6 +30,22 @@ const PAGE_TASKS = 'pageTasks';
 /** Tasks a page may report; anything else from a page is ignored. */
 const WORKFLOWS = new Set(Object.keys(WORKFLOW_LABELS));
 const PAUSED = 'paused';
+
+/** Applications whose pages report the business they show. Anything else is ignored. */
+function pageOrgProvider(value: unknown): ProviderId | null {
+  return typeof value === 'string' && providerById(value as ProviderId)
+    ? (value as ProviderId)
+    : null;
+}
+
+/** A business identifier a page reported, if it has the shape that application uses. */
+function pageOrgCode(provider: ProviderId, value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 64) return null;
+  if (provider === 'xero') return /^![A-Za-z0-9!]{3,12}$/.test(value) ? value : null;
+  if (provider === 'sage') return sageBusinessId(value);
+  if (provider === 'quickbooks') return quickBooksCompanyId(value);
+  return null;
+}
 
 export default defineBackground(() => {
   let dbPromise: Promise<MirrorDB> | null = null;
@@ -124,8 +147,8 @@ export default defineBackground(() => {
     const windowFocused = Boolean(focused?.focused);
     await put({ kind: 'focus', ts, windowFocused });
     if (focused?.id !== undefined) await reportActiveTab(focused.id);
-    // Ask open Xero pages to report their organisation again.
-    const tabs = await browser.tabs.query({ url: XERO_HOSTS.map((h) => `https://${h}/*`) });
+    // Ask open accounting pages to report their organisation again.
+    const tabs = await browser.tabs.query({ url: [...APP_ORIGINS] });
     for (const tab of tabs) {
       if (tab.id !== undefined)
         browser.tabs.sendMessage(tab.id, { type: 'report-org' }).catch(() => {});
@@ -234,9 +257,7 @@ export default defineBackground(() => {
         const state: PanelState = {
           summary: await todaySummary(await db(), Date.now()),
           paused: Boolean((await browser.storage.local.get(PAUSED))[PAUSED]),
-          xeroEnabled: await browser.permissions.contains({
-            origins: XERO_HOSTS.map((host) => `https://${host}/*`),
-          }),
+          enabled: await anyAppAllowed(),
         };
         sendResponse(state);
       })().catch(() => sendResponse(null));
@@ -257,11 +278,13 @@ export default defineBackground(() => {
       // Keeps the channel open for the reply.
       return true;
     }
-    if (message?.type === 'xero-org' && sender.tab?.id !== undefined) {
+    if (message?.type === 'page-org' && sender.tab?.id !== undefined) {
       const tabId = sender.tab.id;
-      const code = typeof message.code === 'string' ? message.code : null;
+      const provider = pageOrgProvider(message.provider);
+      const code = provider ? pageOrgCode(provider, message.code) : null;
+      if (!provider) return;
       enqueue(async () => {
-        await setPageKey(tabId, code ? await hash('xero', code) : null);
+        await setPageKey(tabId, code ? await hash(provider, code) : null);
         await reportTab(tabId);
       });
       return;

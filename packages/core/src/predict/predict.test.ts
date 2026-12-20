@@ -88,7 +88,7 @@ describe('uiLabel', () => {
       '£1,200.00',
       'ann@example.com',
       'Northwind Traders Ltd',
-      'Demo Company (UK)',
+      'Northwind Traders (UK)',
       'Kite & Co',
       'Acme Trading (UK) - New bill',
       'see www.example.com',
