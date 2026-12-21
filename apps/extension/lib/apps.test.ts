@@ -1,4 +1,4 @@
-import { APP_GROUPS, PROVIDERS, providerById, smartModeMayRead } from '@mirror/core';
+import { APP_GROUPS, PROVIDERS, providerById, SMART_GROUPS, smartModeMayRead } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import approved from '../../../scripts/approved-permissions.json';
 import { appMatches } from './AppList.tsx';
@@ -27,10 +27,29 @@ describe('the application list', () => {
     expect(appMatches(named('dext'), '  ')).toBe(true);
   });
 
+  it('never lets smart mode read pages about people and money', () => {
+    for (const group of [
+      'communication',
+      'files',
+      'portals',
+      'payments',
+      'government',
+      'compliance',
+    ] as const) {
+      expect(SMART_GROUPS.has(group), group).toBe(false);
+      for (const p of PROVIDERS.filter((p) => p.group === group)) {
+        expect(smartModeMayRead(p), p.id).toBe(false);
+      }
+    }
+  });
+
   it('keeps smart mode to accounting work, away from email, files, banks and government', () => {
     expect(smartModeMayRead(named('xero'))).toBe(true);
     expect(smartModeMayRead(named('briefcase'))).toBe(true);
     expect(smartModeMayRead(named('companies_house'))).toBe(false);
+    for (const id of ['gmail', 'microsoft_365', 'barclays', 'stripe', 'thirdfort', 'shopify']) {
+      expect(smartModeMayRead(named(id)), id).toBe(false);
+    }
   });
 });
 

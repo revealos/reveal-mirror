@@ -1,7 +1,7 @@
 /** The kinds of application Mirror can measure, in the order they are offered. */
 export const APP_GROUPS = [
   'accounting',
-  'documents',
+  'capture',
   'practice',
   'tax',
   'review',
@@ -22,7 +22,7 @@ export type AppGroup = (typeof APP_GROUPS)[number];
 
 export const APP_GROUP_NAMES: Record<AppGroup, string> = {
   accounting: 'Accounting and bookkeeping',
-  documents: 'Document capture',
+  capture: 'Document capture',
   practice: 'Practice management',
   tax: 'Accounts production and tax',
   review: 'Review and month-end close',

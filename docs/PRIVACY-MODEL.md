@@ -284,6 +284,63 @@ Document tools are used for sales documents as well as purchases; all their time
 purchases. Like the practice tools, these addresses come from published pages and have not yet
 been checked against the running applications.
 
+**Email, files, banks, payments and identity checks.** These are measured the same way, by
+address alone, and only once each is allowed. Their addresses often hold what Mirror must never
+keep, such as an email search, a file or folder name, a meeting passcode or an account number, so
+each address is used only to name the application and is then dropped, as for every page. Smart
+mode never reads their pages. The client you last worked on is suggested for the time, as for any
+page that shows none, and kept out of client figures until you confirm it:
+
+| Kind | Application | Address | Counted as |
+| --- | --- | --- | --- |
+| Payments and spend | Adfin | `console.adfin.com` | Sales |
+| Payments and spend | GoCardless | `manage.gocardless.com` | Sales |
+| Payments and spend | Stripe | `dashboard.stripe.com` | Sales |
+| Payments and spend | Telleroo | `app.telleroo.com` | Purchases |
+| Payments and spend | Modulr | `secure.modulrfinance.com`, `app.modulrfinance.com` | Purchases |
+| Payments and spend | ApprovalMax | `app.approvalmax.com` | Purchases |
+| Payments and spend | Pleo | `app.pleo.io` | Purchases |
+| Payments and spend | Soldo | `manage.soldo.com` | Purchases |
+| Payments and spend | Spendesk | `app.spendesk.com` | Purchases |
+| Compliance and AML | SmartSearch | `app.smartsearch.com` | Compliance checks |
+| Compliance and AML | AMLCC | `1.amlcc.com` | Compliance checks |
+| Compliance and AML | Xama | `platform.xamatech.com` | Compliance checks |
+| Compliance and AML | Credas | `portal.credas.com` | Compliance checks |
+| Compliance and AML | Thirdfort | `portal.thirdfort.com` | Compliance checks |
+| Compliance and AML | Veriphy | `secure.veriphy.co.uk` | Compliance checks |
+| Email, chat and calls | Gmail | `mail.google.com` (under `/mail` only) | Email and calls |
+| Email, chat and calls | Outlook | `outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com` | Email and calls |
+| Email, chat and calls | Microsoft Teams | `teams.microsoft.com`, `teams.cloud.microsoft`, `teams.live.com` | Email and calls |
+| Email, chat and calls | WhatsApp Web | `web.whatsapp.com` | Email and calls |
+| Email, chat and calls | Slack | `app.slack.com` | Email and calls |
+| Email, chat and calls | Zoom | `app.zoom.us` (under `/wc` only) | Email and calls |
+| Email, chat and calls | Google Meet | `meet.google.com` | Email and calls |
+| Email, chat and calls | RingCentral | `app.ringcentral.com` | Email and calls |
+| Email, chat and calls | CircleLoop | `app.circleloop.com` | Email and calls |
+| Documents, spreadsheets and files | Microsoft 365 | `<organisation>.sharepoint.com`, `excel.cloud.microsoft`, `word.cloud.microsoft`, `m365.cloud.microsoft`, `onedrive.cloud.microsoft`, `onedrive.live.com`, `www.office.com` | Documents and spreadsheets |
+| Documents, spreadsheets and files | Google Docs, Sheets and Drive | `docs.google.com`, `drive.google.com` | Documents and spreadsheets |
+| Documents, spreadsheets and files | Dropbox | `www.dropbox.com` (under `/home` or `/preview` or `/scl` only) | Documents and spreadsheets |
+| Documents, spreadsheets and files | Adobe Acrobat | `acrobat.adobe.com`, `documentcloud.adobe.com` | Documents and spreadsheets |
+| Documents, spreadsheets and files | Notion | `app.notion.com`, `www.notion.so` | Documents and spreadsheets |
+| Banks and supplier portals | Barclays | `bank.barclays.co.uk`, `iportal.barclays.com` (under `/olb` only) | Bank reconciliation |
+| Banks and supplier portals | HSBC | `online-banking.business.hsbc.co.uk`, `www.secure.hsbcnet.com` | Bank reconciliation |
+| Banks and supplier portals | Lloyds | `cbonline.lloydsbank.com`, `onlinebusiness.lloydsbank.co.uk` | Bank reconciliation |
+| Banks and supplier portals | NatWest | `www.bankline.natwest.com`, `www.onlinebanking.natwest.com` | Bank reconciliation |
+| Banks and supplier portals | Santander | `business.santander.co.uk` (under `/olb` only) | Bank reconciliation |
+| Banks and supplier portals | Starling | `app.starlingbank.com` | Bank reconciliation |
+| Banks and supplier portals | Monzo Business | `web.monzo.com` | Bank reconciliation |
+| Banks and supplier portals | Tide | `web.tide.co` | Bank reconciliation |
+| Banks and supplier portals | Revolut Business | `business.revolut.com` | Bank reconciliation |
+| Banks and supplier portals | American Express | `global.americanexpress.com` | Bank reconciliation |
+| Banks and supplier portals | Shopify | `admin.shopify.com` | Sales |
+| Banks and supplier portals | eBay Seller Hub | `www.ebay.co.uk` (under `/sh` only) | Sales |
+| Banks and supplier portals | Square | `app.squareup.com` (under `/dashboard` only) | Sales |
+| Banks and supplier portals | SumUp | `me.sumup.com` | Sales |
+
+Online banking on `bank.barclays.co.uk` serves personal and business customers alike; Mirror
+cannot tell them apart, so all of it is counted once Barclays is allowed. These addresses come
+from published pages and have not yet been checked against the running applications.
+
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and
@@ -301,10 +358,12 @@ and Settings can turn off, recognises them on this computer:
 
 - **When it runs.** Only on an allowed application's page whose address and layout do not say
   which task it is, once per page, a few seconds after it opens.
-- **Where it never runs.** On email, chat and calls; documents, spreadsheets and files; banks
-  and supplier portals; government services; and identity and AML checks, whatever is allowed.
-  Their pages are about people and money, so they are never read; their task comes from the kind
-  of application instead.
+- **Where it may run.** Only on the kinds of application it is listed for: accounting and
+  bookkeeping, document capture, practice management, accounts production and tax, review and
+  close, payroll, reporting, proposals and onboarding, e-commerce accounting and time tracking. A
+  kind of application not on that list, including any added later, is never read. So email, chat
+  and calls; documents, spreadsheets and files; banks, payment services and supplier portals;
+  government services; and identity and AML checks are never read, whatever is allowed.
 - **What it reads.** The same short interface labels the page reader in
   `packages/core/src/predict` keeps: headings, menu items, buttons and the address with every
   identifier replaced. Labels that look like names, amounts, email addresses or identifiers are

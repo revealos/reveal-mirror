@@ -16,6 +16,8 @@ const HOSTS = [
   'harbour.taxdome.com',
   'www.taxdome.com',
   'employmenthero.yourpayroll.co.uk',
+  'mail.google.com',
+  'harbour-my.sharepoint.com',
 ];
 
 const { server, port } = await startFakeXero();
@@ -65,6 +67,14 @@ try {
   await tab.goto('https://employmenthero.yourpayroll.co.uk/Business/402113/PayRun');
   await sleep(6_000);
 
+  step('Gmail with a search, and a spreadsheet on SharePoint named in its address');
+  await tab.goto('https://mail.google.com/mail/u/0/#search/quarterly+vat+harbourside');
+  await sleep(6_000);
+  await tab.goto(
+    'https://harbour-my.sharepoint.com/personal/sam_harbour_co_uk/Documents/Payroll%20March.xlsx',
+  );
+  await sleep(6_000);
+
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   const observations = await popup.evaluate(
@@ -99,6 +109,13 @@ try {
     '402113',
     'PayRun',
     'yourpayroll',
+    'harbourside',
+    'quarterly',
+    'mail.google',
+    'sharepoint',
+    'sam_harbour',
+    'Payroll%20March',
+    'Payroll March',
   ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
@@ -145,6 +162,16 @@ try {
     'Employment Hero counts as payroll, with the business kept as a hashed key',
   );
   step('TaxDome and Employment Hero measured, the practice and business not kept as written');
+
+  assert(
+    of('gmail').some((o) => o.workflow === 'communication' && o.taskSource === 'address'),
+    'Gmail counts as email and calls, from the application alone',
+  );
+  assert(
+    of('microsoft_365').some((o) => o.workflow === 'documents' && !o.orgKey),
+    'a SharePoint spreadsheet counts as documents, with no client read from it',
+  );
+  step('Gmail and SharePoint measured, the search and the file name not kept');
   console.log('PASS');
 } finally {
   await browser.close();
