@@ -77,14 +77,16 @@ export type { Candidate, PageFeatures, Region, TaskLabel } from './predict/featu
 export { looksLikeOrg, routeTemplate, TASKS, uiLabel } from './predict/features.ts';
 export type { SmartGuess, TaskCentroids } from './predict/smart.ts';
 export { guessTask, pageText } from './predict/smart.ts';
-export type { HostTool } from './providers/byhost.ts';
+export type { HostTool, HostToolId } from './providers/byhost.ts';
 export { classifyHostTool, HOST_TOOLS } from './providers/byhost.ts';
 export type { CompaniesHousePage } from './providers/companieshouse.ts';
 export { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './providers/companieshouse.ts';
 export type { FreeAgentPage } from './providers/freeagent.ts';
 export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
+export type { AppGroup } from './providers/groups.ts';
+export { APP_GROUP_NAMES, APP_GROUPS } from './providers/groups.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';
-export { classifyPage, PROVIDERS, providerById } from './providers/index.ts';
+export { classifyPage, PROVIDERS, providerById, smartModeMayRead } from './providers/index.ts';
 export type { PracticeToolPage } from './providers/practicetools.ts';
 export type { QuickBooksPage } from './providers/quickbooks.ts';
 export {

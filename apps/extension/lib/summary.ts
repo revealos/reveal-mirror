@@ -5,6 +5,7 @@ import {
   dayStart,
   type Interval,
   type JobState,
+  PROVIDERS,
   rollup,
   type StateFact,
   weekStart,
@@ -209,26 +210,12 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   settings: 'Settings',
   filing: 'Company filings',
   practice: 'Practice work',
+  compliance: 'Compliance checks',
+  communication: 'Email and calls',
+  documents: 'Documents and spreadsheets',
   other: 'Other',
 };
 
-export const PROVIDER_LABELS: Record<string, string> = {
-  xero: 'Xero',
-  freeagent: 'FreeAgent',
-  sage: 'Sage',
-  quickbooks: 'QuickBooks',
-  briefcase: 'Briefcase',
-  companies_house: 'Companies House',
-  xpm: 'Xero Practice Manager',
-  karbon: 'Karbon',
-  senta: 'IRIS Senta',
-  ignition: 'Ignition',
-  dext: 'Dext',
-  hubdoc: 'Hubdoc',
-  autoentry: 'AutoEntry',
-  fathom: 'Fathom',
-  spotlight: 'Spotlight Reporting',
-  staffology: 'Staffology',
-  brightpay: 'BrightPay Connect',
-  iris_elements: 'IRIS Elements',
-};
+export const PROVIDER_LABELS: Record<string, string> = Object.fromEntries(
+  PROVIDERS.map((p) => [p.id, p.name]),
+);

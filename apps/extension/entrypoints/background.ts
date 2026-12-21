@@ -9,6 +9,7 @@ import {
   quickBooksCompanyId,
   RECORD_VERSION,
   sageBusinessId,
+  smartModeMayRead,
   type WorkflowId,
 } from '@mirror/core';
 import { APP_ORIGINS, anyAppAllowed } from '../lib/apps.ts';
@@ -213,7 +214,10 @@ export default defineBackground(() => {
       }
     }
     // Still unknown: smart mode may recognise it from what the page says.
-    if (page?.workflow === 'other') scheduleSmart(tabId, page.provider);
+    if (page?.workflow === 'other') {
+      const provider = providerById(page.provider);
+      if (provider && smartModeMayRead(provider)) scheduleSmart(tabId, page.provider);
+    }
     const urlKey = page?.urlCode ? await hash(page.provider, page.urlCode) : null;
     const pageKey = page ? ((await pageKeys())[tabId] ?? null) : null;
     const recordKey = page?.record

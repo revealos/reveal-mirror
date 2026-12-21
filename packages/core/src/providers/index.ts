@@ -2,6 +2,7 @@ import type { ProviderId, WorkflowId } from '../types.ts';
 import { classifyHostTool, HOST_TOOLS } from './byhost.ts';
 import { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './companieshouse.ts';
 import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
+import { APP_GROUPS, type AppGroup } from './groups.ts';
 import {
   classifyIgnition,
   classifyKarbon,
@@ -28,41 +29,105 @@ export interface ProviderPage {
 export interface Provider {
   id: ProviderId;
   name: string;
+  /** The kind of application, for grouping the list people choose from. */
+  group: AppGroup;
+  /** Other names people know it by, for finding it in the list. */
+  aliases?: readonly string[];
   /** Match patterns for the browser's permission prompt; one application may need several. */
   origins: readonly string[];
   classify(loc: PageLocation): Omit<ProviderPage, 'provider'> | null;
 }
 
+/**
+ * Kinds of application whose pages smart mode may read when the address does not say the task.
+ * Email, files, banks, government services and identity checks are never read: their pages are
+ * about people and money, and their task is set by the kind of application anyway.
+ */
+const SMART_GROUPS: ReadonlySet<AppGroup> = new Set([
+  'accounting',
+  'documents',
+  'practice',
+  'tax',
+  'review',
+  'payroll',
+  'reporting',
+  'engagement',
+  'ecommerce',
+  'time',
+]);
+
+/** Whether smart mode may read an application's pages. */
+export function smartModeMayRead(provider: Provider): boolean {
+  return SMART_GROUPS.has(provider.group);
+}
+
 const hostOrigins = (hosts: readonly string[]) => hosts.map((host) => `https://${host}/*`);
 
-/** Every application Mirror can measure, in the order they are offered. */
-export const PROVIDERS: readonly Provider[] = [
-  { id: 'xero', name: 'Xero', origins: hostOrigins(XERO_HOSTS), classify: classifyXero },
+/** Every application Mirror can measure. */
+const LISTED: readonly Provider[] = [
+  {
+    id: 'xero',
+    name: 'Xero',
+    group: 'accounting',
+    origins: hostOrigins(XERO_HOSTS),
+    classify: classifyXero,
+  },
   {
     id: 'quickbooks',
     name: 'QuickBooks',
+    group: 'accounting',
     origins: hostOrigins(QUICKBOOKS_HOSTS),
     classify: classifyQuickBooks,
   },
-  { id: 'sage', name: 'Sage', origins: hostOrigins(SAGE_HOSTS), classify: classifySage },
-  { id: 'freeagent', name: 'FreeAgent', origins: FREEAGENT_ORIGINS, classify: classifyFreeAgent },
+  {
+    id: 'sage',
+    name: 'Sage',
+    group: 'accounting',
+    aliases: ['Sage Accounting', 'Sage Payroll'],
+    origins: hostOrigins(SAGE_HOSTS),
+    classify: classifySage,
+  },
+  {
+    id: 'freeagent',
+    name: 'FreeAgent',
+    group: 'accounting',
+    origins: FREEAGENT_ORIGINS,
+    classify: classifyFreeAgent,
+  },
   {
     id: 'companies_house',
     name: 'Companies House',
+    group: 'government',
     origins: hostOrigins(COMPANIES_HOUSE_HOSTS),
     classify: classifyCompaniesHouse,
   },
   {
     id: 'xpm',
     name: 'Xero Practice Manager',
+    group: 'practice',
+    aliases: ['XPM', 'Xero Practice Hub'],
     origins: hostOrigins(XPM_HOSTS),
     classify: classifyXpm,
   },
-  { id: 'karbon', name: 'Karbon', origins: KARBON_ORIGINS, classify: classifyKarbon },
-  { id: 'senta', name: 'IRIS Senta', origins: SENTA_ORIGINS, classify: classifySenta },
+  {
+    id: 'karbon',
+    name: 'Karbon',
+    group: 'practice',
+    origins: KARBON_ORIGINS,
+    classify: classifyKarbon,
+  },
+  {
+    id: 'senta',
+    name: 'IRIS Senta',
+    group: 'practice',
+    aliases: ['Senta'],
+    origins: SENTA_ORIGINS,
+    classify: classifySenta,
+  },
   {
     id: 'ignition',
     name: 'Ignition',
+    group: 'engagement',
     origins: hostOrigins(IGNITION_HOSTS),
     classify: classifyIgnition,
   },
@@ -70,6 +135,8 @@ export const PROVIDERS: readonly Provider[] = [
     (tool): Provider => ({
       id: tool.id,
       name: tool.name,
+      group: tool.group,
+      ...('aliases' in tool ? { aliases: tool.aliases } : {}),
       origins: hostOrigins(tool.hosts),
       classify: (loc) => {
         const page = classifyHostTool(loc);
@@ -78,6 +145,11 @@ export const PROVIDERS: readonly Provider[] = [
     }),
   ),
 ];
+
+/** Every application Mirror can measure, grouped by kind, in the order they are offered. */
+export const PROVIDERS: readonly Provider[] = APP_GROUPS.flatMap((group) =>
+  LISTED.filter((p) => p.group === group),
+);
 
 /** The application, business and task for a page address, or null when Mirror does not measure it. */
 export function classifyPage(loc: PageLocation): ProviderPage | null {

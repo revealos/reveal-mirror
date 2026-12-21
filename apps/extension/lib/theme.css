@@ -193,7 +193,50 @@ a:hover {
   }
 }
 
-/* Accounting applications, each allowed separately: one row per application. */
+/* Applications, each allowed separately, grouped by kind: one row per application. */
+.app-picker {
+  width: 100%;
+}
+
+.app-search-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  background: #fff;
+  font: 400 15px / 1 var(--sans);
+  color: var(--ink);
+}
+
+.app-search-input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.app-group-name {
+  margin: 22px 0 6px;
+  font: 500 11px / 1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.app-none {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .app-list {
   list-style: none;
   margin: 4px 0;
