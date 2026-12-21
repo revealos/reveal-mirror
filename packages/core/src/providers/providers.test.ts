@@ -229,6 +229,20 @@ describe('tools read by host alone', () => {
     ['https://secure.eu2.adobesign.com/account/homeJS', 'adobe_sign', 'practice'],
     ['https://acme.harvestapp.com/time', 'harvest', 'practice'],
     ['https://app.a2xaccounting.com/', 'a2x', 'sales'],
+    ['https://mail.google.com/mail/u/0/#search/harbour', 'gmail', 'communication'],
+    ['https://outlook.office.com/mail/inbox/id/AAQkAD', 'outlook', 'communication'],
+    ['https://app.zoom.us/wc/81234567890/join', 'zoom', 'communication'],
+    [
+      'https://harbour-my.sharepoint.com/personal/a_b/Documents/VAT.xlsx',
+      'microsoft_365',
+      'documents',
+    ],
+    ['https://docs.google.com/spreadsheets/d/1AbC/edit', 'google_workspace', 'documents'],
+    ['https://www.dropbox.com/home/Clients/Harbour', 'dropbox', 'documents'],
+    ['https://bank.barclays.co.uk/olb/balances', 'barclays', 'bank_reconciliation'],
+    ['https://www.ebay.co.uk/sh/ord', 'ebay', 'sales'],
+    ['https://dashboard.stripe.com/acct_1Ab/payments', 'stripe', 'sales'],
+    ['https://portal.thirdfort.com/matters', 'thirdfort', 'compliance'],
   ])('reads %s as %s, %s, with no client', (url, provider, workflow) => {
     expect(at(url)).toEqual({ provider, orgCode: null, workflow });
   });
@@ -269,6 +283,12 @@ describe('tools read by host alone', () => {
       'https://app.capium.com/sign-in.aspx',
       'https://live.nomi.co.uk/SSOUI/Signin.aspx',
       'https://taxdome.com/',
+      'https://mail.google.com/chat/u/0/',
+      'https://app.zoom.us/profile',
+      'https://www.dropbox.com/business/pricing',
+      'https://www.ebay.co.uk/itm/12345',
+      'https://bank.barclays.co.uk/personal-banking',
+      'https://app.squareup.com/login',
     ]) {
       expect(at(url)).toBeNull();
     }

@@ -86,7 +86,13 @@ export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
 export type { AppGroup } from './providers/groups.ts';
 export { APP_GROUP_NAMES, APP_GROUPS } from './providers/groups.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';
-export { classifyPage, PROVIDERS, providerById, smartModeMayRead } from './providers/index.ts';
+export {
+  classifyPage,
+  PROVIDERS,
+  providerById,
+  SMART_GROUPS,
+  smartModeMayRead,
+} from './providers/index.ts';
 export type { PracticeToolPage } from './providers/practicetools.ts';
 export type { QuickBooksPage } from './providers/quickbooks.ts';
 export {

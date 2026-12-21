@@ -43,9 +43,9 @@ export interface Provider {
  * Email, files, banks, government services and identity checks are never read: their pages are
  * about people and money, and their task is set by the kind of application anyway.
  */
-const SMART_GROUPS: ReadonlySet<AppGroup> = new Set([
+export const SMART_GROUPS: ReadonlySet<AppGroup> = new Set([
   'accounting',
-  'documents',
+  'capture',
   'practice',
   'tax',
   'review',
@@ -56,7 +56,10 @@ const SMART_GROUPS: ReadonlySet<AppGroup> = new Set([
   'time',
 ]);
 
-/** Whether smart mode may read an application's pages. */
+/**
+ * Whether smart mode may read an application's pages. This is a list of kinds it may read, not of
+ * kinds it may not: a kind of application added later is never read until it is listed here.
+ */
 export function smartModeMayRead(provider: Provider): boolean {
   return SMART_GROUPS.has(provider.group);
 }
