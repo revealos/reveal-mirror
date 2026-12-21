@@ -1,5 +1,6 @@
 import { APP_GROUPS, PROVIDERS, providerById, smartModeMayRead } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
+import approved from '../../../scripts/approved-permissions.json';
 import { appMatches } from './AppList.tsx';
 
 const named = (id: string) => {
@@ -30,5 +31,17 @@ describe('the application list', () => {
     expect(smartModeMayRead(named('xero'))).toBe(true);
     expect(smartModeMayRead(named('briefcase'))).toBe(true);
     expect(smartModeMayRead(named('companies_house'))).toBe(false);
+  });
+});
+
+describe('the sites Mirror may ask for', () => {
+  it('are exactly the reviewed ones, each a named site', () => {
+    const asked = PROVIDERS.flatMap((p) => p.origins);
+    expect(new Set(asked)).toEqual(new Set(approved.optional_host_permissions));
+    for (const origin of asked) {
+      // A wildcard covers one maker's subdomains, never a whole top-level domain.
+      expect(origin, origin).toMatch(/^https:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\*$/);
+      if (origin.includes('*.')) expect(origin.split('.').length, origin).toBeGreaterThan(2);
+    }
   });
 });
