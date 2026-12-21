@@ -2,6 +2,7 @@ import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './dashboard.css';
 import '../../lib/pages.css';
+import { zoneFormat, zoneParts } from '@mirror/core';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
@@ -69,7 +70,6 @@ const REFRESH_MS = 30_000;
 const ROWS_SHOWN = 8;
 const CHECKS_SHOWN = 4;
 const TASK_COLOURS = ['#16A34A', '#0E7E6D', '#2563AE', '#6D3FC8', '#A0A0AA', '#4A4A55'];
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
 /** Reads "£450", "450.00" or "1,200" as pence. Null when it is not a usable amount. */
 function parsePounds(text: string): number | null {
@@ -542,11 +542,13 @@ function clientOption(c: ClientName): string {
 
 function CheckRow({
   item,
+  zone,
   clients,
   onAssign,
   onLeave,
 }: {
   item: CheckItem;
+  zone: string;
   clients: ClientName[];
   onAssign: (orgKey: string) => Promise<void>;
   onLeave: () => Promise<void>;
@@ -560,7 +562,7 @@ function CheckRow({
         <div className="check-head">
           <span className="check-time">{formatDuration(item.ms)}</span>
           <span className="check-when">
-            {provider} · {DAY.format(item.start)}
+            {provider} · {zoneFormat(zone, { day: 'numeric', month: 'short' }).format(item.start)}
           </span>
         </div>
         <div className="check-why">
@@ -633,6 +635,7 @@ function Checks({
             <CheckRow
               key={item.id}
               item={item}
+              zone={report.zone}
               clients={report.allClients}
               onAssign={(orgKey) => onAssign(item, orgKey)}
               onLeave={() => onLeave(item)}
@@ -686,14 +689,15 @@ function Tasks({ report }: { report: Report }) {
   );
 }
 
-function monthParam(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function monthParam(ts: number, zone: string): string {
+  const d = zoneParts(ts, zone);
+  return `${d.year}-${String(d.month).padStart(2, '0')}`;
 }
 
 function Dashboard() {
   const dbRef = useRef<MirrorDB | null>(null);
-  const [month, setMonth] = useState(() => monthStart(Date.now()));
+  // Any moment in the month shown; the report works out where the month starts.
+  const [month, setMonth] = useState(() => Date.now());
   const [report, setReport] = useState<Report | null>(null);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const paused = pausedUntil !== null;
@@ -715,7 +719,9 @@ function Dashboard() {
     const now = Date.now();
     const shown = await buildReport(d, month, now);
     setReport(shown);
-    setPrevious(shown.current ? null : await buildReport(d, monthStart(month, -1), now));
+    setPrevious(
+      shown.current ? null : await buildReport(d, monthStart(month, -1, shown.zone), now),
+    );
     setPausedUntil(resumesAt((await browser.storage.local.get(PAUSED))[PAUSED], Date.now()));
   }, [db, month]);
 
@@ -724,8 +730,8 @@ function Dashboard() {
     (async () => {
       const d = await db();
       const now = Date.now();
-      const thisMonth = await buildReport(d, monthStart(now), now);
-      const lastMonth = await buildReport(d, monthStart(now, -1), now);
+      const thisMonth = await buildReport(d, now, now);
+      const lastMonth = await buildReport(d, monthStart(now, -1, thisMonth.zone), now);
       const ready = findingsReady(thisMonth) || findingsReady(lastMonth);
       const first = await firstRecordedAt(d);
       const facts: VisitFacts = {
@@ -734,6 +740,7 @@ function Dashboard() {
         figuresEarly: !ready,
         findingsReady: ready,
         hasClientData: thisMonth.allClients.length > 0,
+        zone: thisMonth.zone,
       };
       const before = await loadInvitations(d);
       const invitation = chooseInvitation(before, facts);
@@ -784,7 +791,7 @@ function Dashboard() {
     await refresh();
   };
 
-  const thisMonth = monthStart(Date.now());
+  const thisMonth = monthStart(Date.now(), 0, report?.zone);
 
   return (
     <div className="page">
@@ -824,7 +831,7 @@ function Dashboard() {
                 type="button"
                 className="button quiet-button icon-button"
                 aria-label="Previous month"
-                onClick={() => setMonth(monthStart(month, -1))}
+                onClick={() => setMonth(monthStart(month, -1, report?.zone))}
               >
                 ‹
               </button>
@@ -833,7 +840,7 @@ function Dashboard() {
                 className="button quiet-button icon-button"
                 aria-label="Next month"
                 disabled={month >= thisMonth}
-                onClick={() => setMonth(monthStart(month, 1))}
+                onClick={() => setMonth(monthStart(month, 1, report?.zone))}
               >
                 ›
               </button>
@@ -859,7 +866,9 @@ function Dashboard() {
                 type="button"
                 className="button quiet-button"
                 disabled={report.clients.length === 0}
-                onClick={() => download(`mirror-${monthParam(report.from)}.csv`, reportCsv(report))}
+                onClick={() =>
+                  download(`mirror-${monthParam(report.from, report.zone)}.csv`, reportCsv(report))
+                }
               >
                 Export CSV
               </button>
@@ -868,7 +877,9 @@ function Dashboard() {
                 className="button"
                 onClick={() =>
                   browser.tabs.create({
-                    url: browser.runtime.getURL(`/report.html?month=${monthParam(report.from)}`),
+                    url: browser.runtime.getURL(
+                      `/report.html?month=${monthParam(report.from, report.zone)}`,
+                    ),
                   })
                 }
               >

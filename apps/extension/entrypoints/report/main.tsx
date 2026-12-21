@@ -1,11 +1,12 @@
 import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './report.css';
+import { zoneFormat, zoneParts } from '@mirror/core';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
 import { Lockup, Mark } from '../../lib/Mark.tsx';
-import { buildReport, monthStart, pounds, type Report, summaryRows } from '../../lib/report.ts';
+import { buildReport, pounds, type Report, summaryRows } from '../../lib/report.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
 const GENERATED = new Intl.DateTimeFormat('en-GB', {
@@ -13,12 +14,14 @@ const GENERATED = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   year: 'numeric',
 });
-const MONTH_NAME = new Intl.DateTimeFormat('en-GB', { month: 'long' });
 
-/** The month from `?month=2026-12`, or the current month. */
+/**
+ * A moment inside the month from `?month=2026-12`, or now. Mid-month, so the month is the same in
+ * any time zone; the report works out where it starts.
+ */
 function requestedMonth(): number {
   const m = /^(\d{4})-(\d{2})$/.exec(new URLSearchParams(location.search).get('month') ?? '');
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).getTime() : monthStart(Date.now());
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, 15, 12) : Date.now();
 }
 
 const task = (workflow: string) => WORKFLOW_LABELS[workflow] ?? workflow;
@@ -51,7 +54,7 @@ function lede(report: Report): string {
 
 function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
   const { rows, others, total } = summaryRows(report, 8, withNames);
-  const rangeLabel = `1–${new Date(report.to - 1).getDate()} ${MONTH_NAME.format(report.from)}`;
+  const rangeLabel = `1–${zoneParts(report.to - 1, report.zone).day} ${zoneFormat(report.zone, { month: 'long' }).format(report.from)}`;
   const rate = (p: number | null, low = false) => (
     <td className={`num${low ? ' low' : ''}`}>{p === null ? '—' : pounds(p)}</td>
   );

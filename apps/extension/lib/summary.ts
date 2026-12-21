@@ -1,6 +1,7 @@
 import {
   applyResolutions,
   buildIntervals,
+  dayStart,
   type Interval,
   type JobState,
   rollup,
@@ -12,6 +13,7 @@ import {
   clientRef,
   type MirrorDB,
   observationsBetween,
+  practiceZone,
 } from './db.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
@@ -34,10 +36,9 @@ export interface TodaySummary {
   } | null;
 }
 
-export function startOfDay(now: number): number {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+/** Midnight today in the practice's time zone. */
+export async function startOfDay(db: MirrorDB, now: number): Promise<number> {
+  return dayStart(now, await practiceZone(db));
 }
 
 /**
@@ -83,7 +84,7 @@ export async function currentWork(
   db: MirrorDB,
   now: number,
 ): Promise<{ orgKey: string; workflow: Interval['workflow'] } | null> {
-  const intervals = await intervalsFor(db, startOfDay(now), now);
+  const intervals = await intervalsFor(db, await startOfDay(db, now), now);
   const last = intervals[intervals.length - 1];
   if (!last || last.end !== now || !last.orgKey) return null;
   if (last.attribution !== 'observed' && last.attribution !== 'confirmed') return null;
@@ -91,7 +92,7 @@ export async function currentWork(
 }
 
 export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySummary> {
-  const from = startOfDay(now);
+  const from = await startOfDay(db, now);
   const intervals = await intervalsFor(db, from, now);
   const r = rollup(intervals, from, now);
   const clients = new Map<string, ClientRecord>(

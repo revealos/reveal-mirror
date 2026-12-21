@@ -1,4 +1,10 @@
-import type { Fact, Observation, Resolution } from '@mirror/core';
+import {
+  DEFAULT_ZONE,
+  type Fact,
+  isTimeZone,
+  type Observation,
+  type Resolution,
+} from '@mirror/core';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { newDeviceKey } from './hash.ts';
 
@@ -185,4 +191,15 @@ export async function weeklyHours(db: MirrorDB): Promise<number | null> {
 export async function setWeeklyHours(db: MirrorDB, hours: number | null): Promise<void> {
   if (hours === null || !(hours > 0)) await db.delete('meta', 'weeklyHours');
   else await db.put('meta', Math.min(100, hours), 'weeklyHours');
+}
+
+/** The time zone the practice's days, weeks and months follow. */
+export async function practiceZone(db: MirrorDB): Promise<string> {
+  const value = await db.get('meta', 'timeZone');
+  return typeof value === 'string' && isTimeZone(value) ? value : DEFAULT_ZONE;
+}
+
+export async function setPracticeZone(db: MirrorDB, zone: string): Promise<void> {
+  if (zone === DEFAULT_ZONE || !isTimeZone(zone)) await db.delete('meta', 'timeZone');
+  else await db.put('meta', zone, 'timeZone');
 }

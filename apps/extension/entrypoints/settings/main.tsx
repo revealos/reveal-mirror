@@ -2,10 +2,12 @@ import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import '../dashboard/dashboard.css';
 import '../../lib/pages.css';
+import { DEFAULT_ZONE } from '@mirror/core';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppList } from '../../lib/AppList.tsx';
 import { type ContactDetails, clearContact, loadContact } from '../../lib/contact.ts';
+import { practiceZone, setPracticeZone } from '../../lib/db.ts';
 import { type InvitationState, loadInvitations, saveInvitations } from '../../lib/invitations.ts';
 import { LINKS } from '../../lib/links.ts';
 import { type LogEntry, REQUESTS_URL, requestLog } from '../../lib/net/requests.ts';
@@ -22,11 +24,18 @@ const WHEN = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
+/** Every zone the browser knows, with the practice's current one kept even if it is not listed. */
+function zoneChoices(current: string): string[] {
+  const zones = Intl.supportedValuesOf?.('timeZone') ?? [DEFAULT_ZONE];
+  return zones.includes(current) ? zones : [current, ...zones];
+}
+
 function Settings() {
   const db = useDb();
   const [contact, setContact] = useState<ContactDetails | null>(null);
   const [invitations, setInvitations] = useState<InvitationState | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [zone, setZone] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
 
   const refresh = useCallback(async () => {
@@ -34,6 +43,7 @@ function Settings() {
     setContact(await loadContact(d));
     setInvitations(await loadInvitations(d));
     setLog(await requestLog(d));
+    setZone(await practiceZone(d));
   }, [db]);
 
   useEffect(() => {
@@ -61,6 +71,33 @@ function Settings() {
         <span className="hint">
           Mirror reads only the applications allowed here. Removing one stops it at once; time
           already measured stays until you delete it.
+        </span>
+      </section>
+
+      <section className="card setting" aria-labelledby="zone">
+        <h2 id="zone">Time zone</h2>
+        {zone && (
+          <label className="setting-row">
+            <span>Days, weeks and months follow</span>
+            <select
+              className="zone-select"
+              value={zone}
+              onChange={async (e) => {
+                await setPracticeZone(await db(), e.target.value);
+                await refresh();
+              }}
+            >
+              {zoneChoices(zone).map((z) => (
+                <option key={z} value={z}>
+                  {z.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="hint">
+          Set this to where the practice works, so a day ends at its midnight. UK clock changes are
+          handled for you.
         </span>
       </section>
 

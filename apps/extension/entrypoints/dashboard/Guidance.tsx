@@ -33,7 +33,7 @@ export function ProgressLine({
   const need = FINDINGS_NEED.workingDays;
   const done = Math.min(report.workingDaysRecorded, need);
   const firmUp = weekdaysAfter(now, need - done);
-  const day = dayOfRecording(firstRecordedAt, now);
+  const day = dayOfRecording(firstRecordedAt, now, report.zone);
   const startedThisMonth = firstRecordedAt !== null && firstRecordedAt >= report.from;
 
   return (

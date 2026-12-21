@@ -47,6 +47,16 @@ describe('dayOfRecording', () => {
     expect(dayOfRecording(START, START + 3 * DAY)).toBe(4);
     expect(dayOfRecording(null, START)).toBe(0);
   });
+
+  it('counts calendar days in the practice zone', () => {
+    // 23:30 and 00:30 London time on either side of midnight, an hour apart.
+    const late = Date.UTC(2026, 6, 1, 22, 30);
+    expect(dayOfRecording(late, late + 3_600_000)).toBe(2);
+    expect(dayOfRecording(late, late + 3_600_000, 'America/New_York')).toBe(1);
+    // The 25-hour day the clocks go back is still one day.
+    const before = Date.UTC(2026, 9, 24, 23, 30);
+    expect(dayOfRecording(before, before + 25 * 3_600_000)).toBe(2);
+  });
 });
 
 describe('chooseInvitation', () => {
