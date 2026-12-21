@@ -20,6 +20,7 @@ import {
 } from '@mirror/core';
 import { allFacts, type MirrorDB, observationsBetween, practiceZone } from './db.ts';
 import {
+  newPractice,
   openMonth,
   type PracticeSecret,
   practiceOrg,
@@ -36,7 +37,7 @@ export interface Membership extends PracticeSecret {
   role: 'owner' | 'member';
   /** Only time recorded from here on counts towards the practice. */
   joinedAt: number;
-  /** The owner closed the practice or started it again: nothing more is added. */
+  /** The owner closed the practice or gave it a new code: nothing more is added until a new code. */
   closed?: boolean;
   /** The person has read the notice shown when this Mirror joined. */
   noticeSeen?: boolean;
@@ -85,29 +86,71 @@ export async function notePracticeClient(
   orgCode: string,
 ): Promise<void> {
   const member = await membership(db);
-  if (!member || member.closed) return;
+  if (!member) return;
   const keys = await practiceKeys(db);
   if (keys.has(orgKey)) return;
   keys.set(orgKey, await practiceOrg(member, provider, orgCode));
   await db.put('meta', Object.fromEntries(keys), 'practiceOrgs');
 }
 
-/** Joins a practice. The owner's Mirror joins the practice it has just made. */
+/**
+ * Joins a practice. The owner's Mirror joins the practice it has just made. A new code for the
+ * practice this Mirror is already in carries on from where it was: it keeps its join date and
+ * client keys, and adds its time to the new code's months afresh.
+ */
 export async function joinPractice(
   db: MirrorDB,
   secret: PracticeSecret,
   role: Membership['role'],
   now: number,
-): Promise<void> {
+): Promise<'joined' | 'continued' | 'already'> {
+  const { id, key, salt } = secret;
+  const current = await membership(db);
+  const sameKey = current?.id === id && current.key === key;
+  // Pasting the same code again changes nothing: starting over would add the same time twice.
+  if (sameKey) return 'already';
+  const continued = current?.salt === salt;
+  const tx = db.transaction('meta', 'readwrite');
+  const writes: Promise<unknown>[] = [
+    tx.store.delete('practiceAdded'),
+    tx.store.delete('practiceSync'),
+  ];
+  if (continued && current) {
+    writes.push(tx.store.put({ ...current, id, key, salt, closed: false }, 'practice'));
+  } else {
+    writes.push(
+      tx.store.put(
+        { id, key, salt, role, joinedAt: now, noticeSeen: role === 'owner' },
+        'practice',
+      ),
+      tx.store.delete('practiceOrgs'),
+      tx.store.delete('practiceView'),
+    );
+  }
+  await Promise.all([...writes, tx.done]);
+  return continued ? 'continued' : 'joined';
+}
+
+/**
+ * Owner only: gives the practice a new code, for when the old one has reached someone it should
+ * not have. The old code's months are removed from the server, so nobody with it can read or add
+ * any more. Clients keep their keys, so the owner's earlier months still match. Each other Mirror
+ * stops at its next turn and carries on once given the new code; until then its time is missing
+ * from the total.
+ */
+export async function renewPractice(db: MirrorDB, transport: PracticeTransport): Promise<boolean> {
+  const member = await membership(db);
+  if (member?.role !== 'owner' || member.closed) return false;
+  if (!(await transport.close(member.id, await writeToken(member)))) return false;
+  const fresh = newPractice(member.salt);
   const tx = db.transaction('meta', 'readwrite');
   await Promise.all([
-    tx.store.put({ ...secret, role, joinedAt: now, noticeSeen: role === 'owner' }, 'practice'),
-    tx.store.delete('practiceOrgs'),
+    tx.store.put({ ...member, id: fresh.id, key: fresh.key }, 'practice'),
     tx.store.delete('practiceAdded'),
-    tx.store.delete('practiceView'),
     tx.store.delete('practiceSync'),
     tx.done,
   ]);
+  return true;
 }
 
 export async function markNoticeSeen(db: MirrorDB): Promise<void> {

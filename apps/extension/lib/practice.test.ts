@@ -9,6 +9,7 @@ import {
   notePracticeClient,
   type PracticeTransport,
   practiceView,
+  renewPractice,
   syncPractice,
   syncStatus,
 } from './practice.ts';
@@ -206,6 +207,54 @@ describe('syncPractice', () => {
     expect(await syncPractice(member, server.transport, NOW + HOUR)).toBe(false);
     expect((await membership(member))?.closed).toBe(true);
     expect(server.months.size).toBe(0);
+  });
+
+  it('gives the practice a new code that carries on without the old one', async () => {
+    const { secret, owner, member } = await practice();
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    await syncPractice(owner, server.transport, NOW);
+    const before = await membership(member);
+
+    expect(await renewPractice(owner, server.transport)).toBe(true);
+    const renewed = await membership(owner);
+    if (!renewed) throw new Error('expected the owner to stay in the practice');
+    expect(renewed.id).not.toBe(secret.id);
+    expect(renewed.key).not.toBe(secret.key);
+    expect(renewed.salt).toBe(secret.salt);
+    // The old code's months are gone and the old code opens nothing more.
+    expect([...server.months.keys()].some((k) => k.startsWith(secret.id))).toBe(false);
+    expect(await syncPractice(member, server.transport, NOW + HOUR)).toBe(false);
+    expect((await membership(member))?.closed).toBe(true);
+
+    // Until the colleague has the new code, only the owner's time is in the total.
+    await syncPractice(owner, server.transport, NOW + HOUR);
+    expect(await total(owner)).toEqual({
+      clients: [{ bank_reconciliation: 90 * MIN }],
+      contributors: 1,
+    });
+
+    // Given the new code, the colleague carries on: same join date, same client, time added again.
+    expect(await joinPractice(member, renewed, 'member', NOW + 2 * HOUR)).toBe('continued');
+    const after = await membership(member);
+    expect(after?.joinedAt).toBe(before?.joinedAt);
+    expect(after?.closed).toBe(false);
+    expect(after?.noticeSeen).toBe(before?.noticeSeen);
+    await syncPractice(member, server.transport, NOW + 2 * HOUR);
+    await syncPractice(owner, server.transport, NOW + 2 * HOUR);
+    expect(await total(owner)).toEqual({
+      clients: [{ bank_reconciliation: 150 * MIN, sales: 30 * MIN }],
+      contributors: 2,
+    });
+  });
+
+  it('treats a code for another practice as a fresh start, and the same code as no change', async () => {
+    const { secret, member } = await practice();
+    expect(await joinPractice(member, secret, 'member', NOW)).toBe('already');
+    expect((await membership(member))?.joinedAt).toBe(DEC - HOUR);
+    expect(await joinPractice(member, newPractice(), 'member', NOW)).toBe('joined');
+    expect((await membership(member))?.joinedAt).toBe(NOW);
+    expect(await member.get('meta', 'practiceOrgs')).toBeUndefined();
   });
 
   it('leaves the total alone when a month does not open with the key', async () => {

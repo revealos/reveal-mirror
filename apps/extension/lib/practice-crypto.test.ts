@@ -15,24 +15,26 @@ describe('practice key', () => {
     const secret = newPractice();
     expect(fromBase64url(secret.id)?.length).toBe(16);
     expect(fromBase64url(secret.key)?.length).toBe(32);
+    expect(fromBase64url(secret.salt)?.length).toBe(32);
     const code = inviteCode(secret);
-    expect(code).toBe(`mirror-practice:${secret.id}.${secret.key}`);
+    expect(code).toBe(`mirror-practice:${secret.id}.${secret.key}.${secret.salt}`);
     expect(code).not.toMatch(/https?:|\/\/|#/);
     expect(parseInvite(code)).toEqual(secret);
-    expect(parseInvite(`  ${secret.id}.${secret.key}\n`)).toEqual(secret);
+    expect(parseInvite(`  ${secret.id}.${secret.key}.${secret.salt}\n`)).toEqual(secret);
   });
 
   it('refuses anything that is not an invite', () => {
-    const { id, key } = newPractice();
+    const { id, key, salt } = newPractice();
     for (const text of [
       '',
       'hello',
-      `https://revealos.com/mirror/join#${id}.${key}`,
+      `https://revealos.com/mirror/join#${id}.${key}.${salt}`,
       `mirror-practice:${id}`,
-      `${id}`,
-      `${id}.${key}.x`,
-      `${id}.${key.slice(1)}`,
-      `${id}!.${key}`,
+      `${id}.${key}`,
+      `${id}.${key}.${salt}.x`,
+      `${id}.${key.slice(1)}.${salt}`,
+      `${id}.${key}.${salt.slice(1)}`,
+      `${id}!.${key}.${salt}`,
     ]) {
       expect(parseInvite(text)).toBeNull();
     }
@@ -45,6 +47,17 @@ describe('practice key', () => {
     expect(await practiceOrg({ ...one }, 'xero', '!abc12')).toBe(a);
     expect(await practiceOrg(one, 'xero', '!abc13')).not.toBe(a);
     expect(await practiceOrg(newPractice(), 'xero', '!abc12')).not.toBe(a);
+  });
+
+  it("keeps a client's key when the practice is given a new code", async () => {
+    const one = newPractice();
+    const renewed = newPractice(one.salt);
+    expect(renewed.id).not.toBe(one.id);
+    expect(renewed.key).not.toBe(one.key);
+    expect(await practiceOrg(renewed, 'xero', '!abc12')).toBe(
+      await practiceOrg(one, 'xero', '!abc12'),
+    );
+    expect(await writeToken(renewed)).not.toBe(await writeToken(one));
   });
 
   it('derives a write token that is not the key', async () => {

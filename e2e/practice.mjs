@@ -115,7 +115,7 @@ try {
   );
   await ownerPage.waitForSelector('.practice-link input');
   const link = await ownerPage.$eval('.practice-link input', (e) => e.value);
-  assert.match(link, /^mirror-practice:[\w-]{22}\.[\w-]{43}$/);
+  assert.match(link, /^mirror-practice:[\w-]{22}\.[\w-]{43}\.[\w-]{43}$/);
   await seed(ownerPage, 'xero.ownerDevice', 90, 'bank_reconciliation');
 
   step('a colleague joins with the code and is told at once');
@@ -179,6 +179,53 @@ try {
   assert.equal(meta, '2h 15m from 2 Mirrors, added up');
   await ownerPage.screenshot({ path: join(artifacts, 'practice-dashboard.png'), fullPage: true });
 
+  const click = (page, selector, text) =>
+    page.evaluate(
+      (selector, text) =>
+        [...document.querySelectorAll(selector)].find((b) => b.textContent === text).click(),
+      selector,
+      text,
+    );
+
+  step('owner gives the practice a new code and the colleague carries on with it');
+  await ownerPage.goto(`chrome-extension://${owner.id}/settings.html`);
+  await ownerPage.waitForSelector('.practice-link');
+  await click(ownerPage, 'button', 'Give the practice a new code');
+  await ownerPage.screenshot({ path: join(artifacts, 'practice-new-code.png'), fullPage: true });
+  await click(ownerPage, '.confirm button', 'New code');
+  await ownerPage.waitForFunction(
+    (old) => {
+      const input = document.querySelector('.practice-link input');
+      return input && input.value !== old && !document.querySelector('.confirm');
+    },
+    {},
+    link,
+  );
+  const renewed = await ownerPage.$eval('.practice-link input', (e) => e.value);
+  assert.notEqual(renewed, link);
+  assert.equal(renewed.split('.')[2], link.split('.')[2], 'clients keep their keys');
+  assert.equal(months.size, 1, "the old code's month is gone; the new one holds the owner's time");
+  await click(memberPage, 'button', 'I’ve read this');
+  await click(memberPage, 'button', 'Add now');
+  await memberPage.waitForFunction(() =>
+    /gave it a new code/.test(document.querySelector('.practice-note')?.textContent),
+  );
+  await memberPage.type('.practice-join input', renewed);
+  await memberPage.click('.practice-join button');
+  await memberPage.waitForFunction(() =>
+    /carries on with the new code/.test(document.querySelector('.practice-note')?.textContent),
+  );
+  await memberPage.screenshot({ path: join(artifacts, 'practice-carried-on.png'), fullPage: true });
+  assert(!(await memberPage.$('.practice-notice')), 'no second notice for the same practice');
+  await addNow(memberPage);
+  await addNow(ownerPage);
+  await ownerPage.goto(`chrome-extension://${owner.id}/dashboard.html`);
+  await ownerPage.waitForSelector('.practice-panel');
+  assert.equal(
+    await ownerPage.$eval('.practice-panel .meta', (e) => e.textContent),
+    '2h 15m from 2 Mirrors, added up',
+  );
+
   step('owner closes the practice and the colleague stops adding');
   await ownerPage.goto(`chrome-extension://${owner.id}/settings.html`);
   await ownerPage.waitForSelector('.practice-link');
@@ -197,17 +244,10 @@ try {
   );
   assert.equal(months.size, 0, 'the total is removed');
   await memberPage.evaluate(() =>
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent === 'I’ve read this')
-      .click(),
-  );
-  await memberPage.evaluate(() =>
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add now').click(),
   );
-  await memberPage.waitForSelector('.practice-note');
-  assert.match(
-    await memberPage.$eval('.practice-note', (e) => e.textContent),
-    /closed the practice/,
+  await memberPage.waitForFunction(() =>
+    /closed the practice/.test(document.querySelector('.practice-note')?.textContent),
   );
   console.log('PASS');
 } finally {
