@@ -296,6 +296,9 @@ this.
   unrelated to the practice id, key or code, so they cannot be matched to the sealed total. The
   server keeps the figures per id and month and a hash of the token; it does not keep where the
   request came from. Reveal can read these figures: they are not sealed.
+- **What Reveal uses them for.** Reveal uses the figures to compare how long accounting tasks
+  take across practices. Anything Reveal publishes from them is combined from several practices;
+  figures for any one practice are never published.
 - **What Reveal keeps.** The figures are kept for 400 days after they were sent, and Reveal's
   export of them numbers each sharer afresh rather than by id. In a small practice, hours per
   activity still say something about the people in it, such as how long one bookkeeper spent
