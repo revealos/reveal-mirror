@@ -40,8 +40,8 @@ export interface Provider {
 
 /**
  * Kinds of application whose pages smart mode may read when the address does not say the task.
- * Email, files, banks, government services and identity checks are never read: their pages are
- * about people and money, and their task is set by the kind of application anyway.
+ * Email, files, payments, sales platforms, government services and identity checks are never
+ * read: their pages are about people and money, and their task is set by the kind of application.
  */
 export const SMART_GROUPS: ReadonlySet<AppGroup> = new Set([
   'accounting',

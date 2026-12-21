@@ -1,6 +1,6 @@
 /**
  * Applications whose addresses do not say which client is open: the tools a practice uses beside
- * its ledgers, and its email, files, banks and payment services. Each one's time counts towards
+ * its ledgers, and its email, files, payment services and sales platforms. Each one's time counts towards
  * the area of work it is for, and its settings as settings. The client is not read from them; the
  * client last worked on is suggested instead, as for any page that shows none.
  */
@@ -751,84 +751,6 @@ export const HOST_TOOLS = [
     group: 'files',
     hosts: ['app.notion.com', 'www.notion.so'],
     workflow: 'documents',
-  },
-  {
-    id: 'barclays',
-    name: 'Barclays',
-    group: 'portals',
-    hosts: ['bank.barclays.co.uk', 'iportal.barclays.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['Barclays.Net'],
-    paths: ['/olb'],
-  },
-  {
-    id: 'hsbc',
-    name: 'HSBC',
-    group: 'portals',
-    hosts: ['online-banking.business.hsbc.co.uk', 'www.secure.hsbcnet.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['HSBCnet'],
-  },
-  {
-    id: 'lloyds',
-    name: 'Lloyds',
-    group: 'portals',
-    hosts: ['cbonline.lloydsbank.com', 'onlinebusiness.lloydsbank.co.uk'],
-    workflow: 'bank_reconciliation',
-  },
-  {
-    id: 'natwest',
-    name: 'NatWest',
-    group: 'portals',
-    hosts: ['www.bankline.natwest.com', 'www.onlinebanking.natwest.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['Bankline'],
-  },
-  {
-    id: 'santander',
-    name: 'Santander',
-    group: 'portals',
-    hosts: ['business.santander.co.uk'],
-    workflow: 'bank_reconciliation',
-    paths: ['/olb'],
-  },
-  {
-    id: 'starling',
-    name: 'Starling',
-    group: 'portals',
-    hosts: ['app.starlingbank.com'],
-    workflow: 'bank_reconciliation',
-  },
-  {
-    id: 'monzo',
-    name: 'Monzo Business',
-    group: 'portals',
-    hosts: ['web.monzo.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['Monzo'],
-  },
-  {
-    id: 'tide',
-    name: 'Tide',
-    group: 'portals',
-    hosts: ['web.tide.co'],
-    workflow: 'bank_reconciliation',
-  },
-  {
-    id: 'revolut',
-    name: 'Revolut Business',
-    group: 'portals',
-    hosts: ['business.revolut.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['Revolut'],
-  },
-  {
-    id: 'amex',
-    name: 'American Express',
-    group: 'portals',
-    hosts: ['global.americanexpress.com'],
-    workflow: 'bank_reconciliation',
-    aliases: ['Amex'],
   },
   {
     id: 'shopify',

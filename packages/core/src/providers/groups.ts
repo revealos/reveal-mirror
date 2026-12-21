@@ -36,8 +36,26 @@ export const APP_GROUP_NAMES: Record<AppGroup, string> = {
   government: 'Government',
   communication: 'Email, chat and calls',
   files: 'Documents, spreadsheets and files',
-  portals: 'Banks and supplier portals',
+  portals: 'Sales platforms',
 };
+
+/**
+ * Kinds whose applications may be allowed together with one click, in one browser prompt. The
+ * others are allowed one at a time, because their pages are about people and money: a kind added
+ * later is allowed one at a time until it is listed here.
+ */
+export const GROUPS_ALLOWED_TOGETHER: ReadonlySet<AppGroup> = new Set([
+  'accounting',
+  'capture',
+  'practice',
+  'tax',
+  'review',
+  'payroll',
+  'reporting',
+  'engagement',
+  'ecommerce',
+  'time',
+]);
 
 /**
  * Said beside a kind of application whose addresses serve personal use as well as work, so the
@@ -47,6 +65,4 @@ export const APP_GROUP_NOTES: Partial<Record<AppGroup, string>> = {
   communication:
     'Personal email and chats on these addresses are counted too. Allow only those you use for work.',
   files: 'Personal files on these addresses are counted too. Allow only those you use for work.',
-  portals:
-    'Some banks, such as Barclays, NatWest and American Express, use one address for personal and business accounts, so time on your own accounts is counted too. Allow only those you use for work.',
 };

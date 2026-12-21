@@ -172,6 +172,35 @@ try {
     'a SharePoint spreadsheet counts as documents, with no client read from it',
   );
   step('Gmail and SharePoint measured, the search and the file name not kept');
+  step('Allow all: one prompt for a whole accounting kind, none for email or files');
+  const welcome = await browser.newPage();
+  await welcome.goto(`chrome-extension://${id}/welcome.html`);
+  await sleep(1_500);
+  await welcome.evaluate(() => {
+    // The browser's own prompt cannot be clicked here, so record what it would have been asked.
+    chrome.permissions.request = async (asked) => {
+      window.mirrorAsked = asked.origins;
+      return false;
+    };
+  });
+  const groupButton = async (name) => welcome.$(`section[aria-label="${name}"] .app-allow-group`);
+  assert(!(await groupButton('Email, chat and calls')), 'email is never allowed as a kind');
+  assert(!(await groupButton('Documents, spreadsheets and files')), 'nor are files');
+  assert(!(await groupButton('Payments and spend')), 'nor are payments');
+  await (await groupButton('Practice management')).click();
+  await sleep(500);
+  const asked = await welcome.evaluate(() => window.mirrorAsked);
+  assert(asked.includes('https://go.fyi.app/*'), 'FYI is in the one prompt');
+  assert(asked.includes('https://manager.brightsg.com/*'), 'so is BrightManager');
+  for (const done of ['https://*.karbonhq.com/*', 'https://*.taxdome.com/*']) {
+    assert(!asked.includes(done), `${done}, already allowed, is not asked again`);
+  }
+  assert(!asked.some((o) => o.includes('google') || o.includes('dext')), 'only that kind is asked');
+  await welcome.type('.app-search-input', 'tax');
+  await sleep(300);
+  assert(!(await groupButton('Practice management')), 'a search shows no Allow all');
+  await welcome.close();
+  step('Allow all asks for one accounting kind in one prompt; sensitive kinds have no such button');
   console.log('PASS');
 } finally {
   await browser.close();
