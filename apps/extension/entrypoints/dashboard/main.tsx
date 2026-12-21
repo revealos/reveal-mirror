@@ -707,6 +707,8 @@ function Dashboard() {
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const paused = pausedUntil !== null;
   const [confirming, setConfirming] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportNames, setExportNames] = useState(false);
   const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
   const [notice, setNotice] = useState('');
   const [previous, setPrevious] = useState<Report | null>(null);
@@ -874,9 +876,8 @@ function Dashboard() {
                 type="button"
                 className="button quiet-button"
                 disabled={report.clients.length === 0}
-                onClick={() =>
-                  download(`mirror-${monthParam(report.from, report.zone)}.csv`, reportCsv(report))
-                }
+                aria-expanded={exporting}
+                onClick={() => setExporting(!exporting)}
               >
                 Export CSV
               </button>
@@ -895,6 +896,38 @@ function Dashboard() {
               </button>
             </div>
           </div>
+
+          {exporting && (
+            <div className="export-bar">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={exportNames}
+                  onChange={(e) => setExportNames(e.target.checked)}
+                />
+                Include client names
+              </label>
+              <button
+                type="button"
+                className="small-button dark"
+                onClick={() => {
+                  download(
+                    `mirror-${monthParam(report.from, report.zone)}.csv`,
+                    reportCsv(report, exportNames),
+                  );
+                  setExporting(false);
+                }}
+              >
+                Download CSV
+              </button>
+              <button type="button" className="link" onClick={() => setExporting(false)}>
+                Cancel
+              </button>
+              <span className="export-note">
+                Fees, labour and margins are included. Once saved, the copy is yours to keep safe.
+              </span>
+            </div>
+          )}
 
           {notice && (
             <p className="notice" role="status">

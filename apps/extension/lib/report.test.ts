@@ -238,9 +238,9 @@ describe('buildReport client economics', () => {
     ]);
     const csv = reportCsv(r).trim().split('\r\n');
     expect(csv[0]).toBe(
-      'Client,Name,Software,Hours,Monthly fee (£),Fee used (£),Per hour (£),Labour cost (£),Fee less labour (£),Margin after labour (%),Coverage',
+      'Client,Software,Hours,Monthly fee (£),Fee used (£),Per hour (£),Labour cost (£),Fee less labour (£),Margin after labour (%),Coverage',
     );
-    expect(csv[1]).toBe('Client 001,,xero,10.00,300.00,300.00,30.00,200.00,100.00,33.3,Only me');
+    expect(csv[1]).toBe('Client 001,xero,10.00,300.00,300.00,30.00,200.00,100.00,33.3,Only me');
   });
 
   it('keeps the margin unavailable for time recorded on this device only', async () => {
@@ -255,7 +255,7 @@ describe('buildReport client economics', () => {
       reportCsv(await buildReport(db, nov, now))
         .trim()
         .split('\r\n')[1],
-    ).toBe('Client 001,,xero,10.00,300.00,300.00,30.00,200.00,,,This device');
+    ).toBe('Client 001,xero,10.00,300.00,300.00,30.00,200.00,,,This device');
   });
 
   it('shows no labour or margin without a cost per hour', async () => {
@@ -401,12 +401,21 @@ describe('reportCsv', () => {
     const { db, dec, now } = await seed();
     await setLabel(db, 'xero.bbb', '=HYPERLINK("x")');
     await setFee(db, 'xero.bbb', 9_000);
-    const csv = reportCsv(await buildReport(db, dec, now));
+    const csv = reportCsv(await buildReport(db, dec, now), true);
     const lines = csv.trim().split('\r\n');
+    expect(lines[0]?.startsWith('Client,Name,Software,')).toBe(true);
     expect(lines.find((l) => l.startsWith('Client 002'))).toMatch(
       /^Client 002,"'=HYPERLINK\(""x""\)",xero,1\.17,90\.00,\d+\.\d\d,\d+\.\d\d,,,,This device$/,
     );
     expect(lines).toContain('Client 001,Harbour Bakery,xero,3.00,,,,,,,This device');
+  });
+
+  it('leaves the names the person gave out unless asked', async () => {
+    const { db, dec, now } = await seed();
+    const csv = reportCsv(await buildReport(db, dec, now));
+    expect(csv).not.toContain('Harbour Bakery');
+    expect(csv.split('\r\n')[0]?.startsWith('Client,Software,')).toBe(true);
+    expect(csv).toContain('Client 001,xero,3.00,');
   });
 
   it('formats pounds', () => {

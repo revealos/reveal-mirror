@@ -409,12 +409,12 @@ export function csvCell(value: string | number | null): string {
 
 const money = (pence: number | null) => (pence === null ? null : (pence / 100).toFixed(2));
 
-/** One row per client, for a spreadsheet. */
-export function reportCsv(report: Report): string {
+/** One row per client, for a spreadsheet. Names the person gave go in only when asked for. */
+export function reportCsv(report: Report, withNames = false): string {
   const lines = [
     [
       'Client',
-      'Name',
+      ...(withNames ? ['Name'] : []),
       'Software',
       'Hours',
       'Monthly fee (£)',
@@ -427,7 +427,7 @@ export function reportCsv(report: Report): string {
     ],
     ...report.clients.map((c) => [
       c.name,
-      c.label,
+      ...(withNames ? [c.label] : []),
       c.provider,
       (c.ms / 3_600_000).toFixed(2),
       money(c.feePence),
