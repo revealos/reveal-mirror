@@ -40,6 +40,7 @@ import {
   weeklyHours,
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
+import { PROVIDER_LABELS } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -512,23 +513,4 @@ export function summaryRows(
   };
 }
 
-const PROVIDER_NAMES: Record<string, string> = {
-  xero: 'Xero',
-  freeagent: 'FreeAgent',
-  sage: 'Sage',
-  quickbooks: 'QuickBooks',
-  briefcase: 'Briefcase',
-  companies_house: 'Companies House',
-  xpm: 'Xero Practice Manager',
-  karbon: 'Karbon',
-  senta: 'IRIS Senta',
-  ignition: 'Ignition',
-  dext: 'Dext',
-  hubdoc: 'Hubdoc',
-  autoentry: 'AutoEntry',
-  fathom: 'Fathom',
-  spotlight: 'Spotlight Reporting',
-  staffology: 'Staffology',
-  brightpay: 'BrightPay Connect',
-  iris_elements: 'IRIS Elements',
-};
+const PROVIDER_NAMES = PROVIDER_LABELS;

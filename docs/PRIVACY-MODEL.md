@@ -240,6 +240,10 @@ and Settings can turn off, recognises them on this computer:
 
 - **When it runs.** Only on an allowed application's page whose address and layout do not say
   which task it is, once per page, a few seconds after it opens.
+- **Where it never runs.** On email, chat and calls; documents, spreadsheets and files; banks
+  and supplier portals; government services; and identity and AML checks, whatever is allowed.
+  Their pages are about people and money, so they are never read; their task comes from the kind
+  of application instead.
 - **What it reads.** The same short interface labels the page reader in
   `packages/core/src/predict` keeps: headings, menu items, buttons and the address with every
   identifier replaced. Labels that look like names, amounts, email addresses or identifiers are

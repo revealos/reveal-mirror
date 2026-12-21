@@ -1,23 +1,17 @@
-/** Accounting applications Mirror can observe. */
+import type { HostToolId } from './providers/byhost.ts';
+
+/** Applications Mirror can observe: those with their own address rules, then those read by host. */
 export type ProviderId =
   | 'xero'
   | 'freeagent'
   | 'sage'
   | 'quickbooks'
-  | 'briefcase'
   | 'companies_house'
   | 'ignition'
   | 'senta'
   | 'xpm'
   | 'karbon'
-  | 'dext'
-  | 'hubdoc'
-  | 'autoentry'
-  | 'fathom'
-  | 'spotlight'
-  | 'staffology'
-  | 'brightpay'
-  | 'iris_elements';
+  | HostToolId;
 
 /** Coarse category of accounting work, derived from where the user is in a provider. */
 export type WorkflowId =
@@ -34,6 +28,12 @@ export type WorkflowId =
   | 'filing'
   /** The practice's own work about a client: jobs, deadlines, proposals, time and billing. */
   | 'practice'
+  /** Anti-money-laundering and identity checks on a client. */
+  | 'compliance'
+  /** Email, chat and calls. */
+  | 'communication'
+  /** Spreadsheets, documents and files outside the accounting applications. */
+  | 'documents'
   | 'other';
 
 /**
