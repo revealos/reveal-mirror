@@ -47,6 +47,3 @@ export function allowApps(providers: readonly Provider[]): Promise<boolean> {
 export function removeApp(provider: Provider): Promise<boolean> {
   return browser.permissions.remove({ origins: [...provider.origins] });
 }
-
-/** Every site Mirror may be allowed on, for finding open tabs of any allowed application. */
-export const APP_ORIGINS: readonly string[] = PROVIDERS.flatMap((p) => p.origins);

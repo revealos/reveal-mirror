@@ -1,4 +1,5 @@
 import { type ProviderId, QUICKBOOKS_HOSTS, SAGE_HOSTS, XERO_HOSTS } from '@mirror/core';
+import { allowedAt } from './apps.ts';
 import type { Message } from './messages.ts';
 
 /**
@@ -22,9 +23,41 @@ export const READERS: readonly Reader[] = [
 ];
 
 /**
- * Makes the registered readers match what is allowed now. Call it whenever Mirror starts and
- * whenever the person allows or removes a site, one call at a time. A site allowed since the last
- * call is also read in tabs already open, and readers in tabs on a site no longer allowed stop.
+ * Asks the reader in a tab to report again, and starts one if none answers. The browser starts a
+ * reader only when a page loads: not in a page already open when its site was allowed or Mirror
+ * was switched on, nor in one brought back with the Back button.
+ */
+async function askReader(tabId: number, { file }: Reader): Promise<void> {
+  const message: Message = { type: 'report-org' };
+  const answer: unknown = await browser.tabs.sendMessage(tabId, message).catch(() => null);
+  if (answer === true) return;
+  // If the browser starts one as well, the newer stops the older. A tab that is closing or showing
+  // an error page cannot be read, and need not be.
+  await browser.scripting
+    .executeScript({ target: { tabId }, files: [file] })
+    .catch(() => undefined);
+}
+
+/**
+ * Checks the page now showing in a tab. On an allowed site its reader reports, and is started if
+ * it is not running. Anywhere else a reader still there stops: a page brought back with the Back
+ * button was not told when its site was removed.
+ */
+export async function checkReader(tabId: number, address: string | undefined): Promise<void> {
+  if (address && (await allowedAt(address))) {
+    const site = `https://${new URL(address).hostname}/*`;
+    const reader = READERS.find((r) => r.sites.includes(site));
+    if (reader) await askReader(tabId, reader);
+    return;
+  }
+  const message: Message = { type: 'allowed-sites', sites: [] };
+  await browser.tabs.sendMessage(tabId, message).catch(() => undefined);
+}
+
+/**
+ * Makes the readers match what is allowed now: registered for those sites, running in tabs already
+ * open on them, and stopped everywhere else. Call it whenever Mirror starts and whenever the person
+ * allows or removes a site, one call at a time.
  */
 export async function syncReaders(): Promise<void> {
   const registered = new Map(
@@ -42,28 +75,22 @@ export async function syncReaders(): Promise<void> {
       if (current) await browser.scripting.unregisterContentScripts({ ids: [id] });
       continue;
     }
-    const added = wanted.filter((site) => !current?.includes(site));
-    if (current && added.length === 0 && current.length === wanted.length) continue;
-    if (current) {
-      await browser.scripting.updateContentScripts([{ id, matches: wanted }]);
-    } else {
+    if (!current) {
       await browser.scripting.registerContentScripts([
         { id, matches: wanted, js: [file], runAt: 'document_idle' },
       ]);
-    }
-    if (added.length === 0) continue;
-    for (const tab of await browser.tabs.query({ url: added })) {
-      if (tab.id === undefined) continue;
-      // A tab that is closing or showing an error page cannot be read, and need not be.
-      browser.scripting
-        .executeScript({ target: { tabId: tab.id }, files: [file] })
-        .catch(() => undefined);
+    } else if (current.length !== wanted.length || wanted.some((s) => !current.includes(s))) {
+      await browser.scripting.updateContentScripts([{ id, matches: wanted }]);
     }
   }
   // Every tab is told, because Mirror cannot see which tabs are on a site it is not allowed on.
   const message: Message = { type: 'allowed-sites', sites: allowed };
   for (const tab of await browser.tabs.query({})) {
     if (tab.id !== undefined) browser.tabs.sendMessage(tab.id, message).catch(() => undefined);
+  }
+  if (allowed.length === 0) return;
+  for (const tab of await browser.tabs.query({ url: allowed })) {
+    if (tab.id !== undefined) checkReader(tab.id, tab.url).catch(() => undefined);
   }
 }
 

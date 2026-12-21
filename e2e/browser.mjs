@@ -21,6 +21,8 @@ export async function launch(args = [], path = extensionPath) {
     headless: !process.env.HEADFUL,
     pipe: true,
     enableExtensions: true,
+    // As in ordinary use, the Back button brings a page back as it was, scripts and all.
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
     args: [
       ...args,
       '--no-first-run',

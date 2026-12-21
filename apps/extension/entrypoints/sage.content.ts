@@ -33,9 +33,12 @@ export default defineContentScript({
     report();
     // Sage changes some pages without reloading, so check again every few seconds while open.
     ctx.setInterval(() => report(), 3000);
-    const listen = (message: unknown) => {
+    const listen = (message: unknown, _: unknown, answer: (running: boolean) => void) => {
       if (mustStop(message, location.host)) ctx.notifyInvalidated();
-      else if ((message as { type?: string } | null)?.type === 'report-org') report(true);
+      else if ((message as { type?: string } | null)?.type === 'report-org') {
+        answer(true);
+        report(true);
+      }
     };
     browser.runtime.onMessage.addListener(listen);
     ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
