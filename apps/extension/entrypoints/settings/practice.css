@@ -20,9 +20,12 @@
 .practice-join label,
 .practice-link {
   display: grid;
-  flex: 1 1 320px;
   gap: 6px;
   font-size: 13px;
+}
+
+.practice-join label {
+  flex: 1 1 320px;
 }
 
 .practice-join input,
@@ -61,4 +64,10 @@
 
 .practice-notice .small-button {
   justify-self: start;
+}
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
 }

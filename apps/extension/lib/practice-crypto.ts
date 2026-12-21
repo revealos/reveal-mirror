@@ -4,6 +4,9 @@
  * web address on purpose: a key in a link would end up wherever links go, such as browser
  * history, mail scanners and any script on the page it opened. Reveal's server sees only the
  * practice id, a write token derived from the key, and encrypted months it cannot read.
+ *
+ * Clients are keyed with a separate client salt that stays the same when the owner gives the
+ * practice a new code, so a client keeps its key across codes. The salt alone opens nothing.
  */
 
 const ID_BYTES = 16;
@@ -33,36 +36,44 @@ export function fromBase64url(text: string): Uint8Array | null {
 export interface PracticeSecret {
   /** Random, 128 bits. Names the practice to the server and nothing else. */
   id: string;
-  /** Random, 256 bits. Never sent anywhere. */
+  /** Random, 256 bits. Seals the months and proves the right to write. Never sent anywhere. */
   key: string;
+  /** Random, 256 bits. Keys clients, and is kept when the practice is given a new code. */
+  salt: string;
 }
 
-export function newPractice(): PracticeSecret {
-  return {
-    id: toBase64url(crypto.getRandomValues(new Uint8Array(ID_BYTES))),
-    key: toBase64url(crypto.getRandomValues(new Uint8Array(KEY_BYTES))),
-  };
+function random(bytes: number): string {
+  return toBase64url(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
+/** A new practice, or, given the current client salt, a new code for the same practice. */
+export function newPractice(salt?: string): PracticeSecret {
+  return { id: random(ID_BYTES), key: random(KEY_BYTES), salt: salt ?? random(KEY_BYTES) };
 }
 
 export function inviteCode(secret: PracticeSecret): string {
-  return `${INVITE_PREFIX}${secret.id}.${secret.key}`;
+  return `${INVITE_PREFIX}${secret.id}.${secret.key}.${secret.salt}`;
 }
 
 /** Reads an invite code, with or without its prefix. Null when it is not one. */
 export function parseInvite(text: string): PracticeSecret | null {
   const trimmed = text.trim();
   const code = trimmed.startsWith(INVITE_PREFIX) ? trimmed.slice(INVITE_PREFIX.length) : trimmed;
-  const [id, key, ...rest] = code.split('.');
-  if (!id || !key || rest.length) return null;
-  if (fromBase64url(id)?.length !== ID_BYTES || fromBase64url(key)?.length !== KEY_BYTES)
+  const [id, key, salt, ...rest] = code.split('.');
+  if (!id || !key || !salt || rest.length) return null;
+  if (
+    fromBase64url(id)?.length !== ID_BYTES ||
+    fromBase64url(key)?.length !== KEY_BYTES ||
+    fromBase64url(salt)?.length !== KEY_BYTES
+  )
     return null;
-  return { id, key };
+  return { id, key, salt };
 }
 
-async function hmac(secret: PracticeSecret, purpose: string, data: string): Promise<Uint8Array> {
+async function hmacWith(raw: string, purpose: string, data: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     'raw',
-    fromBase64url(secret.key) as BufferSource,
+    fromBase64url(raw) as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
@@ -72,16 +83,20 @@ async function hmac(secret: PracticeSecret, purpose: string, data: string): Prom
   );
 }
 
+function hmac(secret: PracticeSecret, purpose: string, data: string): Promise<Uint8Array> {
+  return hmacWith(secret.key, purpose, data);
+}
+
 /**
  * The same client's key on every Mirror in the practice, such as `xero.k3Jd…`. Device keys differ
  * from Mirror to Mirror, so the practice total needs one of its own.
  */
 export async function practiceOrg(
-  secret: PracticeSecret,
+  secret: Pick<PracticeSecret, 'salt'>,
   provider: string,
   orgCode: string,
 ): Promise<string> {
-  const mac = await hmac(secret, 'org', `${provider}\u0000${orgCode}`);
+  const mac = await hmacWith(secret.salt, 'org', `${provider}\u0000${orgCode}`);
   return `${provider}.${toBase64url(mac.slice(0, ORG_BYTES))}`;
 }
 

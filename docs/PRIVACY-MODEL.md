@@ -110,9 +110,9 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
     not measured. With a start time, it takes the place of any measured time in the same span;
   - a reason a client's work was returned to, which adds no time.
 - Time budgets you set for a client: hours a week or a month.
-- In a practice (see below): the practice id and key, whether this Mirror runs the practice or
-  joined it, and when it joined; for each client seen since joining, the client's practice key
-  beside its device key; and, for the month so far and last month, the time this Mirror has
+- In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
+  practice or joined it, and when it joined; for each client seen since joining, the client's
+  practice key beside its device key; and, for the month so far and last month, the time this Mirror has
   added to the practice total, so that only the difference is added each day. On the owner's
   Mirror only, the practice's months as last read, for six months. On other Mirrors, the
   owner's names for clients, shown where you have not named a client yourself.
@@ -238,8 +238,10 @@ the practice. Nothing changes for anyone until the owner starts a practice.
 - **What the total holds.** Time per client and activity for the practice as a whole, a count of
   how many Mirrors have added to that month, and the owner's names for clients. No per-person
   figure is kept anywhere: not on any computer, not on the server, not in the total. Clients are
-  keyed by a value made from the practice key and the organisation's code, so the same client
-  matches on every computer in the practice and means nothing outside it.
+  keyed by a value made from the organisation's code and a client salt that travels in the
+  invite code, so the same client matches on every computer in the practice and means nothing
+  outside it. The salt stays the same when the practice is given a new code; on its own it
+  opens nothing.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
   adds to it, but only the owner's dashboard shows the total; other Mirrors keep only the
   owner's names for clients from it. Anyone given the code could read the total, so it should
@@ -262,6 +264,12 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   service's code is in `apps/requests`.
 - **Requests.** Each daily turn, each "Add now" and closing the practice are listed in Settings
   with the requests to Reveal, for 90 days.
+- **A new code.** If the code reaches someone it should not have, the owner can give the
+  practice a new code. The server removes the months held under the old code and refuses
+  anything more for it, so the old code can no longer read or add to the total. Each other
+  Mirror stops adding at its next turn and carries on, keeping its join date, once someone
+  pastes the new code into its Settings; until then its time is missing from this month's and
+  last month's total. Earlier months the owner's Mirror has already read stay on it.
 - **Closing and deleting.** When the owner closes the practice, the server removes its months
   and refuses anything more for that practice, and each Mirror stops adding at its next turn.
   Delete everything on any computer removes what is held there, including the practice key;

@@ -7,6 +7,7 @@ import {
   type Membership,
   markNoticeSeen,
   membership,
+  renewPractice,
   type SyncStatus,
   syncPractice,
   syncStatus,
@@ -34,7 +35,9 @@ function JoinForm({ onJoin }: { onJoin: (text: string) => Promise<boolean> }) {
       className="practice-join"
       onSubmit={async (e) => {
         e.preventDefault();
-        setWrong(!(await onJoin(text)));
+        const ok = await onJoin(text);
+        setWrong(!ok);
+        if (ok) setText('');
       }}
     >
       <label>
@@ -68,7 +71,8 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'close' | 'renew' | null>(null);
+  const [joined, setJoined] = useState<'continued' | 'already' | null>(null);
 
   const refresh = useCallback(async () => {
     const d = await db();
@@ -95,7 +99,8 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
       <>
         {member?.closed && (
           <p className="practice-note">
-            The practice owner closed the practice, so this Mirror no longer adds to it.
+            The practice owner closed the practice or gave it a new code, so this Mirror no longer
+            adds to it. If the owner has given you a new code, paste it below to carry on.
           </p>
         )}
         <p className="practice-lede">
@@ -122,7 +127,8 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
           onJoin={async (text) => {
             const secret = parseInvite(text);
             if (!secret) return false;
-            await joinPractice(await db(), secret, 'member', Date.now());
+            const result = await joinPractice(await db(), secret, 'member', Date.now());
+            setJoined(result === 'joined' ? null : result);
             await changed();
             await refresh();
             return true;
@@ -143,6 +149,13 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
 
   return (
     <>
+      {joined && (
+        <p className="practice-note" role="status">
+          {joined === 'continued'
+            ? 'This Mirror carries on with the new code. Its time is added again at its next turn, or now with Add now.'
+            : 'This Mirror is already part of this practice.'}
+        </p>
+      )}
       {member.role === 'member' && !member.noticeSeen && (
         <div className="practice-notice" role="status">
           <strong>This Mirror is now part of your practice.</strong>
@@ -208,7 +221,40 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             In a practice of two, you can work out the other person’s time by taking away your own.
             Mirror shows the total as it is rather than hiding small numbers.
           </p>
-          {confirming ? (
+          {confirming === 'renew' && (
+            <div className="confirm">
+              <span>
+                Give the practice a new code? Use this if the code has reached someone it should not
+                have. The current code stops working and its total is removed from Reveal’s server.
+                Each other computer stops adding until it is given the new code; until then its time
+                is missing from this month’s and last month’s total.
+              </span>
+              <button
+                type="button"
+                className="small-button dark"
+                onClick={async () => {
+                  const d = await db();
+                  setBusy(true);
+                  const ok = await logged(d, 'New practice code', () =>
+                    renewPractice(d, practiceServer),
+                  );
+                  if (ok) await logged(d, WHAT, () => syncPractice(d, practiceServer, Date.now()));
+                  setBusy(false);
+                  setConfirming(null);
+                  setCopied(false);
+                  await changed();
+                  await refresh();
+                  onLog();
+                }}
+              >
+                New code
+              </button>
+              <button type="button" className="link" onClick={() => setConfirming(null)}>
+                Keep this code
+              </button>
+            </div>
+          )}
+          {confirming === 'close' && (
             <div className="confirm">
               <span>
                 Close the practice? The total is removed from Reveal’s server and the other Mirrors
@@ -220,7 +266,7 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
                 onClick={async () => {
                   const d = await db();
                   await logged(d, 'Close the practice', () => closePractice(d, practiceServer));
-                  setConfirming(false);
+                  setConfirming(null);
                   await changed();
                   await refresh();
                   onLog();
@@ -228,14 +274,20 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
               >
                 Close it
               </button>
-              <button type="button" className="link" onClick={() => setConfirming(false)}>
+              <button type="button" className="link" onClick={() => setConfirming(null)}>
                 Keep it
               </button>
             </div>
-          ) : (
-            <button type="button" className="link danger" onClick={() => setConfirming(true)}>
-              Close the practice
-            </button>
+          )}
+          {!confirming && (
+            <div className="practice-actions">
+              <button type="button" className="link" onClick={() => setConfirming('renew')}>
+                Give the practice a new code
+              </button>
+              <button type="button" className="link danger" onClick={() => setConfirming('close')}>
+                Close the practice
+              </button>
+            </div>
           )}
         </>
       )}
