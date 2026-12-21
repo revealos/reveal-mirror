@@ -9,7 +9,15 @@ export type ProviderId =
   | 'ignition'
   | 'senta'
   | 'xpm'
-  | 'karbon';
+  | 'karbon'
+  | 'dext'
+  | 'hubdoc'
+  | 'autoentry'
+  | 'fathom'
+  | 'spotlight'
+  | 'staffology'
+  | 'brightpay'
+  | 'iris_elements';
 
 /** Coarse category of accounting work, derived from where the user is in a provider. */
 export type WorkflowId =

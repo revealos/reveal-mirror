@@ -1,4 +1,5 @@
 import type { ProviderId, WorkflowId } from '../types.ts';
+import { classifyHostTool, HOST_TOOLS } from './byhost.ts';
 import { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './companieshouse.ts';
 import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
 import {
@@ -65,6 +66,17 @@ export const PROVIDERS: readonly Provider[] = [
     origins: hostOrigins(IGNITION_HOSTS),
     classify: classifyIgnition,
   },
+  ...HOST_TOOLS.map(
+    (tool): Provider => ({
+      id: tool.id,
+      name: tool.name,
+      origins: hostOrigins(tool.hosts),
+      classify: (loc) => {
+        const page = classifyHostTool(loc);
+        return page?.id === tool.id ? { orgCode: null, workflow: page.workflow } : null;
+      },
+    }),
+  ),
 ];
 
 /** The application, business and task for a page address, or null when Mirror does not measure it. */

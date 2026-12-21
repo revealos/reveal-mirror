@@ -102,13 +102,38 @@ describe('sageBusinessIdFromHref', () => {
   });
 });
 
+/** The sites the providers run on; Mirror asks for nothing outside them. */
+const OWN_DOMAINS = [
+  'xero.com',
+  'intuit.com',
+  'sage.com',
+  'sageone.com',
+  'freeagent.com',
+  'company-information.service.gov.uk',
+  'companieshouse.gov.uk',
+  'karbonhq.com',
+  'senta.co',
+  'ignitionapp.com',
+  'dext.com',
+  'hubdoc.com',
+  'autoentry.com',
+  'fathomhq.com',
+  'spotlightreporting.com',
+  'staffology.co.uk',
+  'brightpay.cloud',
+  'iris.co.uk',
+  'briefcase.so',
+];
+
 describe('PROVIDERS', () => {
   it('asks only for the providers’ own sites', () => {
     for (const p of PROVIDERS) {
       for (const origin of p.origins) {
-        expect(origin).toMatch(
-          /^https:\/\/[a-z0-9.*-]+\.((xero|intuit|sage|sageone|freeagent|karbonhq|ignitionapp)\.com|senta\.co|companieshouse\.gov\.uk|company-information\.service\.gov\.uk)\/\*$/,
-        );
+        const host = /^https:\/\/([a-z0-9.*-]+)\/\*$/.exec(origin)?.[1] ?? '';
+        expect(
+          OWN_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`)),
+          origin,
+        ).toBe(true);
       }
     }
   });
@@ -211,5 +236,37 @@ describe('practice tools', () => {
       expect(at(url)).toBeNull();
     }
     expect(at('https://go.xero.com/app/!xkcd1/dashboard')?.provider).toBe('xero');
+  });
+});
+
+describe('tools read by host alone', () => {
+  it.each([
+    ['https://app.dext.com/costs/inbox', 'dext', 'purchases'],
+    ['https://app.hubdoc.com/documents', 'hubdoc', 'purchases'],
+    ['https://data.autoentry.com/purchases', 'autoentry', 'purchases'],
+    ['https://app.fathomhq.com/analysis', 'fathom', 'reporting'],
+    ['https://go.spotlightreporting.com/Dashboard', 'spotlight', 'reporting'],
+    ['https://app.staffology.co.uk/home/dashboard', 'staffology', 'payroll'],
+    ['https://brightpay.cloud/employers', 'brightpay', 'payroll'],
+    ['https://elements.iris.co.uk/clients', 'iris_elements', 'other'],
+    ['https://app.briefcase.so/tasks', 'briefcase', 'other'],
+    ['https://app.dext.com/practice/settings', 'dext', 'settings'],
+  ])('reads %s as %s, %s, with no client', (url, provider, workflow) => {
+    expect(at(url)).toEqual({ provider, orgCode: null, workflow });
+  });
+
+  it('does not count signing in or up, or the tools’ own sites', () => {
+    for (const url of [
+      'https://app.dext.com/sign/in',
+      'https://app.dext.com/signups',
+      'https://data.autoentry.com/login2',
+      'https://go.spotlightreporting.com/Member/Login',
+      'https://app.fathomhq.com/signup',
+      'https://dext.com/uk',
+      'https://www.fathomhq.com/',
+      'https://client.brightpay.com/',
+    ]) {
+      expect(at(url)).toBeNull();
+    }
   });
 });

@@ -13,6 +13,8 @@ const TEST_HOSTS = [
   'https://*.senta.co/*',
   'https://practicemanager.xero.com/*',
   'https://*.karbonhq.com/*',
+  'https://app.dext.com/*',
+  'https://app.staffology.co.uk/*',
 ];
 
 // 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
@@ -67,6 +69,14 @@ export default defineConfig({
       'https://*.karbonhq.com/*',
       'https://*.senta.co/*',
       'https://go.ignitionapp.com/*',
+      'https://app.dext.com/*',
+      'https://app.hubdoc.com/*',
+      'https://data.autoentry.com/*',
+      'https://app.fathomhq.com/*',
+      'https://go.spotlightreporting.com/*',
+      'https://app.staffology.co.uk/*',
+      'https://brightpay.cloud/*',
+      'https://elements.iris.co.uk/*',
     ],
     ...(e2e ? { host_permissions: TEST_HOSTS } : {}),
     // Extension pages may contact one address, and only the request form uses it. The browser

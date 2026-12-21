@@ -6,7 +6,14 @@ import { launch, sleep, step } from './browser.mjs';
 import { startFakeXero } from './fake-xero.mjs';
 
 const CH = 'find-and-update.company-information.service.gov.uk';
-const HOSTS = [CH, 'go.ignitionapp.com', 'harbour.senta.co', 'app2.karbonhq.com'];
+const HOSTS = [
+  CH,
+  'go.ignitionapp.com',
+  'harbour.senta.co',
+  'app2.karbonhq.com',
+  'app.dext.com',
+  'app.staffology.co.uk',
+];
 
 const { server, port } = await startFakeXero();
 const { browser, id } = await launch([
@@ -39,6 +46,14 @@ try {
   });
   await sleep(6_000);
 
+  step('Dext and Staffology: the area of work from the application, no client read');
+  await tab.goto('https://app.dext.com/sign/in');
+  await sleep(4_000);
+  await tab.goto('https://app.dext.com/costs/inbox');
+  await sleep(6_000);
+  await tab.goto('https://app.staffology.co.uk/home/dashboard');
+  await sleep(6_000);
+
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   const observations = await popup.evaluate(
@@ -63,6 +78,11 @@ try {
     'KWfygPgepa',
     '4xT9kQ2mWz',
     'contacts',
+    'costs',
+    'inbox',
+    'dext.com',
+    'staffology.co.uk',
+    'home/dashboard',
   ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
@@ -87,6 +107,17 @@ try {
   assert(karbon.length >= 2, 'Karbon is classified again when the part after # changes');
   assert(!karbon[0].orgKey && karbon.at(-1).orgKey, 'the client comes from the # route');
   step('Ignition, Senta and Karbon measured as practice work, clients hashed');
+
+  const dext = of('dext');
+  assert(
+    dext.length >= 1 && dext.every((o) => o.workflow === 'purchases' && !o.orgKey),
+    'Dext counts as purchases with no client read, and its sign-in page not at all',
+  );
+  assert(
+    of('staffology').some((o) => o.workflow === 'payroll' && !o.orgKey),
+    'Staffology counts as payroll with no client read',
+  );
+  step('Dext and Staffology measured by application, with no client read');
   console.log('PASS');
 } finally {
   await browser.close();
