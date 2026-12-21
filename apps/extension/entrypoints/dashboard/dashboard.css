@@ -352,6 +352,11 @@ a:hover,
   white-space: nowrap;
 }
 
+/* A heading over figures reads like the other headings. */
+.table thead .num {
+  font-size: 11px;
+}
+
 .table .rate {
   font-size: 14px;
 }
@@ -648,7 +653,7 @@ a:hover,
 
 .state-select {
   width: 100%;
-  max-width: 190px;
+  max-width: 220px;
   height: 30px;
   padding: 0 6px;
   border: 1px solid #c8c7c0;
@@ -667,8 +672,124 @@ a:hover,
   margin-top: 18px;
 }
 
+/* Status has the most to show, so it gets the most room. The table answers to its own width. */
+.work-card {
+  container-type: inline-size;
+}
+
+@container (width > 760px) {
+  .work-table th:nth-child(1),
+  .work-table th:nth-child(6) {
+    width: 25%;
+  }
+
+  .work-table th:nth-child(2) {
+    width: 17%;
+  }
+
+  .work-table th:nth-child(3) {
+    width: 14%;
+  }
+
+  .work-table th:nth-child(4) {
+    width: 9%;
+  }
+
+  .work-table th:nth-child(5) {
+    width: 10%;
+  }
+
+  .work-table .status-cell {
+    min-width: 220px;
+    padding-left: 20px;
+  }
+
+  .work-table .asking > * {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+}
+
+.work-table tbody th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+
+.work-table .dates {
+  white-space: nowrap;
+}
+
+.work-table .num .client-sub {
+  white-space: normal;
+}
+
+/* Too narrow for six columns: Status takes a line of its own under the client. */
+@container (width <= 760px) {
+  .work-table,
+  .work-table thead,
+  .work-table tbody {
+    display: block;
+  }
+
+  .work-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 28fr) minmax(0, 23fr) minmax(0, 22fr) 72px minmax(0, 14fr);
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding: 14px 0;
+  }
+
+  .work-table thead tr {
+    border-top: 0;
+    padding: 0 0 12px;
+  }
+
+  .work-table tr > * {
+    border-top: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .work-table .status-cell {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+    padding-left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .work-table .status-cell::before {
+    content: "Status";
+    width: 48px;
+    font: 500 11px / 1 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mute);
+  }
+
+  .work-table thead .status-cell {
+    display: none;
+  }
+
+  .work-table .state-select {
+    width: 200px;
+  }
+
+  /* A question starts in line with the box it is about. */
+  .work-table .ask {
+    flex-basis: 100%;
+    margin-top: 0;
+    padding-left: 60px;
+  }
+
+  .work-table .ask span {
+    flex-basis: auto;
+  }
+}
+
 .ask {
-  margin-top: 6px;
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;

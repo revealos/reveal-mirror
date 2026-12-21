@@ -113,6 +113,55 @@ function sample(now) {
   };
 }
 
+/** Runs in the page: whatever is cut off, wrapped or out of line in the table of work. */
+function workTableFaults() {
+  const faults = [];
+  if (document.documentElement.scrollWidth > window.innerWidth) {
+    const wide = [...document.querySelectorAll('.page *')].findLast(
+      (e) => e.getBoundingClientRect().right > window.innerWidth,
+    );
+    faults.push(`page scrolls sideways, from "${wide?.textContent.slice(0, 40)}"`);
+  }
+  const card = document.querySelector('.work-panel .card').getBoundingClientRect();
+  const table = document.querySelector('.work-panel table');
+  const lines = (node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].filter((r) => r.width > 0);
+  };
+  const rowsOf = (node) => new Set(lines(node).map((r) => Math.round(r.top))).size;
+  for (const cell of table.querySelectorAll('th, td')) {
+    const box = cell.getBoundingClientRect();
+    if (box.width === 0) continue;
+    const out = lines(cell).some(
+      (l) => l.left < box.left - 1 || l.right > box.right + 1 || l.right > card.right - 20,
+    );
+    if (out) faults.push(`"${cell.textContent}" runs out of its cell`);
+  }
+  const sizes = new Set(
+    [...table.querySelectorAll('thead th')].map((e) => getComputedStyle(e).fontSize),
+  );
+  if (sizes.size > 1) faults.push(`headings drawn at ${[...sizes].join(' and ')}`);
+  for (const row of table.querySelectorAll('tbody tr')) {
+    const dates = row.children[2];
+    if (rowsOf(dates) > 1) faults.push(`dates "${dates.textContent}" on more than one line`);
+    const question = row.querySelector('.ask span');
+    if (question && rowsOf(question) > 2) {
+      faults.push(`question "${question.textContent}" on more than two lines`);
+    }
+  }
+  // A closed list cuts its words short without saying so, so each status has to fit by the arrow.
+  const pen = document.createElement('canvas').getContext('2d');
+  for (const select of table.querySelectorAll('select')) {
+    pen.font = getComputedStyle(select).font;
+    for (const option of select.options) {
+      const need = pen.measureText(option.text).width + 34;
+      if (need > select.clientWidth) faults.push(`status "${option.text}" is cut off`);
+    }
+  }
+  return [...new Set(faults)];
+}
+
 const { browser, id } = await launch();
 try {
   const page = await browser.newPage();
@@ -334,6 +383,60 @@ try {
     ),
   );
   await week.close();
+
+  step('the table of work, with every status, a question and a long name, in four widths');
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('mirror');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('clients', 'readwrite');
+          const store = tx.objectStore('clients');
+          const all = store.getAll();
+          all.onsuccess = () => {
+            for (const c of all.result) {
+              store.put({
+                ...c,
+                label: 'Featherstonehaugh Agricultural Engineering (Holdings) Ltd',
+              });
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await page.waitForSelector('.work-panel tbody tr');
+  await page.click('.work-panel .link.end');
+  await page.waitForFunction(() => document.querySelectorAll('.work-panel tbody tr').length > 12);
+  assert((await page.$$('.work-panel .ask')).length > 0, 'a question is showing');
+  const states = await page.$eval('.work-panel select', (s) =>
+    [...s.options].map((o) => o.value).filter(Boolean),
+  );
+  for (const state of states) {
+    const unmarked = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('.work-panel tbody tr select')].find(
+        (s) => s.value === '' && !s.parentElement.querySelector('.ask'),
+      ),
+    );
+    await unmarked.select(state);
+    await page.waitForFunction(
+      (v) => [...document.querySelectorAll('.work-panel select')].some((s) => s.value === v),
+      {},
+      state,
+    );
+  }
+  const faults = [];
+  for (const width of [620, 900, 1100, 1336]) {
+    await page.setViewport({ width, height: 1000, deviceScaleFactor: 1 });
+    await sleep(250);
+    faults.push(...(await page.evaluate(workTableFaults)).map((f) => `${width}px: ${f}`));
+    const card = await page.$('.work-panel .card');
+    await card.screenshot({ path: join(artifacts, `work-${width}.png`) });
+  }
+  assert.deepEqual(faults, [], 'something in the table of work is cut off or wrapped');
+  await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
 
   step('deleting everything');
   await page.click('.link.danger');

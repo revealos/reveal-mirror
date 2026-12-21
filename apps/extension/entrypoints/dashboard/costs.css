@@ -25,6 +25,9 @@
 
 .cost-panel .unavailable {
   font-weight: 400;
+  /* Words, not a figure: they wrap where the table is narrow. */
+  white-space: normal;
+  line-height: 1.3;
   color: var(--mute);
 }
 
