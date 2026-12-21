@@ -1,4 +1,4 @@
-// End-to-end check that every word on Mirror's dark card can be read:
+// End-to-end check that every word on Mirror's dark card can be read and keeps to its margins:
 //   pnpm e2e
 // Measures the colours Chrome draws, not the ones the styles ask for, because the card is partly
 // see-through and the panel and the popup resolve the same styles differently. Both are checked in
@@ -10,6 +10,9 @@ import { startFakeXero } from './fake-xero.mjs';
 
 /** The least contrast WCAG 2 AA allows for text of this size. */
 const LEAST = 4.5;
+/** The card's side margin, and the least space above its first line and below its last. */
+const SIDE = 12;
+const ENDS = 8;
 /** Drawn large, so thin strokes reach their full colour. */
 const SCALE = 4;
 
@@ -20,10 +23,14 @@ const { browser, id } = await launch([
   '--ignore-certificate-errors',
 ]);
 
-/** Runs in the page: each piece of text on the card and where it is, clear of the round corners. */
-function textOnCard() {
+/**
+ * Runs in the page: each piece of text on the card, where it is, and how far it is from the
+ * card's edges. Given a time, it is put in the week's line first.
+ */
+function textOnCard(time) {
   const card = this.querySelector('.strip');
   if (!card) return [];
+  if (time) card.querySelector('.week-line strong').firstChild.nodeValue = time;
   const edge = card.getBoundingClientRect();
   const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
   const found = [];
@@ -38,7 +45,15 @@ function textOnCard() {
       const top = Math.max(line.top, edge.top + 2);
       const bottom = Math.min(line.bottom, edge.bottom - 2);
       if (right > left && bottom > top) {
-        found.push({ text, x: left, y: top, width: right - left, height: bottom - top });
+        found.push({
+          text,
+          x: left,
+          y: top,
+          width: right - left,
+          height: bottom - top,
+          side: Math.min(line.left - edge.left, edge.right - line.right),
+          ends: Math.min(line.top - edge.top, edge.bottom - line.bottom),
+        });
       }
     }
   }
@@ -117,24 +132,44 @@ try {
   };
   const documentRoot = (cdp) => cdp.send('Runtime.evaluate', { expression: 'document' });
 
+  /** The text on the card in a tab, with a time put in the week's line if one is given. */
+  const read = async (tab, rootOf, time = null) => {
+    const cdp = await tab.createCDPSession();
+    const found = await rootOf(cdp);
+    const { result } = await cdp.send('Runtime.callFunctionOn', {
+      objectId: (found.object ?? found.result).objectId,
+      functionDeclaration: textOnCard.toString(),
+      arguments: [{ value: time }],
+      returnByValue: true,
+    });
+    await cdp.detach();
+    return result.value;
+  };
+
   const failures = [];
+  const checkMargins = (name, areas) => {
+    for (const { text, side, ends } of areas) {
+      if (side < SIDE) failures.push(`${name}: "${text}" is ${side.toFixed(1)}px from the side`);
+      if (ends < ENDS) failures.push(`${name}: "${text}" is ${ends.toFixed(1)}px from an end`);
+    }
+  };
   const measure = async (name, tab, rootOf, expected) => {
     for (const mode of ['light', 'dark']) {
       await tab.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: mode }]);
-      await sleep(400);
-      const cdp = await tab.createCDPSession();
-      const found = await rootOf(cdp);
-      const { result } = await cdp.send('Runtime.callFunctionOn', {
-        objectId: (found.object ?? found.result).objectId,
-        functionDeclaration: textOnCard.toString(),
-        returnByValue: true,
-      });
-      await cdp.detach();
-      const image = await tab.screenshot({
-        encoding: 'base64',
-        path: join(artifacts, `contrast-${name.replaceAll(/\W+/g, '-')}-${mode}.png`),
-      });
-      const measured = await reader.evaluate(contrasts, image, result.value, SCALE);
+      let measured = [];
+      // A running time can change between reading where the text is and drawing it, so text that
+      // seems too faint is looked at again. Text that really is too faint is faint every time.
+      for (let look = 0; look < 4; look++) {
+        await sleep(400);
+        const areas = await read(tab, rootOf);
+        const image = await tab.screenshot({
+          encoding: 'base64',
+          path: join(artifacts, `card-${name.replaceAll(/\W+/g, '-')}-${mode}.png`),
+        });
+        measured = await reader.evaluate(contrasts, image, areas, SCALE);
+        if (look === 0) checkMargins(`${name}, ${mode}`, areas);
+        if (measured.length && measured.every((m) => m.ratio >= LEAST)) break;
+      }
       for (const words of expected) {
         assert.ok(
           measured.some((m) => m.text.includes(words)),
@@ -208,6 +243,17 @@ try {
     'Waiting on client',
   ]);
 
+  step('the longest times keep to the margins, and a short window cuts nothing off');
+  await openPanel();
+  for (const time of ['59h 59m', '100h 00m', '167h 59m']) {
+    checkMargins(`panel at ${time}`, await read(page, panelRoot, time));
+    checkMargins(`popup at ${time}`, await read(popup, documentRoot, time));
+  }
+  await page.setViewport({ width: 400, height: 260, deviceScaleFactor: SCALE });
+  checkMargins('panel in a short window', await read(page, panelRoot));
+  await page.setViewport({ width: 400, height: 460, deviceScaleFactor: SCALE });
+  await page.keyboard.press('Escape');
+
   await page.goto('https://app.dext.com/costs/inbox');
   await sleep(4000);
   await both('without a client', [...always, 'Now · Dext', 'Not placed']);
@@ -222,7 +268,7 @@ try {
   await sleep(800);
   await both('paused', [...always, 'Paused until']);
 
-  assert.deepEqual(failures, [], `text on the dark card below ${LEAST}:1`);
+  assert.deepEqual(failures, [], `text on the dark card below ${LEAST}:1 or outside its margins`);
   console.log('PASS');
 } finally {
   await browser.close();

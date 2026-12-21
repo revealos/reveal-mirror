@@ -46,6 +46,8 @@ body {
 
 .popup > * {
   position: relative;
+  /* On a short window the panel scrolls. Shrinking the card would cut off its last lines. */
+  flex-shrink: 0;
 }
 
 .popup-header {
@@ -261,28 +263,35 @@ body {
   cursor: default;
 }
 
+/* The week, as the card's last section: the same margins and line above as the figures. */
 .week-line {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin: 12px 0 0;
-  font: 400 12px / 1.3 var(--sans);
+  gap: 7px;
+  margin: 0;
+  padding: 11px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font: 400 11px / 1.3 var(--sans);
+  white-space: nowrap;
   color: var(--mute);
 }
 
 .week-line strong {
-  font-weight: 600;
-  color: var(--ink);
+  font: 600 14px / 1.2 var(--sans);
+  letter-spacing: -0.02em;
+  color: #fff;
 }
 
 .week-link {
-  margin-left: auto;
-  padding: 0;
+  /* Room to press, without moving the words. */
+  margin: -8px -8px -8px auto;
+  padding: 8px 8px 8px 0;
   border: 0;
   background: none;
   font: 500 12px / 1.3 var(--sans);
   color: var(--ink);
   text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
   text-underline-offset: 3px;
   cursor: pointer;
 }
