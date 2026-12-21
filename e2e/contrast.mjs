@@ -1,0 +1,230 @@
+// End-to-end check that every word on Mirror's dark card can be read:
+//   pnpm e2e
+// Measures the colours Chrome draws, not the ones the styles ask for, because the card is partly
+// see-through and the panel and the popup resolve the same styles differently. Both are checked in
+// light and dark mode, over a white page, which makes the card as pale as it gets.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { artifacts, launch, sleep, step } from './browser.mjs';
+import { startFakeXero } from './fake-xero.mjs';
+
+/** The least contrast WCAG 2 AA allows for text of this size. */
+const LEAST = 4.5;
+/** Drawn large, so thin strokes reach their full colour. */
+const SCALE = 4;
+
+const { server, port } = await startFakeXero();
+const hosts = ['go.xero.com', 'app.dext.com', 'other.test'];
+const { browser, id } = await launch([
+  `--host-resolver-rules=${hosts.map((host) => `MAP ${host} 127.0.0.1:${port}`).join(', ')}`,
+  '--ignore-certificate-errors',
+]);
+
+/** Runs in the page: each piece of text on the card and where it is, clear of the round corners. */
+function textOnCard() {
+  const card = this.querySelector('.strip');
+  if (!card) return [];
+  const edge = card.getBoundingClientRect();
+  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  const found = [];
+  while (walker.nextNode()) {
+    const text = walker.currentNode.nodeValue.trim();
+    if (!text) continue;
+    const range = document.createRange();
+    range.selectNodeContents(walker.currentNode);
+    for (const line of range.getClientRects()) {
+      const left = Math.max(line.left, edge.left + 12);
+      const right = Math.min(line.right, edge.right - 12);
+      const top = Math.max(line.top, edge.top + 2);
+      const bottom = Math.min(line.bottom, edge.bottom - 2);
+      if (right > left && bottom > top) {
+        found.push({ text, x: left, y: top, width: right - left, height: bottom - top });
+      }
+    }
+  }
+  return found;
+}
+
+/** Runs in a blank page: the contrast between each area's background and the text drawn on it. */
+async function contrasts(image, areas, scale) {
+  const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext('2d');
+  context.drawImage(bitmap, 0, 0);
+  const light = (rgb) => {
+    const [r, g, b] = [rgb >> 16, (rgb >> 8) & 255, rgb & 255].map((value) => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const hex = (rgb) => `#${rgb.toString(16).padStart(6, '0')}`;
+  return areas.map((area) => {
+    const { data } = context.getImageData(
+      Math.round(area.x * scale),
+      Math.round(area.y * scale),
+      Math.max(1, Math.round(area.width * scale)),
+      Math.max(1, Math.round(area.height * scale)),
+    );
+    const counts = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+      counts.set(rgb, (counts.get(rgb) ?? 0) + 1);
+    }
+    // The commonest colour is the background. The text is the colour furthest from it, leaving out
+    // the odd stray pixel.
+    const [back] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+    let text = back;
+    for (const [rgb, count] of counts) {
+      if (count >= 8 && ratio(light(rgb), light(back)) > ratio(light(text), light(back))) {
+        text = rgb;
+      }
+    }
+    return {
+      text: area.text,
+      ratio: ratio(light(text), light(back)),
+      colours: `${hex(text)} on ${hex(back)}`,
+    };
+  });
+}
+
+try {
+  const browserCdp = await browser.target().createCDPSession();
+  // Opened behind the page being measured, which stays the one in front.
+  const behind = async (url) => {
+    const { targetId } = await browserCdp.send('Target.createTarget', { url, background: true });
+    return (await browser.waitForTarget((t) => t._targetId === targetId)).page();
+  };
+  const page = (await browser.pages())[0] ?? (await browser.newPage());
+  await page.setViewport({ width: 400, height: 460, deviceScaleFactor: SCALE });
+  await page.bringToFront();
+  const reader = await behind('about:blank');
+  const popup = await behind(`chrome-extension://${id}/popup.html`);
+  await popup.setViewport({ width: 272, height: 460, deviceScaleFactor: SCALE });
+
+  /** Mirror's panel is closed to the page's scripts, so it is reached the way developer tools do. */
+  const panelRoot = async (cdp) => {
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const find = (node) =>
+      node.nodeName === 'MIRROR-PANEL'
+        ? node
+        : (node.children ?? []).reduce((hit, child) => hit ?? find(child), null);
+    const host = find(root);
+    assert.ok(host?.shadowRoots?.[0], 'the panel is open');
+    return cdp.send('DOM.resolveNode', { backendNodeId: host.shadowRoots[0].backendNodeId });
+  };
+  const documentRoot = (cdp) => cdp.send('Runtime.evaluate', { expression: 'document' });
+
+  const failures = [];
+  const measure = async (name, tab, rootOf, expected) => {
+    for (const mode of ['light', 'dark']) {
+      await tab.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: mode }]);
+      await sleep(400);
+      const cdp = await tab.createCDPSession();
+      const found = await rootOf(cdp);
+      const { result } = await cdp.send('Runtime.callFunctionOn', {
+        objectId: (found.object ?? found.result).objectId,
+        functionDeclaration: textOnCard.toString(),
+        returnByValue: true,
+      });
+      await cdp.detach();
+      const image = await tab.screenshot({
+        encoding: 'base64',
+        path: join(artifacts, `contrast-${name.replaceAll(/\W+/g, '-')}-${mode}.png`),
+      });
+      const measured = await reader.evaluate(contrasts, image, result.value, SCALE);
+      for (const words of expected) {
+        assert.ok(
+          measured.some((m) => m.text.includes(words)),
+          `${name}, ${mode}: "${words}" is on the card`,
+        );
+      }
+      const least = measured.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+      step(
+        `${name}, ${mode}: ${measured.length} pieces of text, least ${least.ratio.toFixed(1)}:1`,
+      );
+      for (const m of measured) {
+        if (m.ratio < LEAST) {
+          failures.push(`${name}, ${mode}: "${m.text}" ${m.ratio.toFixed(2)}:1 (${m.colours})`);
+        }
+      }
+    }
+  };
+
+  /** Puts the panel over a white page that keeps only the link Mirror reads the client from. */
+  const openPanel = async () => {
+    await page.evaluate(() => {
+      for (const node of [...document.body.children]) {
+        if (node.tagName !== 'NAV') node.remove();
+        else node.style.cssText = 'position:fixed;left:-900px';
+      }
+      document.body.style.background = '#fff';
+    });
+    await page.triggerExtensionAction((await browser.extensions()).get(id));
+    await sleep(1000);
+  };
+  const both = async (name, expected) => {
+    await openPanel();
+    await measure(`panel ${name}`, page, panelRoot, expected);
+    await page.keyboard.press('Escape');
+    await popup.reload({ waitUntil: 'load' });
+    await sleep(800);
+    await measure(`popup ${name}`, popup, documentRoot, expected);
+  };
+  const always = ['Today', 'Clients', 'To check', 'This week so far', 'Your week'];
+
+  // Leads to a client in Xero, so there is time to show and a client to name.
+  await page.goto('https://go.xero.com/app/!AAAA!/homepage');
+  await sleep(4000);
+  await popup.reload({ waitUntil: 'load' });
+  await popup.waitForSelector('.mark');
+  await popup.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const open = indexedDB.open('mirror');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const tx = db.transaction('clients', 'readwrite');
+    const [client] = await new Promise((resolve) => {
+      const all = tx.objectStore('clients').getAll();
+      all.onsuccess = () => resolve(all.result);
+    });
+    tx.objectStore('clients').put({ ...client, label: 'Harbour Bakery' });
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    db.close();
+    [...document.querySelectorAll('.mark')].find((b) => b.textContent === 'Done').click();
+  });
+  await sleep(800);
+  await both('on a client', [
+    ...always,
+    'Now · Xero',
+    'Client 001',
+    'Harbour Bakery',
+    'on this client today',
+    'Done',
+    'Waiting on client',
+  ]);
+
+  await page.goto('https://app.dext.com/costs/inbox');
+  await sleep(4000);
+  await both('without a client', [...always, 'Now · Dext', 'Not placed']);
+
+  await page.goto('https://other.test/');
+  await sleep(1000);
+  await both('off an enabled site', [...always, 'Not on an enabled site', '—']);
+
+  await popup.evaluate(() => {
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Pause').click();
+  });
+  await sleep(800);
+  await both('paused', [...always, 'Paused until']);
+
+  assert.deepEqual(failures, [], `text on the dark card below ${LEAST}:1`);
+  console.log('PASS');
+} finally {
+  await browser.close();
+  server.close();
+}
