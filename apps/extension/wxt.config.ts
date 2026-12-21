@@ -19,6 +19,7 @@ const TEST_HOSTS = [
   'https://*.yourpayroll.co.uk/*',
   'https://mail.google.com/*',
   'https://*.sharepoint.com/*',
+  'https://www.tax.service.gov.uk/*',
 ];
 
 // 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
@@ -194,18 +195,17 @@ export default defineConfig({
       'https://m365.cloud.microsoft/*',
       'https://onedrive.cloud.microsoft/*',
       'https://onedrive.live.com/*',
-      'https://www.office.com/*',
       'https://docs.google.com/*',
       'https://drive.google.com/*',
       'https://www.dropbox.com/*',
       'https://acrobat.adobe.com/*',
       'https://documentcloud.adobe.com/*',
       'https://app.notion.com/*',
-      'https://www.notion.so/*',
       'https://admin.shopify.com/*',
       'https://www.ebay.co.uk/*',
       'https://app.squareup.com/*',
       'https://me.sumup.com/*',
+      'https://www.tax.service.gov.uk/*',
     ],
     ...(e2e ? { host_permissions: TEST_HOSTS } : {}),
     // Extension pages may contact one address, and only the request form uses it. The browser

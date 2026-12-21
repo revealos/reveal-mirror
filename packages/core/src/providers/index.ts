@@ -1,4 +1,5 @@
 import type { ProviderId, WorkflowId } from '../types.ts';
+import { isAccountPage } from './account.ts';
 import { classifyHostTool, HOST_TOOLS } from './byhost.ts';
 import { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './companieshouse.ts';
 import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
@@ -66,6 +67,12 @@ export function smartModeMayRead(provider: Provider): boolean {
 
 const hostOrigins = (hosts: readonly string[]) => hosts.map((host) => `https://${host}/*`);
 
+/** Signing in or up to an application is not work in it, whichever application it is. */
+const atWork =
+  (classify: Provider['classify']): Provider['classify'] =>
+  (loc) =>
+    isAccountPage(loc) ? null : classify(loc);
+
 /** Every application Mirror can measure. */
 const LISTED: readonly Provider[] = [
   {
@@ -73,14 +80,14 @@ const LISTED: readonly Provider[] = [
     name: 'Xero',
     group: 'accounting',
     origins: hostOrigins(XERO_HOSTS),
-    classify: classifyXero,
+    classify: atWork(classifyXero),
   },
   {
     id: 'quickbooks',
     name: 'QuickBooks',
     group: 'accounting',
     origins: hostOrigins(QUICKBOOKS_HOSTS),
-    classify: classifyQuickBooks,
+    classify: atWork(classifyQuickBooks),
   },
   {
     id: 'sage',
@@ -88,21 +95,21 @@ const LISTED: readonly Provider[] = [
     group: 'accounting',
     aliases: ['Sage Accounting', 'Sage Payroll'],
     origins: hostOrigins(SAGE_HOSTS),
-    classify: classifySage,
+    classify: atWork(classifySage),
   },
   {
     id: 'freeagent',
     name: 'FreeAgent',
     group: 'accounting',
     origins: FREEAGENT_ORIGINS,
-    classify: classifyFreeAgent,
+    classify: atWork(classifyFreeAgent),
   },
   {
     id: 'companies_house',
     name: 'Companies House',
     group: 'government',
     origins: hostOrigins(COMPANIES_HOUSE_HOSTS),
-    classify: classifyCompaniesHouse,
+    classify: atWork(classifyCompaniesHouse),
   },
   {
     id: 'xpm',
@@ -110,14 +117,14 @@ const LISTED: readonly Provider[] = [
     group: 'practice',
     aliases: ['XPM', 'Xero Practice Hub'],
     origins: hostOrigins(XPM_HOSTS),
-    classify: classifyXpm,
+    classify: atWork(classifyXpm),
   },
   {
     id: 'karbon',
     name: 'Karbon',
     group: 'practice',
     origins: KARBON_ORIGINS,
-    classify: classifyKarbon,
+    classify: atWork(classifyKarbon),
   },
   {
     id: 'senta',
@@ -125,14 +132,14 @@ const LISTED: readonly Provider[] = [
     group: 'practice',
     aliases: ['Senta'],
     origins: SENTA_ORIGINS,
-    classify: classifySenta,
+    classify: atWork(classifySenta),
   },
   {
     id: 'ignition',
     name: 'Ignition',
     group: 'engagement',
     origins: hostOrigins(IGNITION_HOSTS),
-    classify: classifyIgnition,
+    classify: atWork(classifyIgnition),
   },
   ...HOST_TOOLS.map(
     (tool): Provider => ({

@@ -51,11 +51,11 @@ describe('the application list', () => {
     }
   });
 
-  it('keeps smart mode to accounting work, away from email, files, banks and government', () => {
+  it('keeps smart mode to accounting work, away from email, files, payments and government', () => {
     expect(smartModeMayRead(named('xero'))).toBe(true);
     expect(smartModeMayRead(named('briefcase'))).toBe(true);
     expect(smartModeMayRead(named('companies_house'))).toBe(false);
-    for (const id of ['gmail', 'microsoft_365', 'stripe', 'thirdfort', 'shopify']) {
+    for (const id of ['gmail', 'microsoft_365', 'stripe', 'hmrc', 'thirdfort', 'shopify']) {
       expect(smartModeMayRead(named(id)), id).toBe(false);
     }
   });

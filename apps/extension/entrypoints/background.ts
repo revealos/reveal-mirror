@@ -12,7 +12,7 @@ import {
   smartModeMayRead,
   type WorkflowId,
 } from '@mirror/core';
-import { APP_ORIGINS, anyAppAllowed } from '../lib/apps.ts';
+import { APP_ORIGINS, allowedAt, anyAppAllowed } from '../lib/apps.ts';
 import { contextObservation, resolvePage, type TaskOrigin } from '../lib/context.ts';
 import {
   addFact,
@@ -147,21 +147,38 @@ export default defineBackground(() => {
   // moved on is dropped.
   const generation = new Map<number, number>();
   const smartTried = new Map<number, number>();
-  const nextPage = (tabId: number) => generation.set(tabId, (generation.get(tabId) ?? 0) + 1);
+  const pageGeneration = (tabId: number) => generation.get(tabId) ?? 0;
+  const nextPage = (tabId: number) => generation.set(tabId, pageGeneration(tabId) + 1);
 
   const smartRead = async (tabId: number, provider: ProviderId, gen: number) => {
-    if (generation.get(tabId) !== gen || !(await smartModeOn())) return;
-    let features: PageFeatures | undefined;
+    if (pageGeneration(tabId) !== gen || !(await smartModeOn())) return;
+    let features: PageFeatures | null | undefined;
     try {
+      // The tab may have moved on while this waited. Look at where it is now, read only if that
+      // page is still one smart mode may read, and name the page so the reader can refuse any other.
+      const address = (await browser.tabs.get(tabId)).url;
+      const page = resolvePage(address);
+      const current = page && providerById(page.provider);
+      if (!(await allowedAt(address))) return;
+      if (pageGeneration(tabId) !== gen || !page || page.provider !== provider) return;
+      if (page.workflow !== 'other' || !current || !smartModeMayRead(current)) return;
+      const { host, pathname, hash: route } = new URL(address ?? '');
+      await browser.scripting.executeScript({
+        target: { tabId },
+        func: (named: string) => {
+          (globalThis as { __mirrorRead?: string }).__mirrorRead = named;
+        },
+        args: [host + pathname + route],
+      });
       const [frame] = await browser.scripting.executeScript({
         target: { tabId },
         files: ['/smart-reader.js'],
       });
-      features = frame?.result as PageFeatures | undefined;
+      features = frame?.result as PageFeatures | null | undefined;
     } catch {
       return;
     }
-    if (!features || generation.get(tabId) !== gen) return;
+    if (!features || pageGeneration(tabId) !== gen) return;
     await ensureModelPage();
     const vector: unknown = await browser.runtime
       .sendMessage({
@@ -170,11 +187,11 @@ export default defineBackground(() => {
         text: pageText({ ...features, app: provider }),
       })
       .catch(() => null);
-    if (!Array.isArray(vector) || generation.get(tabId) !== gen) return;
+    if (!Array.isArray(vector) || pageGeneration(tabId) !== gen) return;
     const guess = guessTask(vector as number[], CENTROIDS);
     if (!guess || guess.task === 'other') return;
     enqueue(async () => {
-      if (generation.get(tabId) !== gen) return;
+      if (pageGeneration(tabId) !== gen) return;
       await setPageTask(tabId, guess.task, true);
       await reportTab(tabId);
     });
@@ -182,7 +199,7 @@ export default defineBackground(() => {
 
   /** Reads a page once, after it has drawn, when nothing else said which task it is for. */
   const scheduleSmart = (tabId: number, provider: ProviderId) => {
-    const gen = generation.get(tabId) ?? 0;
+    const gen = pageGeneration(tabId);
     if (smartTried.get(tabId) === gen) return;
     smartTried.set(tabId, gen);
     setTimeout(() => {
@@ -200,7 +217,9 @@ export default defineBackground(() => {
         url = undefined;
       }
     }
-    const page = resolvePage(url);
+    const seen = resolvePage(url);
+    // A tab lent by a click on the toolbar button shows its address too, so ask what was allowed.
+    const page = seen && (await allowedAt(url)) ? seen : null;
     url = undefined;
     let task: TaskOrigin = { source: page && page.workflow !== 'other' ? 'address' : 'none' };
     // An address that does not say the task may be recognised by its layout, or by smart mode.
@@ -389,7 +408,8 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
-    generation.delete(tabId);
+    // Counted as a new page, so a reading still under way for the closed tab is dropped.
+    nextPage(tabId);
     smartTried.delete(tabId);
     enqueue(async () => {
       await setPageKey(tabId, null);

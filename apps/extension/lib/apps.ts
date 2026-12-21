@@ -8,6 +8,20 @@ export async function allowedApps(): Promise<ProviderId[]> {
   return PROVIDERS.filter((_, i) => allowed[i]).map((p) => p.id);
 }
 
+/**
+ * Whether the person has allowed Mirror on the site at this address. Being able to see a tab's
+ * address is not enough: clicking the toolbar button lends Mirror whichever tab is in front.
+ */
+export async function allowedAt(address: string | undefined): Promise<boolean> {
+  if (!address) return false;
+  try {
+    const { hostname } = new URL(address);
+    return await browser.permissions.contains({ origins: [`https://${hostname}/*`] });
+  } catch {
+    return false;
+  }
+}
+
 /** Whether Mirror is allowed on at least one accounting application. */
 export async function anyAppAllowed(): Promise<boolean> {
   return (await allowedApps()).length > 0;
