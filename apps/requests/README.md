@@ -14,6 +14,17 @@ sender can post, held in memory as a salted hash and forgotten within a day.
 | `POST /mirror/v1/requests` | a request from Mirror; `201` when kept |
 | `GET /mirror/v1/requests.csv` | all kept requests as CSV, with `Authorization: Bearer <EXPORT_TOKEN>` |
 | `GET /mirror/v1/health` | `200` when running |
+| `POST /mirror/v1/practice` | read, write or close a practice's sealed month (see below) |
+
+## Practice totals
+
+A practice's Mirrors each add their time, once a day, to one total per month. The total is sealed
+on the device with a key this service never receives, so it cannot be read here. For each
+practice the service keeps a hash of the write token and, per month, the sealed text and a
+version number, overwritten in place with no past versions (`src/practice.ts`). A write must name
+the version it read, or it is refused with `409` and the Mirror reads again. Closing a practice
+removes its months and refuses anything after with `410`. Months not written for 400 days are
+removed.
 
 Settings are environment variables, listed at the top of `src/main.ts`. Run it with
 `node src/main.ts` (Node 24 or later), or build the `Dockerfile`. Keep `DATA_DIR` on persistent

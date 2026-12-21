@@ -57,6 +57,7 @@ import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summ
 import { Costs } from './Costs.tsx';
 import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
 import { FindingCards, ProgressLine, ReviewInvite } from './Guidance.tsx';
+import { PracticePanel } from './PracticePanel.tsx';
 import { Work } from './Work.tsx';
 
 /** What this visit shows besides the figures. Decided once, when the dashboard opens. */
@@ -1041,6 +1042,8 @@ function Dashboard() {
               after((d) => setSoleClient(d, orgKey, report.monthKey, sole))()
             }
           />
+
+          <PracticePanel report={report} db={db} />
 
           <div className="work-panel">
             <Work

@@ -15,6 +15,8 @@ export interface ClientRecord {
   ref: number;
   /** A name the user typed. Stays on this device. */
   label?: string;
+  /** The practice owner's name for the client, from the practice total. Own names come first. */
+  sharedLabel?: string;
   firstSeen: number;
 }
 

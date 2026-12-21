@@ -10,10 +10,11 @@ ever disagree, that is a bug.
 ## Principles
 
 1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
-   sends nothing unless you ask it to. The only request it can make is when you press Send on a
-   form to contact Reveal, and that request goes to one address. CI fails the build if network
-   code appears anywhere else, and the extension's content security policy makes the browser
-   refuse any other connection from Mirror's pages.
+   sends nothing unless you ask it to. It can make two kinds of request, each to one address:
+   when you press Send on a form to contact Reveal, and, only if your practice has chosen to
+   bring its time together, once a day to add to the practice's sealed total, which Reveal
+   cannot open. CI fails the build if network code appears anywhere else, and the extension's
+   content security policy makes the browser refuse any other connection from Mirror's pages.
 2. **Least privilege.** Mirror requests only the browser permissions it needs, and access to each
    accounting application is granted separately by you.
 3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
@@ -109,6 +110,12 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
     not measured. With a start time, it takes the place of any measured time in the same span;
   - a reason a client's work was returned to, which adds no time.
 - Time budgets you set for a client: hours a week or a month.
+- In a practice (see below): the practice id and key, whether this Mirror runs the practice or
+  joined it, and when it joined; for each client seen since joining, the client's practice key
+  beside its device key; and, for the month so far and last month, the time this Mirror has
+  added to the practice total, so that only the difference is added each day. On the owner's
+  Mirror only, the practice's months as last read, for six months. On other Mirrors, the
+  owner's names for clients, shown where you have not named a client yourself.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
@@ -191,8 +198,8 @@ press Send on the form, and the form says exactly what will be sent.
 
 - **Where it goes.** `https://api.revealos.com/mirror/v1/requests`, and nowhere else. The address
   is pinned in the manifest's content security policy and in `scripts/approved-permissions.json`;
-  `scripts/check-network.mjs` checks that only `apps/extension/lib/net/requests.ts` contains
-  network code.
+  `scripts/check-network.mjs` checks that network code appears only in
+  `apps/extension/lib/net/requests.ts` and, for a practice's total, `net/practice.ts`.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
   optional practice name, role, team size, topics or message), which kind of help you asked for,
   where in Mirror you asked, whether you ticked the separate box for research emails, and
@@ -214,6 +221,46 @@ press Send on the form, and the form says exactly what will be sent.
   app. Mirror sends nothing when you follow them.
 - **Calendar reminder.** While figures are still early, Mirror may offer a calendar file for the
   day they should firm up. It is saved on your computer; nothing is sent.
+
+## A practice's shared total
+
+A practice owner can bring the practice's time together. The owner starts a practice in
+Settings, which makes a practice key on the owner's computer, and gives the link Mirror shows to
+the practice's other computers. On each, the link is pasted into Settings; that Mirror joins, and
+says so at once. People in the practice cannot turn it down or leave: only the owner can close
+the practice. Nothing changes for anyone until the owner starts a practice.
+
+- **What is added.** Once a day, at a time each Mirror picks at random, each Mirror adds the
+  client time it has measured since joining to one total per month: time per client and
+  activity, after your own timesheet corrections. It adds only the change since the day before,
+  so a correction can take time away. Paused time was never measured, so it is never added. Time
+  not given to a client, and time from before joining, is not added.
+- **What the total holds.** Time per client and activity for the practice as a whole, a count of
+  how many Mirrors have added to that month, and the owner's names for clients. No per-person
+  figure is kept anywhere: not on any computer, not on the server, not in the total. Clients are
+  keyed by a value made from the practice key and the organisation's code, so the same client
+  matches on every computer in the practice and means nothing outside it.
+- **Who can see it.** The owner's dashboard shows the total. Other Mirrors use it only to show
+  the owner's names for clients. In a practice of two, or for a client only one other person
+  works on, the owner can work out that person's time by taking away their own; Mirror shows
+  the total as it is rather than hiding small numbers. Adding once a day at a random time, with
+  no past versions kept, makes it harder, but not impossible, to work out who added what by
+  watching the total change.
+- **What Reveal's server sees.** Each month is sealed on the device with AES-GCM under a key made
+  from the practice key, before it is sent, and only Mirrors with the practice key can open it.
+  The practice key travels in the link after "#", which browsers never send to a server. The
+  server at `https://api.revealos.com/mirror/v1/practice` receives the practice id, a write
+  token made from the key, the month and the sealed month. It keeps a hash of the token, and
+  each month's sealed text and version, overwritten in place with no past versions. It cannot
+  read the time, the clients, the names or how many Mirrors there are. It sees when each request
+  arrives and how big it is. Months no Mirror has added to for 400 days are removed. The
+  service's code is in `apps/requests`.
+- **Requests.** Each daily turn, each "Add now" and closing the practice are listed in Settings
+  with the requests to Reveal, for 90 days.
+- **Closing and deleting.** When the owner closes the practice, the server removes its months
+  and refuses anything more for that practice, and each Mirror stops adding at its next turn.
+  Delete everything on any computer removes what is held there, including the practice key;
+  time that Mirror already added stays in the total until the owner closes the practice.
 
 ## Export and deletion
 

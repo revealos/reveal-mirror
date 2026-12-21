@@ -176,7 +176,7 @@ function nameOf(orgKey: string, clients: Map<string, ClientRecord>): ClientName 
   return {
     orgKey,
     name: client ? clientRef(client.ref) : 'Client',
-    label: client?.label ?? null,
+    label: client?.label ?? client?.sharedLabel ?? null,
   };
 }
 

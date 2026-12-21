@@ -214,7 +214,7 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
         c = {
           orgKey: line.orgKey,
           name: record ? clientRef(record.ref) : 'Client',
-          label: record?.label ?? null,
+          label: record?.label ?? record?.sharedLabel ?? null,
           byDay: empty(),
           ms: 0,
           visits: visits.get(line.orgKey) ?? 0,

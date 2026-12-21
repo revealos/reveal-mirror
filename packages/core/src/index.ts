@@ -50,6 +50,18 @@ export {
   shapeSimilarity,
   shapeTokens,
 } from './pagemap.ts';
+export {
+  addDifference,
+  type ClientTotals,
+  clientMs,
+  difference,
+  emptyMonth,
+  isEmptyTotals,
+  monthMs,
+  type PracticeMonth,
+  parseMonth,
+  practiceTotals,
+} from './practice.ts';
 export type {
   BaselineOptions,
   LabelledPage,

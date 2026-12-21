@@ -1,0 +1,64 @@
+.practice-lede,
+.practice-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.practice-note {
+  color: var(--mute);
+}
+
+.practice-join {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin-top: 12px;
+}
+
+.practice-join label,
+.practice-link {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.practice-join input,
+.practice-link input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 12px / 1.2 var(--mono, monospace);
+}
+
+.practice-link {
+  margin: 12px 0 8px;
+}
+
+.practice-wrong {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--red);
+}
+
+.practice-notice {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.practice-notice p {
+  margin: 0;
+}
+
+.practice-notice .small-button {
+  justify-self: start;
+}

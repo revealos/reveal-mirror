@@ -1,6 +1,7 @@
-// The only place in Mirror that makes a network request. It runs when a person presses Send on a
-// request form, and at no other time. scripts/check-network.mjs fails the build if a network API
-// appears in any other file, and the extension's content security policy allows only this address.
+// One of the two places in Mirror that make a network request, with practice.ts beside it. This
+// one runs when a person presses Send on a request form, and at no other time.
+// scripts/check-network.mjs fails the build if a network API appears in any other file, and the
+// extension's content security policy allows only these two addresses.
 import type { MirrorDB } from '../db.ts';
 
 export const REQUESTS_URL = 'https://api.revealos.com/mirror/v1/requests';
@@ -45,7 +46,7 @@ export async function requestLog(db: MirrorDB, now = Date.now()): Promise<LogEnt
   return (value ?? []).filter((e) => e.at >= cutoff).sort((a, b) => b.at - a.at);
 }
 
-async function addToLog(db: MirrorDB, entry: LogEntry): Promise<void> {
+export async function addToLog(db: MirrorDB, entry: LogEntry): Promise<void> {
   await db.put('meta', [entry, ...(await requestLog(db, entry.at))], LOG_KEY);
 }
 
