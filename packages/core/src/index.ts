@@ -16,6 +16,8 @@ export {
   zoneParts,
   zoneTime,
 } from './calendar.ts';
+export type { WorkCell } from './ledger.ts';
+export { totalBy, totalMs, workCells } from './ledger.ts';
 export { applyResolutions, normalise } from './normalise.ts';
 export type { PageMap, ShapeNode } from './pagemap.ts';
 export {
