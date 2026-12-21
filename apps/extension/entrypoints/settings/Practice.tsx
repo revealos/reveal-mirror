@@ -85,6 +85,7 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
 
   const addNow = async () => {
     setBusy(true);
+    setJoined(null);
     const d = await db();
     await logged(d, WHAT, () => syncPractice(d, practiceServer, Date.now()));
     setBusy(false);

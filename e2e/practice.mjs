@@ -207,10 +207,8 @@ try {
   assert.equal(months.size, 1, "the old code's month is gone; the new one holds the owner's time");
   await click(memberPage, 'button', 'I’ve read this');
   await click(memberPage, 'button', 'Add now');
-  await memberPage.waitForSelector('.practice-note');
-  assert.match(
-    await memberPage.$eval('.practice-note', (e) => e.textContent),
-    /gave it a new code/,
+  await memberPage.waitForFunction(() =>
+    /gave it a new code/.test(document.querySelector('.practice-note')?.textContent),
   );
   await memberPage.type('.practice-join input', renewed);
   await memberPage.click('.practice-join button');
@@ -248,10 +246,8 @@ try {
   await memberPage.evaluate(() =>
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add now').click(),
   );
-  await memberPage.waitForSelector('.practice-note');
-  assert.match(
-    await memberPage.$eval('.practice-note', (e) => e.textContent),
-    /closed the practice/,
+  await memberPage.waitForFunction(() =>
+    /closed the practice/.test(document.querySelector('.practice-note')?.textContent),
   );
   console.log('PASS');
 } finally {
