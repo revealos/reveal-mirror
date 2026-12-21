@@ -11,7 +11,9 @@
     "https://accounts-extra.sageone.com/*",
     "https://payroll.sageone.com/*",
     "https://*.freeagent.com/*",
-    "https://app.briefcase.so/*"
+    "https://app.briefcase.so/*",
+    "https://find-and-update.company-information.service.gov.uk/*",
+    "https://ewf.companieshouse.gov.uk/*"
   ],
   "content_scripts": [
     {

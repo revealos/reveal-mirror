@@ -218,4 +218,5 @@ export const PROVIDER_LABELS: Record<string, string> = {
   sage: 'Sage',
   quickbooks: 'QuickBooks',
   briefcase: 'Briefcase',
+  companies_house: 'Companies House',
 };
