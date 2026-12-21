@@ -48,6 +48,8 @@ stops after 10 minutes without keyboard or mouse use, or when you lock your scre
 
 - which supported application is in use;
 - the broad area of work, such as bank reconciliation or reporting, derived from the page address.
+  Some applications route their pages after a `#` in the address; that part is read in the same
+  way, to classify the page, and is not kept.
   Where the address does not say, the page's layout is compared with known pages that ship with
   Mirror. The comparison uses only element types, roles and layout class names, never text,
   values or links, and only the matching area of work is kept;
@@ -176,6 +178,25 @@ other client identifier; pages about no one company, such as a search, have none
 company that is not a client, such as a supplier, is counted against that company too, and can be
 excluded on the timesheet. Companies House's sign-in pages and the service for following a
 company are not measured. No script is added to these pages.
+
+**Practice tools.** Xero Practice Manager, Karbon, IRIS Senta and Ignition hold a practice's own
+work about its clients: jobs, deadlines, proposals, time and billing. Time in them counts as
+practice work, and time in their settings as settings. Each is allowed separately, and no script
+is added to their pages. Their address rules come from each application's published help and
+developer pages:
+
+- Xero Practice Manager, on `practicemanager.xero.com` and `app.practicemanager.xero.com`: the
+  client from `/Client/<number>`.
+- Karbon, on its regional addresses such as `uk2.karbonhq.com`, and on `app.karbonhq.com` and
+  `app2.karbonhq.com`: the client from `#/contacts/<key>` after the practice's key. Karbon's other
+  sites, such as `www.karbonhq.com`, are not measured.
+- IRIS Senta, on the practice's own address such as `yourpractice.senta.co`: the client from
+  `/c/v/<id>`. Senta's own sites, such as `www.senta.co`, are not measured.
+- Ignition, on `go.ignitionapp.com`: the client from `/clients/<number>`.
+
+Each identifier is hashed like any other client identifier, so the same client in a practice tool
+and in a ledger is shown as two clients until you name them. Pages that show no client, such as a
+list of jobs, have none.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
