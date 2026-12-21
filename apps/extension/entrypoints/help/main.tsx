@@ -10,9 +10,6 @@ import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import { useDb } from '../../lib/useDb.ts';
 
 const GUIDES = [
-  { title: 'Quick-start: your first week', href: LINKS.guide },
-  { title: 'Naming clients and adding fees', href: `${LINKS.guide}#clients-and-fees` },
-  { title: 'Reading your results', href: `${LINKS.guide}#results` },
   { title: 'What Mirror measures, and what it never does', href: LINKS.privacyModel },
 ];
 
@@ -36,7 +33,7 @@ function Help() {
       <div className="two-up">
         <section className="card list-card" aria-labelledby="guides">
           <span id="guides" className="label">
-            Guides · on revealos.com, no sign-up
+            Read more
           </span>
           {GUIDES.map((g) => (
             <a key={g.title} href={g.href} target="_blank" rel="noreferrer">

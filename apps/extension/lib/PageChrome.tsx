@@ -85,10 +85,6 @@ export function HelpMenu({ onDiscuss }: { onDiscuss?: () => void }) {
       </button>
       {open && (
         <div className="menu glass" role="menu" aria-label="Help" onKeyDown={onMenuKey}>
-          <a role="menuitem" href={LINKS.guide} target="_blank" rel="noreferrer">
-            <span className="mt">Quick-start guide</span>
-            <span className="md">Read it on revealos.com. No sign-up.</span>
-          </a>
           <a role="menuitem" href={`${pageUrl('help')}#setup`}>
             <span className="mt">Help setting up your practice</span>
             <span className="md">Free, with {REPLIER.name} from Reveal</span>
