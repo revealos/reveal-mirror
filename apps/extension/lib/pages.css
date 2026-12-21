@@ -721,6 +721,16 @@ a.small-button:hover {
   letter-spacing: -0.015em;
 }
 
+.zone-select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid #c8c7c0;
+  border-radius: 8px;
+  font: 500 14px / 1 var(--sans);
+  color: var(--ink);
+  background: #fff;
+}
+
 .setting-row {
   display: flex;
   flex-wrap: wrap;

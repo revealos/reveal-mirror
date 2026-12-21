@@ -1,11 +1,10 @@
-import { JOB_STATES, type JobState } from '@mirror/core';
+import { JOB_STATES, type JobState, zoneFormat } from '@mirror/core';
 import { useState } from 'react';
 import type { Report, WorkRow } from '../../lib/report.ts';
 import { formatDays, STATE_LABELS } from '../../lib/states.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
 const ROWS_SHOWN = 8;
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
 /** Whole minutes: seconds mean nothing over a run of work. */
 function hours(ms: number): string {
@@ -14,9 +13,10 @@ function hours(ms: number): string {
   return formatDuration(minutes * 60_000);
 }
 
-function span(row: WorkRow): string {
-  const a = DAY.format(row.start);
-  const b = DAY.format(row.end);
+function span(row: WorkRow, zone: string): string {
+  const day = zoneFormat(zone, { day: 'numeric', month: 'short' });
+  const a = day.format(row.start);
+  const b = day.format(row.end);
   return a === b ? a : `${a} – ${b}`;
 }
 
@@ -106,7 +106,7 @@ export function Work({
                   {row.label && <div className="client-sub">{row.label}</div>}
                 </th>
                 <td>{WORKFLOW_LABELS[row.workflow] ?? row.workflow}</td>
-                <td>{span(row)}</td>
+                <td>{span(row, report.zone)}</td>
                 <td className="num">{row.sittings}</td>
                 <td className="num">
                   {hours(row.ms)}

@@ -1,5 +1,21 @@
 export const CORE_VERSION = '0.1.0';
 
+export type { ZoneParts } from './calendar.ts';
+export {
+  addDays,
+  DEFAULT_ZONE,
+  dayStart,
+  daysApart,
+  daysIn,
+  isTimeZone,
+  isWeekday,
+  monthStart,
+  weekday,
+  weekStart,
+  zoneFormat,
+  zoneParts,
+  zoneTime,
+} from './calendar.ts';
 export { applyResolutions, normalise } from './normalise.ts';
 export type { PageMap, ShapeNode } from './pagemap.ts';
 export {

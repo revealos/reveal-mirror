@@ -11,6 +11,7 @@ import {
   record,
   setFee,
   setLabel,
+  setPracticeZone,
   setTargetPence,
   setWeeklyHours,
 } from './db.ts';
@@ -277,5 +278,49 @@ describe('reportCsv', () => {
   it('formats pounds', () => {
     expect(pounds(7_149)).toBe('£71');
     expect(pounds(123_456)).toBe('£1,235');
+  });
+});
+
+describe('practice time zone', () => {
+  it('puts work in the month and on the day of the practice, not the browser', async () => {
+    const db = await freshDB();
+    await ensureClient(db, 'xero.aaa', Date.UTC(2026, 10, 1));
+    // 02:00 UTC on 1 December: December in London, still 30 November in New York.
+    const start = Date.UTC(2026, 11, 1, 2);
+    for (const o of session(start, 60, 'xero.aaa', 'sales')) await record(db, o);
+    const now = Date.UTC(2026, 11, 20, 12);
+
+    const london = await buildReport(db, now, now);
+    expect(london.zone).toBe('Europe/London');
+    expect(london.from).toBe(Date.UTC(2026, 11, 1));
+    expect(london.activeMs).toBe(60 * MIN);
+    expect(london.daysRecorded).toBe(1);
+
+    await setPracticeZone(db, 'America/New_York');
+    const ny = await buildReport(db, now, now);
+    expect(ny.from).toBe(Date.UTC(2026, 11, 1, 5));
+    expect(ny.activeMs).toBe(0);
+    const nov = await buildReport(db, monthStart(now, -1, ny.zone), now);
+    expect(nov.title).toBe('November 2026');
+    expect(nov.activeMs).toBe(60 * MIN);
+    expect(nov.monthDays).toBe(30);
+  });
+
+  it('counts working days by the calendar across the October clock change', async () => {
+    const db = await freshDB();
+    const r = await buildReport(db, Date.UTC(2026, 9, 15), Date.UTC(2026, 11, 20));
+    expect(r.from).toBe(Date.UTC(2026, 8, 30, 23));
+    expect(r.to).toBe(Date.UTC(2026, 10, 1));
+    expect(r.workingDays).toBe(22);
+    expect(r.monthDays).toBe(31);
+    expect(feeShare(r)).toBe(1);
+  });
+
+  it('ignores a zone the browser does not know', async () => {
+    const db = await freshDB();
+    await setPracticeZone(db, 'Europe/Nowhere');
+    expect((await buildReport(db, Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 20))).zone).toBe(
+      'Europe/London',
+    );
   });
 });

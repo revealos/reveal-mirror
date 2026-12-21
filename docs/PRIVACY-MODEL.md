@@ -87,9 +87,10 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - A yes or no each minute for whether there was keyboard or mouse use.
 - Mappings you create between a hashed organisation key and a label you choose.
 - Information you enter yourself: monthly fees, your target hourly rate, the hours you usually
-  work in a week, stretches of time you place with a client or choose to leave unplaced, and the
-  status you give a client's task (such as done, or waiting on the client). Mirror never sets a
-  status itself; it is kept apart from what Mirror observed and never changes it.
+  work in a week, the practice's time zone, stretches of time you place with a client or choose
+  to leave unplaced, and the status you give a client's task (such as done, or waiting on the
+  client). Mirror never sets a status itself; it is kept apart from what Mirror observed and
+  never changes it.
 - Your answers to Mirror's questions about a client's task: whether a pause of several days was
   spent waiting on the client, and whether a task left alone for a week is finished. Mirror asks
   only from when work happened, never from what a page said, and changes nothing unless you

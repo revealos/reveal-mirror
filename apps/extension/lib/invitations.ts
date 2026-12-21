@@ -1,3 +1,4 @@
+import { DEFAULT_ZONE, daysApart } from '@mirror/core';
 import type { MirrorDB } from './db.ts';
 
 const DAY = 86_400_000;
@@ -48,19 +49,20 @@ export interface VisitFacts {
   figuresEarly: boolean;
   findingsReady: boolean;
   hasClientData: boolean;
+  /** The practice's time zone, which days follow. */
+  zone?: string;
 }
 
-function dayStart(ts: number): number {
-  const d = new Date(ts);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-const sameDay = (a: number, b: number) => dayStart(a) === dayStart(b);
+const sameDay = (a: number, b: number, zone: string) => daysApart(a, b, zone) === 0;
 
 /** 1 on the day measuring started. */
-export function dayOfRecording(firstRecordedAt: number | null, now: number): number {
+export function dayOfRecording(
+  firstRecordedAt: number | null,
+  now: number,
+  zone = DEFAULT_ZONE,
+): number {
   if (firstRecordedAt === null) return 0;
-  return Math.round((dayStart(now) - dayStart(firstRecordedAt)) / DAY) + 1;
+  return daysApart(firstRecordedAt, now, zone) + 1;
 }
 
 /** `today` is true for the invitation already shown today, which stays for the rest of the day. */
@@ -69,14 +71,14 @@ function eligible(kind: Invitation, s: InvitationState, f: VisitFacts, today = f
     return (
       (s.reminder === 'open' || (today && s.reminder === 'shown')) &&
       f.figuresEarly &&
-      dayOfRecording(f.firstRecordedAt, f.now) >= REMINDER_FROM_DAY
+      dayOfRecording(f.firstRecordedAt, f.now, f.zone) >= REMINDER_FROM_DAY
     );
   }
   const r = s.review;
   return (
     f.findingsReady &&
     s.findingsFirstSeenAt !== null &&
-    !sameDay(s.findingsFirstSeenAt, f.now) &&
+    !sameDay(s.findingsFirstSeenAt, f.now, f.zone ?? DEFAULT_ZONE) &&
     !r.ended &&
     (r.snoozedUntil === null || r.snoozedUntil <= f.now) &&
     (today || r.shownDays < REVIEW_MAX_DAYS)
@@ -86,10 +88,10 @@ function eligible(kind: Invitation, s: InvitationState, f: VisitFacts, today = f
 /** The one invitation to show on this visit, if any. The reminder comes before the review. */
 export function chooseInvitation(s: InvitationState, f: VisitFacts): Invitation | null {
   if (!s.on || f.firstRecordedAt === null) return null;
-  if (s.current && sameDay(s.current.at, f.now)) {
+  if (s.current && sameDay(s.current.at, f.now, f.zone ?? DEFAULT_ZONE)) {
     return eligible(s.current.kind, s, f, true) ? s.current.kind : null;
   }
-  if (dayOfRecording(f.firstRecordedAt, f.now) <= QUIET_START_DAYS) return null;
+  if (dayOfRecording(f.firstRecordedAt, f.now, f.zone) <= QUIET_START_DAYS) return null;
   if (s.lastShownAt !== null && f.now - s.lastShownAt < GAP_MS) return null;
   for (const kind of ['reminder', 'review'] as const) if (eligible(kind, s, f)) return kind;
   return null;
@@ -108,7 +110,10 @@ export function afterVisit(
 ): InvitationState {
   const next: InvitationState = { ...s, review: { ...s.review } };
   if (f.findingsReady && next.findingsFirstSeenAt === null) next.findingsFirstSeenAt = f.now;
-  if (invitation && !(s.current?.kind === invitation && sameDay(s.current.at, f.now))) {
+  if (
+    invitation &&
+    !(s.current?.kind === invitation && sameDay(s.current.at, f.now, f.zone ?? DEFAULT_ZONE))
+  ) {
     next.current = { kind: invitation, at: f.now };
     next.lastShownAt = f.now;
     if (invitation === 'reminder') next.reminder = 'shown';

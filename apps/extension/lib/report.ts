@@ -4,9 +4,12 @@ import {
   buildIntervals,
   clientRates,
   clientSwitches,
+  DEFAULT_ZONE,
+  daysIn,
   effectiveHourly,
   episodes,
   type Interval,
+  isWeekday,
   type JobState,
   medianRate,
   normalise,
@@ -15,7 +18,10 @@ import {
   questionFor,
   quietTime,
   rollup,
+  monthStart as startOfMonth,
   type WorkflowId,
+  zoneFormat,
+  zoneParts,
 } from '@mirror/core';
 import {
   allFacts,
@@ -25,6 +31,7 @@ import {
   feesByClient,
   type MirrorDB,
   observationsBetween,
+  practiceZone,
   targetPence,
   weeklyHours,
 } from './db.ts';
@@ -97,6 +104,8 @@ export interface Report {
   from: number;
   /** End of the month shown, or now for the current month. */
   to: number;
+  /** The practice's time zone, which the month's days follow. */
+  zone: string;
   /** "December 2026". */
   title: string;
   /** "1–18 Dec". */
@@ -139,14 +148,13 @@ export interface Report {
   monthDays: number;
 }
 
-export function monthStart(ts: number, offset = 0): number {
-  const d = new Date(ts);
-  return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime();
+/** The start of the month `ts` falls in, in the practice's time zone, moved by `offset` months. */
+export function monthStart(ts: number, offset = 0, zone = DEFAULT_ZONE): number {
+  return startOfMonth(ts, zone, offset);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTH = { format: (ts: number) => MONTHS[new Date(ts).getMonth()] as string };
-const MONTH_YEAR = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
+const shortMonth = (ts: number, zone: string) => MONTHS[zoneParts(ts, zone).month - 1] as string;
 
 function nameOf(orgKey: string, clients: Map<string, ClientRecord>): ClientName {
   const client = clients.get(orgKey);
@@ -215,18 +223,24 @@ function checkItems(
  * Fees for [from, to) within one month. A month still running earns only the part of its fee for
  * the days so far, so its per-hour figures compare fairly with complete months.
  */
-function feesFor(fees: ReadonlyMap<string, number>, from: number, to: number): Map<string, number> {
-  const share = Math.min(1, (to - from) / (monthStart(from, 1) - from));
+function feesFor(
+  fees: ReadonlyMap<string, number>,
+  from: number,
+  to: number,
+  zone: string,
+): Map<string, number> {
+  const share = Math.min(1, (to - from) / (monthStart(from, 1, zone) - from));
   return new Map([...fees].map(([orgKey, pence]) => [orgKey, pence * share]));
 }
 
 /** Everything the dashboard shows for the month containing `month`, as of `now`. */
 export async function buildReport(db: MirrorDB, month: number, now: number): Promise<Report> {
-  const from = monthStart(month);
-  const monthEnd = monthStart(month, 1);
+  const zone = await practiceZone(db);
+  const from = monthStart(month, 0, zone);
+  const monthEnd = monthStart(month, 1, zone);
   const current = now < monthEnd;
   const to = current ? now : monthEnd;
-  const earliest = monthStart(from, 1 - MONTHS_SHOWN);
+  const earliest = monthStart(from, 1 - MONTHS_SHOWN, zone);
 
   const observations = await observationsBetween(
     db,
@@ -242,7 +256,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   const target = await targetPence(db);
 
   const r = rollup(intervals, from, to);
-  const rates = clientRates(r.byClient, feesFor(fees, from, to));
+  const rates = clientRates(r.byClient, feesFor(fees, from, to, zone));
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
 
   const rows: ClientRow[] = [...r.byClient].map(([orgKey, ms]) => ({
@@ -261,14 +275,14 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
 
   const months: MonthPoint[] = [];
   for (let k = 1 - MONTHS_SHOWN; k <= 0; k++) {
-    const mFrom = monthStart(from, k);
-    const mTo = Math.min(monthStart(from, k + 1), now);
+    const mFrom = monthStart(from, k, zone);
+    const mTo = Math.min(monthStart(from, k + 1, zone), now);
     const m = rollup(intervals, mFrom, Math.max(mFrom, mTo));
     months.push({
-      label: MONTH.format(mFrom),
+      label: shortMonth(mFrom, zone),
       ms: m.activeMs,
-      medianPence: medianRate(clientRates(m.byClient, feesFor(fees, mFrom, mTo))),
-      toDate: mTo === now && now < monthStart(from, k + 1),
+      medianPence: medianRate(clientRates(m.byClient, feesFor(fees, mFrom, mTo, zone))),
+      toDate: mTo === now && now < monthStart(from, k + 1, zone),
     });
   }
 
@@ -279,10 +293,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     const end = Math.min(i.end, to);
     if (end <= start) continue;
     if (i.attribution === 'confirmed') confirmedMs += end - start;
-    for (let d = new Date(start); d.getTime() < end; d.setDate(d.getDate() + 1)) {
-      days.add(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
-      d.setHours(0, 0, 0, 0);
-    }
+    for (const d of daysIn(start, end, zone)) days.add(d);
   }
   const quiet = quietTime(intervals, observations, from, to);
   const switches = clientSwitches(intervals, from, to);
@@ -304,17 +315,15 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
       question: current ? questionFor(e, facts, now) : null,
     }));
   const hours = await weeklyHours(db);
-  let workingDays = 0;
-  for (let d = new Date(from); d.getTime() < to; d.setDate(d.getDate() + 1)) {
-    if (d.getDay() !== 0 && d.getDay() !== 6) workingDays++;
-  }
+  const workingDays = daysIn(from, to, zone).filter((d) => isWeekday(d, zone)).length;
 
-  const lastDay = new Date(to - 1).getDate();
+  const lastDay = zoneParts(to - 1, zone).day;
   return {
     from,
     to,
-    title: MONTH_YEAR.format(from),
-    range: lastDay === 1 ? `1 ${MONTH.format(from)}` : `1–${lastDay} ${MONTH.format(from)}`,
+    zone,
+    title: zoneFormat(zone, { month: 'long', year: 'numeric' }).format(from),
+    range: lastDay === 1 ? `1 ${shortMonth(from, zone)}` : `1–${lastDay} ${shortMonth(from, zone)}`,
     current,
     activeMs: r.activeMs,
     placedMs: r.placedMs,
@@ -331,14 +340,14 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     confirmedMs,
     daysRecorded: days.size,
     workingDays,
-    workingDaysRecorded: [...days].filter((d) => new Date(d).getDay() % 6 !== 0).length,
+    workingDaysRecorded: [...days].filter((d) => isWeekday(d, zone)).length,
     quietMs: quiet.quietMs,
     switchesPerHour: r.placedMs >= 3_600_000 ? switches / (r.placedMs / 3_600_000) : null,
     work,
     weeklyHours: hours,
     expectedMs: hours === null ? null : (hours / 5) * workingDays * 3_600_000,
     feeDays: lastDay,
-    monthDays: new Date(monthEnd - 1).getDate(),
+    monthDays: zoneParts(monthEnd - 1, zone).day,
     allClients: [...clients.values()]
       .sort((a, b) => a.ref - b.ref)
       .map((c) => nameOf(c.orgKey, clients)),
@@ -375,8 +384,11 @@ export function reportCsv(report: Report): string {
 }
 
 /** The part of a monthly fee that counts for the period the report covers. */
-export function feeShare(report: Pick<Report, 'from' | 'to'>): number {
-  return Math.min(1, (report.to - report.from) / (monthStart(report.from, 1) - report.from));
+export function feeShare(report: Pick<Report, 'from' | 'to' | 'zone'>): number {
+  return Math.min(
+    1,
+    (report.to - report.from) / (monthStart(report.from, 1, report.zone) - report.from),
+  );
 }
 
 export interface SummaryRow {
