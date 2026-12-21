@@ -2,12 +2,13 @@ import {
   APP_GROUP_NAMES,
   APP_GROUP_NOTES,
   APP_GROUPS,
+  GROUPS_ALLOWED_TOGETHER,
   PROVIDERS,
   type Provider,
   type ProviderId,
 } from '@mirror/core';
 import { useEffect, useRef, useState } from 'react';
-import { allowApp, allowedApps, removeApp } from './apps.ts';
+import { allowApp, allowApps, allowedApps, removeApp } from './apps.ts';
 
 interface Props {
   /** Offer Remove beside allowed applications, as Settings does. */
@@ -32,8 +33,10 @@ export function appMatches(provider: Provider, query: string): boolean {
 }
 
 /**
- * The applications Mirror can measure, grouped by kind, each allowed separately with the
- * browser's own prompt. Nothing is read from an application until it is allowed here.
+ * The applications Mirror can measure, grouped by kind, each allowed with the browser's own
+ * prompt. Accounting kinds can also be allowed a whole kind at once; email, files, payments,
+ * sales platforms, government and identity checks only one at a time. Nothing is read from an application until it
+ * is allowed here.
  */
 export function AppList({ removable = false, onChange }: Props) {
   const [allowed, setAllowed] = useState<ProviderId[] | null>(null);
@@ -73,53 +76,76 @@ export function AppList({ removable = false, onChange }: Props) {
       {groups.length === 0 && (
         <p className="app-none">No application by that name. Mirror measures only those listed.</p>
       )}
-      {groups.map(({ group, apps }) => (
-        <section key={group} className="app-group" aria-label={APP_GROUP_NAMES[group]}>
-          <h3 className="app-group-name">{APP_GROUP_NAMES[group]}</h3>
-          {APP_GROUP_NOTES[group] && <p className="app-group-note">{APP_GROUP_NOTES[group]}</p>}
-          <ul className="app-list">
-            {apps.map((provider) => {
-              const on = allowed?.includes(provider.id) ?? false;
-              return (
-                <li key={provider.id}>
-                  <span className="app-name">{provider.name}</span>
-                  {on ? (
-                    removable ? (
+      {groups.map(({ group, apps }) => {
+        // The whole kind, offered together only when the list shows all of it.
+        const waiting =
+          allowed && !query.trim() && GROUPS_ALLOWED_TOGETHER.has(group)
+            ? apps.filter((p) => !allowed.includes(p.id))
+            : [];
+        return (
+          <section key={group} className="app-group" aria-label={APP_GROUP_NAMES[group]}>
+            <div className="app-group-head">
+              <h3 className="app-group-name">{APP_GROUP_NAMES[group]}</h3>
+              {waiting.length > 1 && (
+                <button
+                  type="button"
+                  className="app-action app-allow-group"
+                  aria-label={`Allow all ${waiting.length} ${APP_GROUP_NAMES[group]} applications`}
+                  onClick={async () => {
+                    // Straight from the click: one prompt that names every site.
+                    await allowApps(waiting);
+                    await refresh();
+                  }}
+                >
+                  Allow all {waiting.length}
+                </button>
+              )}
+            </div>
+            {APP_GROUP_NOTES[group] && <p className="app-group-note">{APP_GROUP_NOTES[group]}</p>}
+            <ul className="app-list">
+              {apps.map((provider) => {
+                const on = allowed?.includes(provider.id) ?? false;
+                return (
+                  <li key={provider.id}>
+                    <span className="app-name">{provider.name}</span>
+                    {on ? (
+                      removable ? (
+                        <button
+                          type="button"
+                          className="app-action"
+                          aria-label={`Remove ${provider.name}`}
+                          onClick={async () => {
+                            await removeApp(provider);
+                            await refresh();
+                          }}
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <span className="app-state">Allowed</span>
+                      )
+                    ) : (
                       <button
                         type="button"
                         className="app-action"
-                        aria-label={`Remove ${provider.name}`}
+                        aria-label={`Allow ${provider.name}`}
+                        disabled={allowed === null}
                         onClick={async () => {
-                          await removeApp(provider);
+                          // Straight from the click, so the browser shows its own prompt.
+                          await allowApp(provider);
                           await refresh();
                         }}
                       >
-                        Remove
+                        Allow
                       </button>
-                    ) : (
-                      <span className="app-state">Allowed</span>
-                    )
-                  ) : (
-                    <button
-                      type="button"
-                      className="app-action"
-                      aria-label={`Allow ${provider.name}`}
-                      disabled={allowed === null}
-                      onClick={async () => {
-                        // Straight from the click, so the browser shows its own prompt.
-                        await allowApp(provider);
-                        await refresh();
-                      }}
-                    >
-                      Allow
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

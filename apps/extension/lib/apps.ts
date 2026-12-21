@@ -21,6 +21,14 @@ export function allowApp(provider: Provider): Promise<boolean> {
   return browser.permissions.request({ origins: [...provider.origins] });
 }
 
+/**
+ * Asks the browser to allow several applications in one prompt, which names every site. Call it
+ * straight from a click. True when the person agreed.
+ */
+export function allowApps(providers: readonly Provider[]): Promise<boolean> {
+  return browser.permissions.request({ origins: providers.flatMap((p) => p.origins) });
+}
+
 /** Stops Mirror reading an application's pages. Time already measured stays until deleted. */
 export function removeApp(provider: Provider): Promise<boolean> {
   return browser.permissions.remove({ origins: [...provider.origins] });

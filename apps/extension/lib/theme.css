@@ -214,8 +214,16 @@ a:hover {
   outline-offset: 2px;
 }
 
-.app-group-name {
+.app-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin: 22px 0 6px;
+}
+
+.app-group-name {
+  margin: 0;
   font: 500 11px / 1 var(--sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -283,6 +291,11 @@ a:hover {
 .app-action:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.app-allow-group {
+  padding: 4px 0 4px 16px;
+  font-size: 12.5px;
 }
 
 .app-action:disabled {

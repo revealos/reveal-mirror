@@ -1,4 +1,11 @@
-import { APP_GROUPS, PROVIDERS, providerById, SMART_GROUPS, smartModeMayRead } from '@mirror/core';
+import {
+  APP_GROUPS,
+  GROUPS_ALLOWED_TOGETHER,
+  PROVIDERS,
+  providerById,
+  SMART_GROUPS,
+  smartModeMayRead,
+} from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import approved from '../../../scripts/approved-permissions.json';
 import { appMatches } from './AppList.tsx';
@@ -27,7 +34,7 @@ describe('the application list', () => {
     expect(appMatches(named('dext'), '  ')).toBe(true);
   });
 
-  it('never lets smart mode read pages about people and money', () => {
+  it('never lets smart mode read, or a whole kind allow, pages about people and money', () => {
     for (const group of [
       'communication',
       'files',
@@ -37,6 +44,7 @@ describe('the application list', () => {
       'compliance',
     ] as const) {
       expect(SMART_GROUPS.has(group), group).toBe(false);
+      expect(GROUPS_ALLOWED_TOGETHER.has(group), group).toBe(false);
       for (const p of PROVIDERS.filter((p) => p.group === group)) {
         expect(smartModeMayRead(p), p.id).toBe(false);
       }
@@ -47,7 +55,7 @@ describe('the application list', () => {
     expect(smartModeMayRead(named('xero'))).toBe(true);
     expect(smartModeMayRead(named('briefcase'))).toBe(true);
     expect(smartModeMayRead(named('companies_house'))).toBe(false);
-    for (const id of ['gmail', 'microsoft_365', 'barclays', 'stripe', 'thirdfort', 'shopify']) {
+    for (const id of ['gmail', 'microsoft_365', 'stripe', 'thirdfort', 'shopify']) {
       expect(smartModeMayRead(named(id)), id).toBe(false);
     }
   });

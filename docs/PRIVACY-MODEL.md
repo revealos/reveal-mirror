@@ -35,7 +35,7 @@ ever disagree, that is a bug.
 | `alarms` | Periodically save progress so time is not lost if the browser restarts. |
 | `activeTab` | When you click Mirror's toolbar button, lend Mirror the tab you clicked on, once, so its panel can be shown there. Chrome shows no install warning for it. |
 | `scripting` | Put Mirror's panel into that tab. It gives no access to any site by itself. |
-| Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application. |
+| Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application, or a whole kind of accounting application with "Allow all"; the browser's prompt names every site. Email, files, payments, sales platforms, government and identity checks are allowed one at a time. |
 
 Mirror does not request the `tabs`, `history`, `webNavigation`, `cookies` or `<all_urls>`
 permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`.
@@ -284,7 +284,7 @@ Document tools are used for sales documents as well as purchases; all their time
 purchases. Like the practice tools, these addresses come from published pages and have not yet
 been checked against the running applications.
 
-**Email, files, banks, payments and identity checks.** These are measured the same way, by
+**Email, files, payments, sales platforms and identity checks.** These are measured the same way, by
 address alone, and only once each is allowed. Their addresses often hold what Mirror must never
 keep, such as an email search, a file or folder name, a meeting passcode or an account number, so
 each address is used only to name the application and is then dropped, as for every page. Smart
@@ -322,28 +322,17 @@ page that shows none, and kept out of client figures until you confirm it:
 | Documents, spreadsheets and files | Dropbox | `www.dropbox.com` (under `/home` or `/preview` or `/scl` only) | Documents and spreadsheets |
 | Documents, spreadsheets and files | Adobe Acrobat | `acrobat.adobe.com`, `documentcloud.adobe.com` | Documents and spreadsheets |
 | Documents, spreadsheets and files | Notion | `app.notion.com`, `www.notion.so` | Documents and spreadsheets |
-| Banks and supplier portals | Barclays | `bank.barclays.co.uk`, `iportal.barclays.com` (under `/olb` only) | Bank reconciliation |
-| Banks and supplier portals | HSBC | `online-banking.business.hsbc.co.uk`, `www.secure.hsbcnet.com` | Bank reconciliation |
-| Banks and supplier portals | Lloyds | `cbonline.lloydsbank.com`, `onlinebusiness.lloydsbank.co.uk` | Bank reconciliation |
-| Banks and supplier portals | NatWest | `www.bankline.natwest.com`, `www.onlinebanking.natwest.com` | Bank reconciliation |
-| Banks and supplier portals | Santander | `business.santander.co.uk` (under `/olb` only) | Bank reconciliation |
-| Banks and supplier portals | Starling | `app.starlingbank.com` | Bank reconciliation |
-| Banks and supplier portals | Monzo Business | `web.monzo.com` | Bank reconciliation |
-| Banks and supplier portals | Tide | `web.tide.co` | Bank reconciliation |
-| Banks and supplier portals | Revolut Business | `business.revolut.com` | Bank reconciliation |
-| Banks and supplier portals | American Express | `global.americanexpress.com` | Bank reconciliation |
-| Banks and supplier portals | Shopify | `admin.shopify.com` | Sales |
-| Banks and supplier portals | eBay Seller Hub | `www.ebay.co.uk` (under `/sh` only) | Sales |
-| Banks and supplier portals | Square | `app.squareup.com` (under `/dashboard` only) | Sales |
-| Banks and supplier portals | SumUp | `me.sumup.com` | Sales |
+| Sales platforms | Shopify | `admin.shopify.com` | Sales |
+| Sales platforms | eBay Seller Hub | `www.ebay.co.uk` (under `/sh` only) | Sales |
+| Sales platforms | Square | `app.squareup.com` (under `/dashboard` only) | Sales |
+| Sales platforms | SumUp | `me.sumup.com` | Sales |
 
 Several of these addresses serve personal use as well as work, and Mirror cannot tell them apart:
-personal email and chats, personal files, and online banking at banks such as Barclays, NatWest
-and American Express, where personal and business accounts share one address. Once one of these
-is allowed, time spent there on your own accounts is counted too: as time and a task, never what
-was on the page. Choosing what to allow is the control: an application you do not allow is not
-measured at all. Mirror's list of applications says this beside each of these kinds. These addresses come
-from published pages and have not yet been checked against the running applications.
+personal email and chats, and personal files. Once one of these is allowed, time spent there on
+your own email or files is counted too: as time and a task, never what was on the page. Choosing
+what to allow is the control: an application you do not allow is not measured at all. Mirror's
+list of applications says this beside each of these kinds. Mirror does not measure online
+banking.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
@@ -366,7 +355,7 @@ and Settings can turn off, recognises them on this computer:
   bookkeeping, document capture, practice management, accounts production and tax, review and
   close, payroll, reporting, proposals and onboarding, e-commerce accounting and time tracking. A
   kind of application not on that list, including any added later, is never read. So email, chat
-  and calls; documents, spreadsheets and files; banks, payment services and supplier portals;
+  and calls; documents, spreadsheets and files; payment services and sales platforms;
   government services; and identity and AML checks are never read, whatever is allowed.
 - **What it reads.** The same short interface labels the page reader in
   `packages/core/src/predict` keeps: headings, menu items, buttons and the address with every

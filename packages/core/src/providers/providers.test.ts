@@ -239,7 +239,6 @@ describe('tools read by host alone', () => {
     ],
     ['https://docs.google.com/spreadsheets/d/1AbC/edit', 'google_workspace', 'documents'],
     ['https://www.dropbox.com/home/Clients/Harbour', 'dropbox', 'documents'],
-    ['https://bank.barclays.co.uk/olb/balances', 'barclays', 'bank_reconciliation'],
     ['https://www.ebay.co.uk/sh/ord', 'ebay', 'sales'],
     ['https://dashboard.stripe.com/acct_1Ab/payments', 'stripe', 'sales'],
     ['https://portal.thirdfort.com/matters', 'thirdfort', 'compliance'],
@@ -287,7 +286,8 @@ describe('tools read by host alone', () => {
       'https://app.zoom.us/profile',
       'https://www.dropbox.com/business/pricing',
       'https://www.ebay.co.uk/itm/12345',
-      'https://bank.barclays.co.uk/personal-banking',
+      'https://bank.barclays.co.uk/olb/balances',
+      'https://app.starlingbank.com/',
       'https://app.squareup.com/login',
     ]) {
       expect(at(url)).toBeNull();
