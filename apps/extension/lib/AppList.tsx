@@ -1,5 +1,6 @@
 import {
   APP_GROUP_NAMES,
+  APP_GROUP_NOTES,
   APP_GROUPS,
   PROVIDERS,
   type Provider,
@@ -75,6 +76,7 @@ export function AppList({ removable = false, onChange }: Props) {
       {groups.map(({ group, apps }) => (
         <section key={group} className="app-group" aria-label={APP_GROUP_NAMES[group]}>
           <h3 className="app-group-name">{APP_GROUP_NAMES[group]}</h3>
+          {APP_GROUP_NOTES[group] && <p className="app-group-note">{APP_GROUP_NOTES[group]}</p>}
           <ul className="app-list">
             {apps.map((provider) => {
               const on = allowed?.includes(provider.id) ?? false;
