@@ -205,6 +205,14 @@ try {
     await measure(`panel ${name}`, page, panelRoot, expected);
     await page.keyboard.press('Escape');
     await popup.reload({ waitUntil: 'load' });
+    // Chrome draws a tab behind another only while something in it moves, and a picture of it waits
+    // for the next time it draws. While Mirror is paused nothing moves, so a dot in the corner does.
+    await popup.evaluate(() => {
+      const dot = document.createElement('i');
+      dot.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;background:#888';
+      document.body.append(dot);
+      dot.animate([{ opacity: 0.2 }, { opacity: 0.8 }], { duration: 400, iterations: Infinity });
+    });
     await sleep(800);
     await measure(`popup ${name}`, popup, documentRoot, expected);
   };
