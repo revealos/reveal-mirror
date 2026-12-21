@@ -11,6 +11,8 @@ export const LINKS = {
 export const REPLIER = { name: 'Miles', fullName: 'Miles Udemezue', role: 'founder of Reveal' };
 
 /** A page inside the extension. */
-export function pageUrl(page: 'dashboard' | 'help' | 'reveal' | 'settings' | 'week'): string {
+export function pageUrl(
+  page: 'dashboard' | 'help' | 'reveal' | 'review' | 'settings' | 'week',
+): string {
   return browser.runtime.getURL(`/${page}.html`);
 }

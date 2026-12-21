@@ -112,10 +112,14 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
     not measured. With a start time, it takes the place of any measured time in the same span;
   - a reason a client's work was returned to, which adds no time.
 - Time budgets you set for a client: hours a week or a month.
+- On a practice owner's Mirror, actions written down in the practice review: the client, the
+  decision, who will do it as you wrote it, a due date and whether it is done. They are never
+  sent anywhere.
 - In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
   practice or joined it, and when it joined; for each client seen since joining, the client's
   practice key beside its device key; and, for the month so far and last month, the time this
-  Mirror has added to the practice total, so that only the difference is added each day. On the
+  Mirror has added to the practice total, with its return visits and reasons, so that only the
+  difference is added each day. On the
   owner's Mirror only, the practice's months as last read, for six months, and, if the owner
   shares hours with Reveal, the random id and token for them and which months have been sent.
   On other Mirrors, the owner's names for clients, shown where you have not named a client
@@ -236,19 +240,23 @@ the practice. Nothing changes for anyone until the owner starts a practice.
 
 - **What is added.** Once a day, at a time each Mirror picks at random, each Mirror adds the
   client time it has measured since joining to one total per month: time per client and
-  activity, after your own timesheet corrections. It adds only the change since the day before,
-  so a correction can take time away. Paused time was never measured, so it is never added. Time
+  activity, after your own timesheet corrections; per client, the number of return visits (each
+  sitting after your first on the client that month, after a break of over 30 minutes); and how
+  many times each reason for going back to the work was given. Reasons are chosen from a fixed
+  list; nothing typed is added. It adds only the change since the day before, so a correction
+  can take time away. Paused time was never measured, so it is never added. Time
   not given to a client, and time from before joining, is not added.
-- **What the total holds.** Time per client and activity for the practice as a whole, a count of
-  how many Mirrors have added to that month, and the owner's names for clients. No per-person
+- **What the total holds.** Time per client and activity for the practice as a whole, return
+  visits and reasons given per client, a count of how many Mirrors have added to that month, and
+  the owner's names for clients. No per-person
   figure is kept anywhere: not on any computer, not on the server, not in the total. Clients are
   keyed by a value made from the organisation's code and a client salt that travels in the
   invite code, so the same client matches on every computer in the practice and means nothing
   outside it. The salt stays the same when the practice is given a new code; on its own it
   opens nothing.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
-  adds to it, but only the owner's dashboard shows the total; other Mirrors keep only the
-  owner's names for clients from it. Anyone given the code could read the total, so it should
+  adds to it, but only the owner's dashboard and practice review show the total; other Mirrors
+  keep only the owner's names for clients from it. Anyone given the code could read the total, so it should
   stay inside the practice. In a practice of two, or for a client only one other person
   works on, the owner can work out that person's time by taking away their own; Mirror shows
   the total as it is rather than hiding small numbers. Adding once a day at a random time, with

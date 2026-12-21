@@ -223,10 +223,11 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
           <strong>This Mirror is now part of your practice.</strong>
           <p>
             Once a day it adds the time it measures for clients to one shared total for the
-            practice. The total holds no figure for you alone, only the sum, and only the owner sees
-            it. Your timesheet, corrections and names stay on this computer. The owner can choose to
-            share the practice’s monthly hours per activity with Reveal, with no clients or people
-            in them.
+            practice, with how often each client’s work was returned to and any reasons you gave for
+            going back to it. The total holds no figure for you alone, only the sum, and only the
+            owner sees it. Your timesheet, corrections and names stay on this computer. The owner
+            can choose to share the practice’s monthly hours per activity with Reveal, with no
+            clients or people in them.
           </p>
           <p>
             Pause still stops measuring, and paused time is not added. Delete everything still

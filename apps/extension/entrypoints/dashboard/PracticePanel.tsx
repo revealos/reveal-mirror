@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { activityLabel } from '../../lib/activities.ts';
 import { clientRef, feesByClient, type MirrorDB } from '../../lib/db.ts';
 import { clientEconomics, percent } from '../../lib/economics.ts';
+import { pageUrl } from '../../lib/links.ts';
 import { membership, practiceKeys, practiceView } from '../../lib/practice.ts';
 import { feeShare, pounds, type Report } from '../../lib/report.ts';
 import { minutes } from '../../lib/summary.ts';
@@ -95,6 +96,13 @@ export function PracticePanel({ report, db }: { report: Report; db: () => Promis
           {minutes(total)} from {mirrors}, added up
         </span>
       </div>
+      <p className="practice-review-link">
+        <a href={`${pageUrl('review')}?month=${report.monthKey}`} target="_blank" rel="noreferrer">
+          Open the practice review
+        </a>{' '}
+        for clients over budget, returned to often, or with reasons given, and the actions you
+        decide on.
+      </p>
       {rows.length === 0 ? (
         <p className="empty">No client time added yet. Each Mirror adds once a day.</p>
       ) : (

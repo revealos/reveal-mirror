@@ -1,0 +1,93 @@
+.review-table tbody.job + tbody.job {
+  border-top: 1px solid var(--line);
+}
+
+.review-table .job-more td {
+  padding-top: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.review-table .next,
+.review-table .paperwork {
+  margin: 0 0 6px;
+}
+
+.review-table details {
+  margin-bottom: 8px;
+}
+
+.review-table summary {
+  cursor: pointer;
+  color: var(--mute);
+}
+
+.review-table details ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.actions {
+  break-before: page;
+}
+
+.action-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+  margin-top: 16px;
+  font-size: 12.5px;
+}
+
+.action-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.action-form .wide {
+  flex: 1 1 260px;
+}
+
+.action-form input,
+.action-form select {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.toolbar select {
+  margin-left: 8px;
+  font: inherit;
+}
+
+@media print {
+  .no-print,
+  .review-table summary {
+    display: none;
+  }
+
+  .review-table details > ul {
+    display: block;
+  }
+}
+
+.actions .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--mute);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

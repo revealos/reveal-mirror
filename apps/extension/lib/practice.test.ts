@@ -126,6 +126,25 @@ describe('syncPractice', () => {
     expect(await syncStatus(member)).toEqual({ at: NOW, ok: true });
   });
 
+  it('adds return visits and reasons given, as counts with no per-person figure', async () => {
+    const { owner, member } = await practice();
+    await addFact(member, {
+      kind: 'reason',
+      id: 'r1',
+      ts: DEC + 6 * HOUR,
+      day: DEC,
+      orgKey: 'xero.memberKey',
+      reason: 'missing_paperwork',
+    });
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    await syncPractice(owner, server.transport, NOW);
+    // The member came back to the client once after a two-hour break; the owner sat once.
+    expect(Object.values((await practiceView(owner))['2026-12']?.counts ?? {})).toEqual([
+      { revisits: 1, missing_paperwork: 1 },
+    ]);
+  });
+
   it('sends nothing the server can read', async () => {
     const { owner, member } = await practice();
     const server = fakeServer();

@@ -9,6 +9,7 @@ import {
   isEmptyTotals,
   monthMs,
   parseMonth,
+  practiceCounts,
   practiceTotals,
 } from './practice.ts';
 
@@ -124,5 +125,48 @@ describe('activityHours', () => {
     });
     expect(hours).toEqual({ bank_reconciliation: 0.3, sales: 2 });
     expect(JSON.stringify(hours)).not.toMatch(/xero|Harbour|contributors/);
+  });
+});
+
+describe('practiceCounts', () => {
+  const keys = new Map([
+    ['xero.dev1', 'xero.P'],
+    ['xero.dev2', 'xero.Q'],
+  ]);
+
+  it('counts return visits after the first sitting, and each reason given', () => {
+    const counts = practiceCounts(
+      new Map([
+        ['xero.dev1', 3],
+        ['xero.dev2', 1],
+        ['xero.notInPractice', 4],
+      ]),
+      [
+        { orgKey: 'xero.dev1', reason: 'missing_paperwork' },
+        { orgKey: 'xero.dev1', reason: 'missing_paperwork' },
+        { orgKey: 'xero.dev2', reason: 'client_query' },
+        { orgKey: 'xero.notInPractice', reason: 'other' },
+      ],
+      keys,
+    );
+    expect(counts).toEqual({
+      'xero.P': { revisits: 2, missing_paperwork: 2 },
+      'xero.Q': { client_query: 1 },
+    });
+  });
+
+  it('adds counts to the month apart from time, and reads months sealed before counts', () => {
+    const month = addDifference(
+      emptyMonth('2026-12'),
+      { 'xero.P': { sales: 60_000 } },
+      {
+        'xero.P': { revisits: 2 },
+      },
+    );
+    expect(month.counts).toEqual({ 'xero.P': { revisits: 2 } });
+    expect(addDifference(month, {}, { 'xero.P': { revisits: -2 } }).counts).toEqual({});
+    const { counts: _, ...older } = month;
+    expect(parseMonth(older, '2026-12')).toEqual(older);
+    expect(parseMonth({ ...month, counts: { 'xero.P': { revisits: 'x' } } }, '2026-12')).toBeNull();
   });
 });
