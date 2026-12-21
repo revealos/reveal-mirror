@@ -183,7 +183,9 @@ company are not measured. No script is added to these pages.
 work about its clients: jobs, deadlines, proposals, time and billing. Time in them counts as
 practice work, and time in their settings as settings. Each is allowed separately, and no script
 is added to their pages. Their address rules come from each application's published help and
-developer pages:
+developer pages, and have not yet been checked against the running applications; until they are,
+a client may be missed or, if an application's addresses differ from what is published, counted
+against the wrong client:
 
 - Xero Practice Manager, on `practicemanager.xero.com` and `app.practicemanager.xero.com`: the
   client from `/Client/<number>`.
@@ -198,6 +200,29 @@ Each identifier is hashed like any other client identifier, so the same client i
 and in a ledger is shown as two clients until you name them. Pages that show no client, such as a
 list of jobs, have none.
 
+**Document, reporting and payroll tools.** These are measured from the application's address
+alone, once each is allowed. Mirror does not read which client is open in them, so time there has
+no client of its own: the client you last worked on, in any tab or application, is suggested for
+it and kept out of client figures until you confirm it. Signing in or up is not counted. No
+script is added to their pages. Each counts towards the area of work it is mainly for, and its
+settings pages as settings:
+
+| Application | Address | Counted as |
+| --- | --- | --- |
+| Dext | `app.dext.com` | Purchases |
+| Hubdoc | `app.hubdoc.com` | Purchases |
+| AutoEntry | `data.autoentry.com` | Purchases |
+| Fathom | `app.fathomhq.com` | Reports |
+| Spotlight Reporting | `go.spotlightreporting.com` | Reports |
+| Staffology | `app.staffology.co.uk` | Payroll |
+| BrightPay Connect | `brightpay.cloud` | Payroll |
+| IRIS Elements | `elements.iris.co.uk` | Other, unless smart mode recognises the task |
+| Briefcase | `app.briefcase.so` | Other, unless smart mode recognises the task |
+
+Document tools are used for sales documents as well as purchases; all their time is counted as
+purchases, their main use. Like the practice tools, these addresses come from published pages and
+have not yet been checked against the running applications.
+
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and
@@ -207,7 +232,6 @@ panel is drawn inside the page, that site's own scripts could in principle read 
 while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
 as its own settings, the button opens a small popup instead, which web pages cannot read.
 
-Briefcase is added here once it is supported.
 
 ## Smart mode
 

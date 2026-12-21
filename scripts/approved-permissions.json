@@ -18,7 +18,15 @@
     "https://app.practicemanager.xero.com/*",
     "https://*.karbonhq.com/*",
     "https://*.senta.co/*",
-    "https://go.ignitionapp.com/*"
+    "https://go.ignitionapp.com/*",
+    "https://app.dext.com/*",
+    "https://app.hubdoc.com/*",
+    "https://data.autoentry.com/*",
+    "https://app.fathomhq.com/*",
+    "https://go.spotlightreporting.com/*",
+    "https://app.staffology.co.uk/*",
+    "https://brightpay.cloud/*",
+    "https://elements.iris.co.uk/*"
   ],
   "content_scripts": [
     {
