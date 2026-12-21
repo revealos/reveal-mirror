@@ -118,6 +118,8 @@ try {
   const reader = await behind('about:blank');
   const popup = await behind(`chrome-extension://${id}/popup.html`);
   await popup.setViewport({ width: 272, height: 460, deviceScaleFactor: SCALE });
+  // Chrome may stop drawing a tab that is behind another, and a picture of it then never arrives.
+  await popup.emulateFocusedPage(true);
 
   /** Mirror's panel is closed to the page's scripts, so it is reached the way developer tools do. */
   const panelRoot = async (cdp) => {
