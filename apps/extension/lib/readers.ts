@@ -75,12 +75,10 @@ export async function syncReaders(): Promise<void> {
       if (current) await browser.scripting.unregisterContentScripts({ ids: [id] });
       continue;
     }
-    if (!current) {
-      await browser.scripting.registerContentScripts([
-        { id, matches: wanted, js: [file], runAt: 'document_idle' },
-      ]);
-    } else if (current.length !== wanted.length || wanted.some((s) => !current.includes(s))) {
-      await browser.scripting.updateContentScripts([{ id, matches: wanted }]);
+    const script = { id, matches: wanted, js: [file], runAt: 'document_idle' as const };
+    if (!current) await browser.scripting.registerContentScripts([script]);
+    else if (current.length !== wanted.length || wanted.some((s) => !current.includes(s))) {
+      await browser.scripting.updateContentScripts([script]);
     }
   }
   // Every tab is told, because Mirror cannot see which tabs are on a site it is not allowed on.
