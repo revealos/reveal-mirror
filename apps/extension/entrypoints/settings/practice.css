@@ -71,3 +71,13 @@
   flex-wrap: wrap;
   gap: 8px 20px;
 }
+
+.practice-share {
+  margin: 16px 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.practice-share .hint {
+  margin: 8px 0 0;
+}
