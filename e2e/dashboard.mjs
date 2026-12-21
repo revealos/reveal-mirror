@@ -237,6 +237,60 @@ try {
   await reportTab.pdf({ path: join(artifacts, 'report.pdf'), format: 'A4', printBackground: true });
   await reportTab.close();
 
+  step('opening the week');
+  const week = await browser.newPage();
+  await week.setViewport({ width: 1280, height: 1000, deviceScaleFactor: 1 });
+  await week.goto(`chrome-extension://${id}/week.html`);
+  await week.waitForSelector('.week-grid');
+  const total = () => week.$eval('.week-grid tfoot .strong', (e) => e.textContent);
+  const weekTotal = await total();
+  step(`last full week: ${await week.$eval('.lead-text', (e) => e.textContent)}`);
+  await week.screenshot({ path: join(artifacts, 'week.png'), fullPage: true });
+
+  step('splitting time off to finding invoices');
+  await week.click('.row-toggle');
+  await week.waitForSelector('.client-detail');
+  await week.evaluate(() =>
+    [...document.querySelectorAll('.client-detail .cell-actions .link')]
+      .find((b) => b.textContent === 'Split time')
+      .click(),
+  );
+  await week.type('.cell-form input[name=minutes]', '10');
+  await week.select('.cell-form select[name=activity]', 'finding_invoices');
+  await week.click('.cell-form button[type=submit]');
+  await week.waitForSelector('.source.allocated');
+  assert.equal(await total(), weekTotal, 'splitting leaves the week total unchanged');
+  const facts = () =>
+    week.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const open = indexedDB.open('mirror');
+          open.onsuccess = () => {
+            const req = open.result.transaction('facts').objectStore('facts').getAll();
+            req.onsuccess = () => resolve(req.result);
+          };
+        }),
+    );
+  const split = (await facts()).find((f) => f.kind === 'split');
+  assert(split && split.ms === 10 * MIN && split.activity === 'finding_invoices', 'split stored');
+  assert(!JSON.stringify(await facts()).includes('Harbour'), 'no client names in corrections');
+  await week.screenshot({ path: join(artifacts, 'week-split.png'), fullPage: true });
+
+  step('undoing the split');
+  await week.click('.changes .link');
+  await week.waitForFunction(() => !document.querySelector('.source.allocated'));
+  assert.equal(await total(), weekTotal);
+
+  step('adding offline work for no client');
+  await week.type('.offline-form input[name=minutes]', '15');
+  await week.click('.offline-form button[type=submit]');
+  await week.waitForFunction(() =>
+    [...document.querySelectorAll('.plain-row th')].some(
+      (e) => e.textContent === 'Not for a client',
+    ),
+  );
+  await week.close();
+
   step('deleting everything');
   await page.click('.link.danger');
   await page.click('.confirm .small-button.dark');
@@ -246,14 +300,19 @@ try {
       new Promise((resolve) => {
         const open = indexedDB.open('mirror');
         open.onsuccess = () => {
-          const tx = open.result.transaction(['clients', 'fees', 'meta'], 'readonly');
+          const tx = open.result.transaction(['clients', 'fees', 'facts'], 'readonly');
           const c = tx.objectStore('clients').count();
           const f = tx.objectStore('fees').count();
-          tx.oncomplete = () => resolve({ clients: c.result, fees: f.result });
+          const x = tx.objectStore('facts').count();
+          tx.oncomplete = () => resolve({ clients: c.result, fees: f.result, facts: x.result });
         };
       }),
   );
-  assert.deepEqual(left, { clients: 0, fees: 0 }, 'clients and fees deleted');
+  assert.deepEqual(
+    left,
+    { clients: 0, fees: 0, facts: 0 },
+    'clients, fees and corrections deleted',
+  );
   await page.screenshot({ path: join(artifacts, 'dashboard-after-delete.png') });
   console.log('PASS');
 } finally {

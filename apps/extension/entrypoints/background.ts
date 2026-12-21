@@ -406,8 +406,18 @@ export default defineBackground(() => {
       })().catch(() => sendResponse(null));
       return true;
     }
-    if ((message?.type === 'open-dashboard' || message?.type === 'open-welcome') && fromPanel) {
-      const page = message.type === 'open-dashboard' ? '/dashboard.html' : '/welcome.html';
+    if (
+      (message?.type === 'open-dashboard' ||
+        message?.type === 'open-welcome' ||
+        message?.type === 'open-week') &&
+      fromPanel
+    ) {
+      const page =
+        message.type === 'open-dashboard'
+          ? '/dashboard.html'
+          : message.type === 'open-week'
+            ? '/week.html'
+            : '/welcome.html';
       browser.tabs.create({ url: browser.runtime.getURL(page) });
       return;
     }

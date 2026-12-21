@@ -193,6 +193,31 @@ export async function setWeeklyHours(db: MirrorDB, hours: number | null): Promis
   else await db.put('meta', Math.min(100, hours), 'weeklyHours');
 }
 
+/** A time budget for a client, by week or by month, in whole minutes. */
+export interface Budget {
+  orgKey: string;
+  period: 'week' | 'month';
+  minutes: number;
+}
+
+export async function budgets(db: MirrorDB): Promise<Budget[]> {
+  const value = await db.get('meta', 'budgets');
+  return Array.isArray(value) ? (value as Budget[]) : [];
+}
+
+/** Sets or, with null, removes a client's budget. A client has at most one. */
+export async function setBudget(
+  db: MirrorDB,
+  orgKey: string,
+  budget: Omit<Budget, 'orgKey'> | null,
+): Promise<void> {
+  const rest = (await budgets(db)).filter((b) => b.orgKey !== orgKey);
+  if (budget && budget.minutes > 0) {
+    rest.push({ orgKey, period: budget.period, minutes: Math.round(budget.minutes) });
+  }
+  await db.put('meta', rest, 'budgets');
+}
+
 /** The time zone the practice's days, weeks and months follow. */
 export async function practiceZone(db: MirrorDB): Promise<string> {
   const value = await db.get('meta', 'timeZone');

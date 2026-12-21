@@ -51,6 +51,7 @@ function Popup() {
 
   const openDashboard = () =>
     browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') });
+  const openWeek = () => browser.tabs.create({ url: browser.runtime.getURL('/week.html') });
 
   if (!state) return null;
   const { summary, enabled } = state;
@@ -63,6 +64,7 @@ function Popup() {
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(state) => send({ type: 'mark-state', state })}
       onOpenDashboard={openDashboard}
+      onOpenWeek={openWeek}
     />
   );
 }

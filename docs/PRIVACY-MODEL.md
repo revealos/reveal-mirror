@@ -95,6 +95,20 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
   spent waiting on the client, and whether a task left alone for a week is finished. Mirror asks
   only from when work happened, never from what a page said, and changes nothing unless you
   answer yes. A no is kept so the same question is not asked again.
+- Corrections you make on the weekly timesheet. Each keeps the day it applies to, the start
+  time if you give one, what it changed (a hashed client key and a task), how long, and the
+  activity or reason you chose. Activities and reasons are chosen from fixed lists: there is no
+  box to type into, so nothing written about a client or a colleague can be stored. A correction
+  is kept apart from what Mirror observed and never changes it; undoing one is itself recorded,
+  and the figures go back. The kinds are:
+  - splitting part of a day's time off to an activity Mirror cannot see, such as finding
+    invoices, which leaves the day's total unchanged;
+  - moving a day's time on a client's task to another client or task;
+  - leaving time out of the figures;
+  - adding work done away from the browser, such as a call. It is shown as entered by you,
+    not measured. With a start time, it takes the place of any measured time in the same span;
+  - a reason a client's work was returned to, which adds no time.
+- Time budgets you set for a client: hours a week or a month.
 
 ## What is never collected
 

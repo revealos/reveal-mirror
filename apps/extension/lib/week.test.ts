@@ -1,0 +1,209 @@
+import 'fake-indexeddb/auto';
+import { type Correction, type Observation, zoneTime } from '@mirror/core';
+import { describe, expect, it } from 'vitest';
+import {
+  addFact,
+  DB_NAME,
+  ensureClient,
+  type MirrorDB,
+  openMirrorDB,
+  record,
+  setBudget,
+  setLabel,
+} from './db.ts';
+import { buildWeek, lastCompleteWeek, minutes, timesheetCsv } from './week.ts';
+
+let n = 0;
+const freshDB = () => openMirrorDB(`${DB_NAME}-week-${++n}`);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const LONDON = 'Europe/London';
+const MON = zoneTime(LONDON, 2026, 12, 14);
+const at = (day: number, hour: number, minute = 0) =>
+  zoneTime(LONDON, 2026, 12, 14 + day, hour, minute);
+const LATER = zoneTime(LONDON, 2026, 12, 23, 12);
+
+/** `length` minutes of work in one tab, with a checkpoint every minute. */
+function session(start: number, length: number, orgKey: string | null): Observation[] {
+  return [
+    { kind: 'lifecycle', ts: start, event: 'sw-start' },
+    { kind: 'focus', ts: start, windowFocused: true },
+    { kind: 'idle', ts: start, state: 'active' },
+    { kind: 'activeTab', ts: start, tabId: 1 },
+    {
+      kind: 'context',
+      ts: start,
+      tabId: 1,
+      provider: 'xero',
+      orgKey,
+      workflow: 'bank_reconciliation',
+      source: orgKey ? 'url' : 'none',
+    },
+    ...Array.from(
+      { length },
+      (_, i): Observation => ({ kind: 'checkpoint', ts: start + (i + 1) * MIN }),
+    ),
+    { kind: 'focus', ts: start + length * MIN, windowFocused: false },
+  ];
+}
+
+async function log(db: MirrorDB, ...sessions: Observation[][]) {
+  for (const o of sessions.flat()) await record(db, o);
+}
+
+let id = 0;
+type Without<T> = T extends Correction ? Omit<T, 'id' | 'ts'> : never;
+const correction = (c: Without<Correction>): Correction =>
+  ({ ...c, id: `c${++id}`, ts: 1_000 + id }) as Correction;
+
+/** The worked example: Alder 165 minutes against 120, Birch 75 against 90, Cedar 35 with none. */
+async function fixture() {
+  const db = await freshDB();
+  for (const key of ['alder', 'birch', 'cedar']) await ensureClient(db, key, MON);
+  await setLabel(db, 'alder', 'Alder Ltd');
+  await log(
+    db,
+    session(at(0, 9), 110, 'alder'),
+    session(at(1, 14), 55, 'alder'),
+    session(at(2, 9), 45, 'birch'),
+    session(at(2, 11), 30, 'birch'),
+    session(at(3, 10), 35, 'cedar'),
+  );
+  await setBudget(db, 'alder', { period: 'week', minutes: 120 });
+  await setBudget(db, 'birch', { period: 'week', minutes: 90 });
+  return db;
+}
+
+describe('buildWeek', () => {
+  it('totals the worked example', async () => {
+    const w = await buildWeek(await fixture(), MON, LATER);
+    expect(w.ms).toBe(275 * MIN);
+    expect(w.clients.map((c) => [c.orgKey, c.ms / MIN])).toEqual([
+      ['alder', 165],
+      ['birch', 75],
+      ['cedar', 35],
+    ]);
+    // Birch's spare 15 minutes do not offset Alder's 45 over.
+    expect(w.overBudget).toEqual({ clients: 1, ms: 45 * MIN });
+    expect(w.clients.find((c) => c.orgKey === 'cedar')?.overMs).toBeNull();
+    expect(w.lead.text).toBe(
+      'One client went over its weekly budget, by 45m in all. Worth a look at what the extra time went on.',
+    );
+    expect(w.lead.basis).toEqual(['Client 001 · Alder Ltd: 2h 45m against 2h 00m']);
+  });
+
+  it('counts a return after a break as a visit', async () => {
+    const w = await buildWeek(await fixture(), MON, LATER);
+    expect(w.clients.map((c) => c.visits)).toEqual([2, 2, 1]);
+    expect(w.returnVisits).toBe(2);
+  });
+
+  it('drops excluded time from every total', async () => {
+    const db = await fixture();
+    await addFact(
+      db,
+      correction({
+        kind: 'exclude',
+        cell: { day: at(3, 0), orgKey: 'cedar', workflow: 'bank_reconciliation' },
+        ms: null,
+      }),
+    );
+    const w = await buildWeek(db, MON, LATER);
+    expect(w.ms).toBe(240 * MIN);
+    expect(w.clients).toHaveLength(2);
+    expect(w.excludedMs).toBe(35 * MIN);
+  });
+
+  it('keeps a split after reloading, and the day total with it', async () => {
+    const db = await fixture();
+    const split = correction({
+      kind: 'split',
+      cell: { day: MON, orgKey: 'alder', workflow: 'bank_reconciliation' },
+      activity: 'finding_invoices',
+      ms: 45 * MIN,
+    });
+    await addFact(db, split);
+    const w = await buildWeek(db, MON, LATER);
+    expect(w.byDay[0]).toBe(110 * MIN);
+    expect(w.clients[0]?.lines.map((l) => [l.activity, l.source, l.ms / MIN])).toContainEqual([
+      'finding_invoices',
+      'allocated',
+      45,
+    ]);
+    expect(w.changes.map((c) => c.id)).toEqual([split.id]);
+
+    await addFact(db, correction({ kind: 'withdraw', target: split.id }));
+    const undone = await buildWeek(db, MON, LATER);
+    expect(undone.changes).toEqual([]);
+    expect(undone.clients[0]?.lines.every((l) => l.source === 'recorded')).toBe(true);
+  });
+
+  it('shows offline work for no client apart from time to check', async () => {
+    const db = await fixture();
+    await log(db, session(at(4, 9), 20, null));
+    await addFact(
+      db,
+      correction({
+        kind: 'manual',
+        day: at(4, 0),
+        start: null,
+        ms: 30 * MIN,
+        orgKey: null,
+        activity: 'other',
+      }),
+    );
+    const w = await buildWeek(db, MON, LATER);
+    expect(w.toCheck.ms).toBe(20 * MIN);
+    expect(w.internal.ms).toBe(30 * MIN);
+    expect(w.placedMs).toBe(275 * MIN);
+    expect(w.ms).toBe(325 * MIN);
+  });
+
+  it('labels a week still running and leaves out the comparison', async () => {
+    const db = await fixture();
+    const w = await buildWeek(db, MON, at(2, 10));
+    expect(w.current).toBe(true);
+    expect(w.to).toBe(at(2, 10));
+    expect(w.previousMs).toBeNull();
+    expect(w.ms).toBe((110 + 55 + 45) * MIN);
+  });
+
+  it('opens on the last complete week', () => {
+    expect(lastCompleteWeek(at(2, 10), LONDON)).toBe(MON - 7 * 24 * HOUR);
+    expect(lastCompleteWeek(at(7, 0), LONDON)).toBe(MON);
+  });
+
+  it('says so when nothing was recorded', async () => {
+    const w = await buildWeek(await freshDB(), MON, LATER);
+    expect(w.ms).toBe(0);
+    expect(w.clients).toEqual([]);
+    expect(w.lead.text).toBe('Mirror recorded no work this week.');
+  });
+
+  it('has seven days and one hour less in the week the clocks go forward', async () => {
+    const w = await buildWeek(await freshDB(), zoneTime(LONDON, 2026, 3, 25), LATER);
+    expect(w.days).toHaveLength(7);
+    expect(w.end - w.from).toBe(7 * 24 * HOUR - HOUR);
+    expect(w.range).toBe('23–29 Mar 2026');
+  });
+
+  it('writes a timesheet without names unless asked', async () => {
+    const w = await buildWeek(await fixture(), MON, LATER);
+    const plain = timesheetCsv(w, false).trim().split('\r\n');
+    expect(plain[0]).toBe('Date,Client,Task,Activity,Hours,Minutes,Source');
+    expect(plain[1]).toBe(
+      '2026-12-14,Client 001,Bank reconciliation,Bank reconciliation,1.83,110,Measured',
+    );
+    expect(plain.join('\n')).not.toContain('Alder');
+    const named = timesheetCsv(w, true).trim().split('\r\n');
+    expect(named[1]).toBe(
+      '2026-12-14,Client 001,Alder Ltd,Bank reconciliation,Bank reconciliation,1.83,110,Measured',
+    );
+  });
+
+  it('formats whole minutes', () => {
+    expect(minutes(0)).toBe('0m');
+    expect(minutes(45 * MIN)).toBe('45m');
+    expect(minutes(150 * MIN)).toBe('2h 30m');
+  });
+});

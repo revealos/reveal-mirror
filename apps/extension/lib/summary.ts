@@ -1,11 +1,13 @@
 import {
   applyResolutions,
   buildIntervals,
+  correctedWork,
   dayStart,
   type Interval,
   type JobState,
   rollup,
   type StateFact,
+  weekStart,
 } from '@mirror/core';
 import {
   allFacts,
@@ -24,6 +26,8 @@ export interface TodaySummary {
   placedMs: number;
   toCheckMs: number;
   clientCount: number;
+  /** Time this week so far, with the person's corrections, as on the week page. */
+  weekMs: number;
   current: {
     provider: string;
     clientName: string | null;
@@ -34,6 +38,20 @@ export interface TodaySummary {
     /** The state the person last gave this client's task, while it still applies. */
     state: JobState | null;
   } | null;
+}
+
+/** Time from Monday until now, with corrections applied. */
+async function weekSoFar(db: MirrorDB, now: number): Promise<number> {
+  const zone = await practiceZone(db);
+  const from = weekStart(now, zone);
+  const work = correctedWork(
+    await intervalsFor(db, from, now),
+    await allFacts(db),
+    from,
+    now,
+    zone,
+  );
+  return work.lines.reduce((s, l) => s + l.ms, 0);
 }
 
 /** Midnight today in the practice's time zone. */
@@ -130,6 +148,7 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
     placedMs: r.placedMs,
     toCheckMs: r.toCheckMs,
     clientCount: r.byClient.size,
+    weekMs: await weekSoFar(db, now),
     current,
   };
 }
