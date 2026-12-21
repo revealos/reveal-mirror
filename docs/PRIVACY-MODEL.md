@@ -17,8 +17,9 @@ ever disagree, that is a bug.
    activity, with no clients or people in them. CI fails the build if network code appears
    anywhere else, and the extension's content security policy makes the browser refuse any
    other connection from Mirror's pages.
-2. **Least privilege.** Mirror requests only the browser permissions it needs, and access to each
-   accounting application is granted separately by you.
+2. **Least privilege.** Mirror requests only the browser permissions it needs, and has no access
+   to an application until you allow it: one at a time, or a whole kind of accounting application
+   at once.
 3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
 4. **Honest about uncertainty.** Time that cannot be attributed to a client with confidence is
    shown as unattributed rather than guessed.
@@ -34,7 +35,8 @@ ever disagree, that is a bug.
 | `idle` | Stop counting time when you step away or lock your screen. |
 | `alarms` | Periodically save progress so time is not lost if the browser restarts. |
 | `activeTab` | When you click Mirror's toolbar button, lend Mirror the tab you clicked on, once, so its panel can be shown there. Chrome shows no install warning for it. |
-| `scripting` | Put Mirror's panel into that tab. It gives no access to any site by itself. |
+| `scripting` | Put Mirror's panel into that tab. In smart mode, also read the short interface labels of a page in an application you have allowed, when its address does not say the task (see Smart mode). It gives no access to any site by itself. |
+| `offscreen` | Open the hidden extension page where smart mode's model runs. It gives no access to any site. |
 | Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application, or a whole kind of accounting application with "Allow all"; the browser's prompt names every site. Email, files, payments, sales platforms, government and identity checks are allowed one at a time. |
 
 Mirror does not request the `tabs`, `history`, `webNavigation`, `cookies` or `<all_urls>`
@@ -162,8 +164,8 @@ before storing anything. Mirror never reads or keeps any other cookie.
 **Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
 `accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
 business by an id in the address (`bid`). Where an address leaves it out, a small script on those
-sites reads the id from one Sage link on the page, reads nothing else, and sends only the id to
-the extension, which hashes it before storing anything.
+sites reads the business id that most of the page's Sage links carry, reads nothing else, and
+sends only that id to the extension, which hashes it before storing anything.
 
 **FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
 FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
@@ -177,13 +179,14 @@ as company filings. The company is read from `/company/<number>` in the address 
 other client identifier; pages about no one company, such as a search, have none. Looking up a
 company that is not a client, such as a supplier, is counted against that company too, and can be
 excluded on the timesheet. Companies House's sign-in pages and the service for following a
-company are not measured. No script is added to these pages.
+company are not measured. No script is added to these pages to measure them.
 
 **Practice tools.** Xero Practice Manager, Karbon, IRIS Senta and Ignition hold a practice's own
 work about its clients: jobs, deadlines, proposals, time and billing. Time in them counts as
-practice work, and time in their settings as settings. Each is allowed separately, and no script
-is added to their pages. Their address rules come from each application's published help and
-developer pages, and have not yet been checked against the running applications; until they are,
+practice work, and time in their settings as settings. They are allowed one at a time or with the
+rest of their kind, and no script is added to their pages to measure them. Their address rules
+come from each application's published help and developer pages, and have not yet been checked
+against the running applications; until they are,
 a client may be missed or, if an application's addresses differ from what is published, counted
 against the wrong client:
 
@@ -204,9 +207,13 @@ list of jobs, have none.
 alone, once each is allowed. Mirror does not read which client is open in them, except where the
 table says so, so time there usually has no client of its own: the client you last worked on, in
 any tab or application, is suggested for it and kept out of client figures until you confirm it.
-Signing in or up is not counted, nor is a maker's own website, help or sign-in address beside the
-application. No script is added to their pages. Each counts towards the area of work it is for,
-and its settings pages as settings:
+A page whose address shows that it is for signing in, signing up, signing out or resetting a
+password is not counted, in these or any other application, nor is a maker's own website, help or
+sign-in address beside the application. Signing a client up to an HMRC service is work, and is
+counted. No script is added to their pages to measure them, with one exception: where the table says "unless smart mode
+recognises the task" and smart mode is on, smart mode reads that page's interface labels, as
+described under Smart mode. Each counts towards the area of work it is for, and its settings
+pages as settings:
 
 | Kind | Application | Address | Counted as |
 | --- | --- | --- | --- |
@@ -284,11 +291,12 @@ Document tools are used for sales documents as well as purchases; all their time
 purchases. Like the practice tools, these addresses come from published pages and have not yet
 been checked against the running applications.
 
-**Email, files, payments, sales platforms and identity checks.** These are measured the same way, by
-address alone, and only once each is allowed. Their addresses often hold what Mirror must never
-keep, such as an email search, a file or folder name, a meeting passcode or an account number, so
-each address is used only to name the application and is then dropped, as for every page. Smart
-mode never reads their pages. The client you last worked on is suggested for the time, as for any
+**Email, files, payments, sales platforms, HMRC and identity checks.** These are measured the same
+way, by address alone, and only once each is allowed, one at a time. Their addresses often hold
+what Mirror must never keep, such as an email search, a file or folder name, a meeting passcode or
+an account number, so each address is used only to name the application and to tell its settings
+and sign-in pages from the rest, and is then dropped, as for every page. In document and file
+applications, settings pages count as documents too. Smart mode never reads their pages. The client you last worked on is suggested for the time, as for any
 page that shows none, and kept out of client figures until you confirm it:
 
 | Kind | Application | Address | Counted as |
@@ -308,6 +316,7 @@ page that shows none, and kept out of client figures until you confirm it:
 | Compliance and AML | Credas | `portal.credas.com` | Compliance checks |
 | Compliance and AML | Thirdfort | `portal.thirdfort.com` | Compliance checks |
 | Compliance and AML | Veriphy | `secure.veriphy.co.uk` | Compliance checks |
+| Government | HMRC online services | `www.tax.service.gov.uk` (under `/agent-services-account`, `/agent-client-relationships`, `/agent-subscription`, `/business-account`, `/vat-through-software` and `/self-assessment` only) | Tax and VAT |
 | Email, chat and calls | Gmail | `mail.google.com` (under `/mail` only) | Email and calls |
 | Email, chat and calls | Outlook | `outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com` | Email and calls |
 | Email, chat and calls | Microsoft Teams | `teams.microsoft.com`, `teams.cloud.microsoft`, `teams.live.com` | Email and calls |
@@ -317,11 +326,11 @@ page that shows none, and kept out of client figures until you confirm it:
 | Email, chat and calls | Google Meet | `meet.google.com` | Email and calls |
 | Email, chat and calls | RingCentral | `app.ringcentral.com` | Email and calls |
 | Email, chat and calls | CircleLoop | `app.circleloop.com` | Email and calls |
-| Documents, spreadsheets and files | Microsoft 365 | `<organisation>.sharepoint.com`, `excel.cloud.microsoft`, `word.cloud.microsoft`, `m365.cloud.microsoft`, `onedrive.cloud.microsoft`, `onedrive.live.com`, `www.office.com` | Documents and spreadsheets |
+| Documents, spreadsheets and files | Microsoft 365 | `<organisation>.sharepoint.com`, `excel.cloud.microsoft`, `word.cloud.microsoft`, `m365.cloud.microsoft`, `onedrive.cloud.microsoft`, `onedrive.live.com` | Documents and spreadsheets |
 | Documents, spreadsheets and files | Google Docs, Sheets and Drive | `docs.google.com`, `drive.google.com` | Documents and spreadsheets |
 | Documents, spreadsheets and files | Dropbox | `www.dropbox.com` (under `/home` or `/preview` or `/scl` only) | Documents and spreadsheets |
 | Documents, spreadsheets and files | Adobe Acrobat | `acrobat.adobe.com`, `documentcloud.adobe.com` | Documents and spreadsheets |
-| Documents, spreadsheets and files | Notion | `app.notion.com`, `www.notion.so` | Documents and spreadsheets |
+| Documents, spreadsheets and files | Notion | `app.notion.com` | Documents and spreadsheets |
 | Sales platforms | Shopify | `admin.shopify.com` | Sales |
 | Sales platforms | eBay Seller Hub | `www.ebay.co.uk` (under `/sh` only) | Sales |
 | Sales platforms | Square | `app.squareup.com` (under `/dashboard` only) | Sales |
@@ -330,9 +339,15 @@ page that shows none, and kept out of client figures until you confirm it:
 Several of these addresses serve personal use as well as work, and Mirror cannot tell them apart:
 personal email and chats, and personal files. Once one of these is allowed, time spent there on
 your own email or files is counted too: as time and a task, never what was on the page. Choosing
-what to allow is the control: an application you do not allow is not measured at all. Mirror's
-list of applications says this beside each of these kinds. Mirror does not measure online
-banking.
+what to allow is the control. Mirror has no standing access to an application you have not
+allowed. Clicking Mirror's toolbar button lends it that one tab, to show Mirror's panel, until the
+tab moves to another site. Mirror checks what you have allowed before it records anything, so an
+application you have not allowed is not measured even then. Mirror's list of applications says this beside each of these kinds. Mirror does not measure online banking.
+
+HMRC is recognised from its address alone: a UTR or VAT number in the address is never read or
+kept, and the client is not taken from it. Its personal tax account pages are not measured. Its
+Self Assessment and business tax account pages are measured whoever they belong to, so time on
+your own is counted like a client's once HMRC is allowed.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
@@ -350,7 +365,8 @@ Some pages do not say in their address what they are for. Smart mode, which set-
 and Settings can turn off, recognises them on this computer:
 
 - **When it runs.** Only on an allowed application's page whose address and layout do not say
-  which task it is, once per page, a few seconds after it opens.
+  which task it is, once per page, a few seconds after it opens. If the tab has moved to another
+  page by then, nothing is read.
 - **Where it may run.** Only on the kinds of application it is listed for: accounting and
   bookkeeping, document capture, practice management, accounts production and tax, review and
   close, payroll, reporting, proposals and onboarding, e-commerce accounting and time tracking. A

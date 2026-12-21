@@ -134,8 +134,8 @@ describe('Companies House', () => {
   const CH = 'https://find-and-update.company-information.service.gov.uk';
 
   it.each([
-    [`${CH}/company/00445790`, '00445790'],
-    [`${CH}/company/00445790/filing-history`, '00445790'],
+    [`${CH}/company/99999990`, '99999990'],
+    [`${CH}/company/99999990/filing-history`, '99999990'],
     [`${CH}/company/sc123456/officers`, 'SC123456'],
     [`${CH}/company/OC301234/authorise`, 'OC301234'],
     [`${CH}/confirmation-statement/company/12345678/task-list`, '12345678'],
@@ -149,13 +149,13 @@ describe('Companies House', () => {
       orgCode: null,
       workflow: 'filing',
     });
-    expect(at('https://ewf.companieshouse.gov.uk/seclogin')?.orgCode).toBeNull();
+    expect(at('https://ewf.companieshouse.gov.uk/seclogin')).toBeNull();
   });
 
   it('takes only a whole company number, and leaves other services alone', () => {
     expect(at(`${CH}/company/1234567/officers`)?.orgCode).toBeNull();
     expect(at(`${CH}/company/123456789`)?.orgCode).toBeNull();
-    expect(at('https://follow.company-information.service.gov.uk/company/00445790')).toBeNull();
+    expect(at('https://follow.company-information.service.gov.uk/company/99999990')).toBeNull();
     expect(at('https://idam-ui.company-information.service.gov.uk/')).toBeNull();
     expect(at('https://www.gov.uk/government/organisations/companies-house')).toBeNull();
   });
@@ -242,6 +242,25 @@ describe('tools read by host alone', () => {
     ['https://www.ebay.co.uk/sh/ord', 'ebay', 'sales'],
     ['https://dashboard.stripe.com/acct_1Ab/payments', 'stripe', 'sales'],
     ['https://portal.thirdfort.com/matters', 'thirdfort', 'compliance'],
+    ['https://www.tax.service.gov.uk/agent-services-account/home', 'hmrc', 'tax'],
+    ['https://www.tax.service.gov.uk/self-assessment/ind/1234567890/account', 'hmrc', 'tax'],
+    ['https://www.tax.service.gov.uk/vat-through-software/vat-overview', 'hmrc', 'tax'],
+    ['https://www.tax.service.gov.uk/vat-through-software/sign-up/client', 'hmrc', 'tax'],
+    ['https://books.zoho.eu/app/20071234#/settings/orgprofile', 'zoho_books', 'settings'],
+    [
+      'https://harbour-my.sharepoint.com/personal/a_b/Documents/signups.xlsx',
+      'microsoft_365',
+      'documents',
+    ],
+    [
+      'https://harbour-my.sharepoint.com/personal/a_b/Documents/Settings/VAT.xlsx',
+      'microsoft_365',
+      'documents',
+    ],
+    ['https://www.dropbox.com/home/Clients/Login', 'dropbox', 'documents'],
+    ['https://www.dropbox.com/home/Clients/reset-password', 'dropbox', 'documents'],
+    ['https://www.dropbox.com/scl/fi/abc123/login.pdf', 'dropbox', 'documents'],
+    ['https://app.fathomhq.com/company/12/asset-register', 'fathom', 'reporting'],
   ])('reads %s as %s, %s, with no client', (url, provider, workflow) => {
     expect(at(url)).toEqual({ provider, orgCode: null, workflow });
   });
@@ -289,8 +308,70 @@ describe('tools read by host alone', () => {
       'https://bank.barclays.co.uk/olb/balances',
       'https://app.starlingbank.com/',
       'https://app.squareup.com/login',
+      'https://www.tax.service.gov.uk/personal-account',
+      'https://www.tax.service.gov.uk/bas-gateway/sign-in',
+      'https://www.tax.service.gov.uk/estimate-paye-take-home-pay',
+      'https://www.gov.uk/guidance/vat',
+      'https://my.freshbooks.com/#/login',
+      'https://my.freshbooks.com/#/signup',
+      'https://dashboard.stripe.com/register',
+      'https://dashboard.stripe.com/reset',
+      'https://app.pleo.io/register',
+      'https://app.timecamp.com/auth/register',
+      'https://app.kashflow.com/Account/LogOn',
+      'https://app.dext.com/session/new',
+      'https://app.dext.com/signin-oidc',
+      'https://app.dext.com/login;jsessionid=1',
+      'https://app.capium.com/users/password/reset',
+      'https://www.notion.so/pricing',
+      'https://www.office.com/',
+      'https://app.dext.com/reset-password',
+      'https://app.dext.com/forgotten-password',
+      'https://app.dext.com/Account/ResetPassword',
+      'https://app.capium.com/users/password/edit',
+      'https://dashboard.stripe.com/reset_password',
+      'https://go.spotlightreporting.com/Member/ForgotPassword',
+      'https://live.nomi.co.uk/SSOUI/ForgotPassword.aspx',
+      'https://app.notion.com/login',
+      'https://acrobat.adobe.com/login',
+      'https://onedrive.live.com/logout',
+      'https://harbour.sharepoint.com/_layouts/15/SignOut.aspx',
+      'https://app.sageone.com/accountants/login',
+      'https://app.squareup.com/dashboard/login',
+      'https://www.tax.service.gov.uk/business-account/sso-sign-out',
+      'https://www.tax.service.gov.uk/vat-through-software/sign-out',
     ]) {
-      expect(at(url)).toBeNull();
+      expect(at(url), url).toBeNull();
     }
+  });
+});
+
+describe('signing in', () => {
+  it('is not counted in any application, whichever way its address is read', () => {
+    for (const url of [
+      'https://acme.freeagent.com/login',
+      'https://acme.freeagent.com/reset-password',
+      'https://qbo.intuit.com/reset-password',
+      'https://harbour.senta.co/login',
+      'https://go.ignitionapp.com/sign-in',
+      'https://app2.karbonhq.com/signin',
+      'https://app2.karbonhq.com/KWfygPgepa#/login',
+      'https://ewf.companieshouse.gov.uk/seclogin?tc=1',
+      'https://find-and-update.company-information.service.gov.uk/signin',
+      'https://practicemanager.xero.com/Access/Logout',
+    ]) {
+      expect(at(url), url).toBeNull();
+    }
+  });
+
+  it('does not mistake work for signing in', () => {
+    expect(at('https://acme.freeagent.com/overview')?.provider).toBe('freeagent');
+    expect(at('https://app2.karbonhq.com/KWfygPgepa#/contacts/4xT9kQ2mWz')?.provider).toBe(
+      'karbon',
+    );
+    expect(at('https://go.ignitionapp.com/clients/45741/design/inbox')?.provider).toBe('ignition');
+    expect(
+      at('https://find-and-update.company-information.service.gov.uk/company/99999990/registers'),
+    ).toEqual({ provider: 'companies_house', orgCode: '99999990', workflow: 'filing' });
   });
 });

@@ -5,6 +5,7 @@
  * client last worked on is suggested instead, as for any page that shows none.
  */
 import type { WorkflowId } from '../types.ts';
+import { hashRoute, isAccountPage, isFileStoreAccountPage } from './account.ts';
 import type { AppGroup } from './groups.ts';
 import type { PageLocation } from './xero.ts';
 
@@ -26,6 +27,8 @@ export interface HostTool {
   hostRule?: RegExp;
   /** Only addresses under these paths are the application; the host also serves other things. */
   paths?: readonly string[];
+  /** A path where signing up is done for a client, so it is work. */
+  signsUpClients?: string;
   /** The business the page is for, when the address names it by a number. */
   client?: RegExp;
 }
@@ -716,7 +719,6 @@ export const HOST_TOOLS = [
       'm365.cloud.microsoft',
       'onedrive.cloud.microsoft',
       'onedrive.live.com',
-      'www.office.com',
     ],
     workflow: 'documents',
     aliases: ['Excel', 'Word', 'SharePoint', 'OneDrive', 'Office'],
@@ -749,7 +751,7 @@ export const HOST_TOOLS = [
     id: 'notion',
     name: 'Notion',
     group: 'files',
-    hosts: ['app.notion.com', 'www.notion.so'],
+    hosts: ['app.notion.com'],
     workflow: 'documents',
   },
   {
@@ -783,13 +785,31 @@ export const HOST_TOOLS = [
     hosts: ['me.sumup.com'],
     workflow: 'sales',
   },
+  {
+    id: 'hmrc',
+    name: 'HMRC online services',
+    group: 'government',
+    hosts: ['www.tax.service.gov.uk'],
+    workflow: 'tax',
+    aliases: ['HMRC', 'Agent services', 'Government Gateway', 'Self Assessment', 'VAT'],
+    // The agent, business and Self Assessment services, not the personal tax account, the
+    // public guidance or the sign-in on the same host. A UTR or VAT number in the address is
+    // dropped with the rest of it.
+    paths: [
+      '/agent-services-account',
+      '/agent-client-relationships',
+      '/agent-subscription',
+      '/business-account',
+      '/vat-through-software',
+      '/self-assessment',
+    ],
+    signsUpClients: '/vat-through-software/sign-up',
+  },
 ] as const satisfies readonly HostTool[];
 
 export type HostToolId = (typeof HOST_TOOLS)[number]['id'];
 
-/** Signing in, signing up or out: not work on anything. */
-const ACCOUNT =
-  /\/(?:sign[-_/]?(?:in|up|out)|log[-_]?(?:in|out)\d?|signups?)(?:\.[a-z]{2,4})?(?:\/|$)/i;
+const SETTINGS = /\/settings\b/i;
 
 function servesTool(tool: HostTool, host: string, pathname: string): boolean {
   if (tool.hostRule && !tool.hostRule.test(host)) return false;
@@ -811,9 +831,14 @@ export function classifyHostTool(
 ): { id: HostToolId; orgCode: string | null; workflow: WorkflowId } | null {
   const host = loc.host.toLowerCase();
   const tool = (HOST_TOOLS as readonly HostTool[]).find((t) => servesTool(t, host, loc.pathname));
-  if (!tool || ACCOUNT.test(loc.pathname)) return null;
+  if (!tool) return null;
+  // File stores name folders and files in the address, so a word there may say nothing about
+  // the page.
+  const named = tool.group === 'files';
+  const forClient = tool.signsUpClients && loc.pathname.startsWith(`${tool.signsUpClients}/`);
+  if (!forClient && (named ? isFileStoreAccountPage(loc) : isAccountPage(loc))) return null;
   const orgCode = tool.client?.exec(loc.pathname)?.[1] ?? null;
-  const settings = /\/settings\b/i.test(loc.pathname);
+  const settings = !named && (SETTINGS.test(loc.pathname) || SETTINGS.test(hashRoute(loc) ?? ''));
   return {
     id: tool.id as HostToolId,
     orgCode,

@@ -65,4 +65,6 @@ export const APP_GROUP_NOTES: Partial<Record<AppGroup, string>> = {
   communication:
     'Personal email and chats on these addresses are counted too. Allow only those you use for work.',
   files: 'Personal files on these addresses are counted too. Allow only those you use for work.',
+  government:
+    'On HMRC, your own Self Assessment and business tax account are counted like a client’s. Allow it only if you use it for work.',
 };

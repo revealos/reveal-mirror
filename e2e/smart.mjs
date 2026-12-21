@@ -24,7 +24,7 @@ try {
   const tab = (await browser.pages())[0] ?? (await browser.newPage());
   step('a Xero page whose address says nothing about the task');
   await tab.goto('https://go.xero.com/app/!AAAA!/workspace');
-  await sleep(10_000);
+  await sleep(3_000);
 
   const ext = await browser.newPage();
   await ext.goto(`chrome-extension://${id}/settings.html`);
@@ -32,7 +32,12 @@ try {
     const [t] = await chrome.tabs.query({ url: 'https://go.xero.com/*' });
     return t?.id;
   });
-  const session = await ext.evaluate(() => chrome.storage.session.get(['pageTasks', 'smartTasks']));
+  // Loading the model takes a few seconds, and longer on a busy machine.
+  let session = {};
+  for (let i = 0; i < 40 && !session.pageTasks?.[tabId]; i++) {
+    await sleep(1_000);
+    session = await ext.evaluate(() => chrome.storage.session.get(['pageTasks', 'smartTasks']));
+  }
   step(`recognised: ${JSON.stringify(session)}`);
   assert.equal(session.pageTasks?.[tabId], 'purchases', 'smart mode recognises a bills page');
   assert.equal(session.smartTasks?.[tabId], true, 'the task is marked as recognised by smart mode');

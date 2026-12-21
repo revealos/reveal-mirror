@@ -2,6 +2,7 @@ import {
   APP_GROUP_NAMES,
   APP_GROUP_NOTES,
   APP_GROUPS,
+  type AppGroup,
   GROUPS_ALLOWED_TOGETHER,
   PROVIDERS,
   type Provider,
@@ -41,6 +42,8 @@ export function appMatches(provider: Provider, query: string): boolean {
 export function AppList({ removable = false, onChange }: Props) {
   const [allowed, setAllowed] = useState<ProviderId[] | null>(null);
   const [query, setQuery] = useState('');
+  const [opened, setOpened] = useState<ReadonlySet<AppGroup>>(new Set());
+  const searching = fold(query).trim() !== '';
   const notify = useRef(onChange);
   notify.current = onChange;
 
@@ -50,16 +53,23 @@ export function AppList({ removable = false, onChange }: Props) {
     notify.current?.(ids);
   };
 
+  const toggle = (group: AppGroup) =>
+    setOpened((now) => {
+      const next = new Set(now);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
+
   // Read once when shown; changes made here refresh it directly.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on purpose
   useEffect(() => {
     refresh();
   }, []);
 
-  const groups = APP_GROUPS.map((group) => ({
-    group,
-    apps: PROVIDERS.filter((p) => p.group === group && appMatches(p, query)),
-  })).filter((g) => g.apps.length > 0);
+  const groups = APP_GROUPS.map((group) => {
+    const all = PROVIDERS.filter((p) => p.group === group);
+    return { group, all, apps: all.filter((p) => appMatches(p, query)) };
+  }).filter((g) => g.apps.length > 0);
 
   return (
     <div className="app-picker">
@@ -76,16 +86,34 @@ export function AppList({ removable = false, onChange }: Props) {
       {groups.length === 0 && (
         <p className="app-none">No application by that name. Mirror measures only those listed.</p>
       )}
-      {groups.map(({ group, apps }) => {
-        // The whole kind, offered together only when the list shows all of it.
+      {groups.map(({ group, all, apps }) => {
+        const open = searching || opened.has(group);
+        const count = all.filter((p) => allowed?.includes(p.id)).length;
+        // The whole kind, offered on its heading whether open or closed, but never during a
+        // search, when only part of the kind is in view. The browser's prompt names every site.
         const waiting =
-          allowed && !query.trim() && GROUPS_ALLOWED_TOGETHER.has(group)
+          allowed && !searching && GROUPS_ALLOWED_TOGETHER.has(group)
             ? apps.filter((p) => !allowed.includes(p.id))
             : [];
         return (
           <section key={group} className="app-group" aria-label={APP_GROUP_NAMES[group]}>
             <div className="app-group-head">
-              <h3 className="app-group-name">{APP_GROUP_NAMES[group]}</h3>
+              <h3 className="app-group-name">
+                <button
+                  type="button"
+                  className="app-group-toggle"
+                  aria-expanded={open}
+                  aria-controls={open ? `apps-${group}` : undefined}
+                  // A search opens what it finds; the headings open and close again without one.
+                  disabled={searching}
+                  onClick={() => toggle(group)}
+                >
+                  {APP_GROUP_NAMES[group]}
+                  <span className="app-group-count">
+                    {count ? `${count} of ${all.length} allowed` : all.length}
+                  </span>
+                </button>
+              </h3>
               {waiting.length > 1 && (
                 <button
                   type="button"
@@ -93,7 +121,10 @@ export function AppList({ removable = false, onChange }: Props) {
                   aria-label={`Allow all ${waiting.length} ${APP_GROUP_NAMES[group]} applications`}
                   onClick={async () => {
                     // Straight from the click: one prompt that names every site.
-                    await allowApps(waiting);
+                    const asking = allowApps(waiting);
+                    // Open the kind, so what was just allowed is in view.
+                    setOpened((now) => new Set(now).add(group));
+                    await asking;
                     await refresh();
                   }}
                 >
@@ -101,48 +132,54 @@ export function AppList({ removable = false, onChange }: Props) {
                 </button>
               )}
             </div>
-            {APP_GROUP_NOTES[group] && <p className="app-group-note">{APP_GROUP_NOTES[group]}</p>}
-            <ul className="app-list">
-              {apps.map((provider) => {
-                const on = allowed?.includes(provider.id) ?? false;
-                return (
-                  <li key={provider.id}>
-                    <span className="app-name">{provider.name}</span>
-                    {on ? (
-                      removable ? (
-                        <button
-                          type="button"
-                          className="app-action"
-                          aria-label={`Remove ${provider.name}`}
-                          onClick={async () => {
-                            await removeApp(provider);
-                            await refresh();
-                          }}
-                        >
-                          Remove
-                        </button>
-                      ) : (
-                        <span className="app-state">Allowed</span>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        className="app-action"
-                        aria-label={`Allow ${provider.name}`}
-                        disabled={allowed === null}
-                        onClick={async () => {
-                          // Straight from the click, so the browser shows its own prompt.
-                          await allowApp(provider);
-                          await refresh();
-                        }}
-                      >
-                        Allow
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            {open && (
+              <div id={`apps-${group}`}>
+                {APP_GROUP_NOTES[group] && (
+                  <p className="app-group-note">{APP_GROUP_NOTES[group]}</p>
+                )}
+                <ul className="app-list">
+                  {apps.map((provider) => {
+                    const on = allowed?.includes(provider.id) ?? false;
+                    return (
+                      <li key={provider.id}>
+                        <span className="app-name">{provider.name}</span>
+                        {on ? (
+                          removable ? (
+                            <button
+                              type="button"
+                              className="app-action"
+                              aria-label={`Remove ${provider.name}`}
+                              onClick={async () => {
+                                await removeApp(provider);
+                                await refresh();
+                              }}
+                            >
+                              Remove
+                            </button>
+                          ) : (
+                            <span className="app-state">Allowed</span>
+                          )
+                        ) : (
+                          <button
+                            type="button"
+                            className="app-action"
+                            aria-label={`Allow ${provider.name}`}
+                            disabled={allowed === null}
+                            onClick={async () => {
+                              // Straight from the click, so the browser shows its own prompt.
+                              await allowApp(provider);
+                              await refresh();
+                            }}
+                          >
+                            Allow
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
           </section>
         );
       })}

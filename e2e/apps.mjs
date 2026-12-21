@@ -18,6 +18,8 @@ const HOSTS = [
   'employmenthero.yourpayroll.co.uk',
   'mail.google.com',
   'harbour-my.sharepoint.com',
+  'www.tax.service.gov.uk',
+  'dashboard.stripe.com',
 ];
 
 const { server, port } = await startFakeXero();
@@ -32,7 +34,7 @@ try {
   await tab.bringToFront();
 
   step('Companies House: a company’s filing history, then a search');
-  await tab.goto(`https://${CH}/company/00445790/filing-history`);
+  await tab.goto(`https://${CH}/company/99999990/filing-history`);
   await sleep(8_000);
   await tab.goto(`https://${CH}/search?q=harbour`);
   await sleep(8_000);
@@ -67,6 +69,12 @@ try {
   await tab.goto('https://employmenthero.yourpayroll.co.uk/Business/402113/PayRun');
   await sleep(6_000);
 
+  step('HMRC: a Self Assessment account with a UTR in its address, then the personal tax account');
+  await tab.goto('https://www.tax.service.gov.uk/self-assessment/ind/8642097531/account');
+  await sleep(6_000);
+  await tab.goto('https://www.tax.service.gov.uk/personal-account');
+  await sleep(4_000);
+
   step('Gmail with a search, and a spreadsheet on SharePoint named in its address');
   await tab.goto('https://mail.google.com/mail/u/0/#search/quarterly+vat+harbourside');
   await sleep(6_000);
@@ -75,22 +83,52 @@ try {
   );
   await sleep(6_000);
 
+  step('Stripe, never allowed: the toolbar button is clicked there, then the page changes');
+  await tab.goto('https://dashboard.stripe.com/payments');
+  await sleep(2_000);
+  await tab.triggerExtensionAction((await browser.extensions()).get(id));
+  await sleep(1_500);
+  assert(await tab.$('mirror-panel'), 'the panel opens there, so Chrome has lent Mirror the tab');
+  const worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker();
+  const lent = await worker.evaluate(
+    async () => (await chrome.tabs.query({ active: true }))[0].url,
+  );
+  assert(lent?.includes('dashboard.stripe.com'), 'and the lent tab shows Mirror its address');
+  await tab.evaluate(() => history.pushState({}, '', '/invoices'));
+  await sleep(2_000);
+
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
-  const observations = await popup.evaluate(
+  // Everything Mirror keeps: every store of its database, and both of the extension's stores.
+  const stored = await popup.evaluate(
     () =>
       new Promise((resolve, reject) => {
         const open = indexedDB.open('mirror');
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const all = open.result.transaction('observations').objectStore('observations').getAll();
-          all.onsuccess = () => resolve(all.result);
+          const names = [...open.result.objectStoreNames];
+          const tx = open.result.transaction(names);
+          const all = {};
+          for (const name of names) {
+            const rows = tx.objectStore(name).getAll();
+            rows.onsuccess = () => {
+              all[name] = rows.result;
+            };
+          }
+          tx.oncomplete = () => resolve(all);
+          tx.onerror = () => reject(tx.error);
         };
       }),
   );
-  const everything = JSON.stringify(observations);
+  const kept = await popup.evaluate(async () => ({
+    session: await chrome.storage.session.get(null),
+    local: await chrome.storage.local.get(null),
+  }));
+  const observations = stored.observations;
+  assert(stored.clients.length >= 4, 'clients were kept, so their store is part of the check');
+  const everything = JSON.stringify({ stored, kept });
   for (const secret of [
-    '00445790',
+    '99999990',
     'harbour',
     'company-information',
     'filing-history',
@@ -116,6 +154,11 @@ try {
     'sam_harbour',
     'Payroll%20March',
     'Payroll March',
+    '8642097531',
+    'dashboard.stripe',
+    'self-assessment',
+    'personal-account',
+    'tax.service',
   ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
@@ -128,6 +171,15 @@ try {
   assert(ch[0].orgKey && ch[0].source !== 'none', 'the company is kept, as a hashed key');
   assert(!ch.at(-1).orgKey, 'a search is about no one company');
   step('Companies House measured, with the company hashed and nothing of the address kept');
+
+  // Pages in the order they were seen. A page Mirror does not measure is recorded with no
+  // application, so one seen between two applications shows as a gap between them.
+  const pages = observations.filter((o) => o.kind === 'context').sort((a, b) => a.ts - b.ts);
+  const leftOutBetween = (before, after) => {
+    const from = pages.findLastIndex((o) => o.provider === before);
+    const to = pages.findIndex((o) => o.provider === after);
+    return from >= 0 && to > from && pages.slice(from + 1, to).some((o) => !o.provider);
+  };
 
   const of = (provider) =>
     observations.filter((o) => o.kind === 'context' && o.provider === provider);
@@ -144,8 +196,9 @@ try {
   const dext = of('dext');
   assert(
     dext.length >= 1 && dext.every((o) => o.workflow === 'purchases' && !o.orgKey),
-    'Dext counts as purchases with no client read, and its sign-in page not at all',
+    'Dext counts as purchases with no client read',
   );
+  assert(leftOutBetween('karbon', 'dext'), 'Dext’s sign-in page is not counted as Dext');
   assert(
     of('staffology').some((o) => o.workflow === 'payroll' && !o.orgKey),
     'Staffology counts as payroll with no client read',
@@ -154,8 +207,9 @@ try {
 
   assert(
     of('taxdome').some((o) => o.workflow === 'practice' && !o.orgKey),
-    'TaxDome on a practice’s address counts as practice work, its website not at all',
+    'TaxDome on a practice’s address counts as practice work',
   );
+  assert(leftOutBetween('staffology', 'taxdome'), 'TaxDome’s own website is not counted');
   const hero = of('employment_hero');
   assert(
     hero.some((o) => o.workflow === 'payroll' && o.orgKey),
@@ -172,6 +226,17 @@ try {
     'a SharePoint spreadsheet counts as documents, with no client read from it',
   );
   step('Gmail and SharePoint measured, the search and the file name not kept');
+
+  const hmrc = of('hmrc');
+  assert(
+    hmrc.length >= 1 && hmrc.every((o) => o.workflow === 'tax' && !o.orgKey),
+    'HMRC counts as tax, with no client read from the UTR',
+  );
+  assert(leftOutBetween('hmrc', 'gmail'), 'the personal tax account is not counted');
+  step('HMRC measured by address alone, the UTR not kept');
+
+  assert.equal(of('stripe').length, 0, 'an application never allowed is not measured');
+  step('Stripe not measured, though the toolbar button had lent Mirror the tab');
   step('Allow all: one prompt for a whole accounting kind, none for email or files');
   const welcome = await browser.newPage();
   await welcome.goto(`chrome-extension://${id}/welcome.html`);
@@ -183,12 +248,26 @@ try {
       return false;
     };
   });
+  assert.equal(await welcome.$$eval('.app-list', (l) => l.length), 0, 'every kind starts closed');
+  await welcome.click('section[aria-label="Payroll"] .app-group-toggle');
+  assert.equal(
+    (await welcome.$$eval('section[aria-label="Payroll"] .app-list li', (l) => l.length)) > 1,
+    true,
+    'a kind opens to show its applications',
+  );
   const groupButton = async (name) => welcome.$(`section[aria-label="${name}"] .app-allow-group`);
   assert(!(await groupButton('Email, chat and calls')), 'email is never allowed as a kind');
   assert(!(await groupButton('Documents, spreadsheets and files')), 'nor are files');
   assert(!(await groupButton('Payments and spend')), 'nor are payments');
+  const listed = (name) =>
+    welcome.$$eval(`section[aria-label="${name}"] .app-list li`, (l) => l.length);
+  assert.equal(await listed('Practice management'), 0, 'Practice management is still closed');
   await (await groupButton('Practice management')).click();
   await sleep(500);
+  assert(
+    (await listed('Practice management')) > 10,
+    'allowing a kind opens it, to show what was asked',
+  );
   const asked = await welcome.evaluate(() => window.mirrorAsked);
   assert(asked.includes('https://go.fyi.app/*'), 'FYI is in the one prompt');
   assert(asked.includes('https://manager.brightsg.com/*'), 'so is BrightManager');
@@ -196,9 +275,16 @@ try {
     assert(!asked.includes(done), `${done}, already allowed, is not asked again`);
   }
   assert(!asked.some((o) => o.includes('google') || o.includes('dext')), 'only that kind is asked');
+  const TAX = 'Accounts production and tax';
+  assert(await groupButton(TAX), 'the tax kind offers Allow all before a search');
   await welcome.type('.app-search-input', 'tax');
   await sleep(300);
-  assert(!(await groupButton('Practice management')), 'a search shows no Allow all');
+  assert((await listed(TAX)) >= 3, 'the search finds several tax applications, none allowed');
+  assert(!(await groupButton(TAX)), 'but offers no Allow all while only part of a kind shows');
+  assert(
+    await welcome.$eval(`section[aria-label="${TAX}"] .app-group-toggle`, (b) => b.disabled),
+    'and the heading does not open or close during a search',
+  );
   await welcome.close();
   step('Allow all asks for one accounting kind in one prompt; sensitive kinds have no such button');
   console.log('PASS');
