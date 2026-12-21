@@ -31,6 +31,7 @@ import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import { addFact, clientRef, type MirrorDB, practiceZone, setBudget } from '../../lib/db.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
+import { membership } from '../../lib/practice.ts';
 import { WORKFLOW_LABELS } from '../../lib/summary.ts';
 import { useDb } from '../../lib/useDb.ts';
 import {
@@ -514,10 +515,13 @@ function Week() {
   const [open, setOpen] = useState<string | null>(null);
   const [withNames, setWithNames] = useState(false);
   const [notice, setNotice] = useState('');
+  const [inPractice, setInPractice] = useState(false);
 
   useEffect(() => {
     (async () => {
       const z = await practiceZone(await db());
+      const member = await membership(await db());
+      setInPractice(Boolean(member && !member.closed));
       setZone(z);
       setWeekTs(requestedWeek(z) ?? lastCompleteWeek(Date.now(), z));
     })();
@@ -814,7 +818,13 @@ function Week() {
         </p>
       </section>
 
-      <SiteFooter note="Your timesheet is kept on this device. Nothing on this page is sent anywhere." />
+      <SiteFooter
+        note={
+          inPractice
+            ? 'Your timesheet is kept on this device. Once a day, client time after your corrections is added to the practice’s sealed total, with no figure for you alone.'
+            : 'Your timesheet is kept on this device. Nothing on this page is sent anywhere.'
+        }
+      />
     </div>
   );
 }

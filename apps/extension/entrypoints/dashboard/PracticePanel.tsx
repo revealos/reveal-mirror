@@ -1,0 +1,162 @@
+import { clientMs, type PracticeMonth, type WorkLine } from '@mirror/core';
+import { useEffect, useState } from 'react';
+import { activityLabel } from '../../lib/activities.ts';
+import { clientRef, feesByClient, type MirrorDB } from '../../lib/db.ts';
+import { clientEconomics, percent } from '../../lib/economics.ts';
+import { membership, practiceKeys, practiceView } from '../../lib/practice.ts';
+import { feeShare, pounds, type Report } from '../../lib/report.ts';
+import { minutes } from '../../lib/summary.ts';
+
+interface Row {
+  key: string;
+  name: string;
+  ms: number;
+  top: string;
+  feeUsedPence: number | null;
+  labourPence: number | null;
+  feeLessLabourPence: number | null;
+  margin: number | null;
+}
+
+const signed = (pence: number) => (pence < 0 ? `−${pounds(-pence)}` : pounds(pence));
+
+/** The owner's view of the practice's month: everyone's time, added up, with no one's own figure. */
+export function PracticePanel({ report, db }: { report: Report; db: () => Promise<MirrorDB> }) {
+  const [state, setState] = useState<{ month: PracticeMonth; rows: Row[] } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const d = await db();
+      const member = await membership(d);
+      const month = member?.role === 'owner' ? (await practiceView(d))[report.monthKey] : undefined;
+      if (!month) {
+        setState(null);
+        return;
+      }
+      const byPractice = new Map(
+        [...(await practiceKeys(d))].map(([own, shared]) => [shared, own]),
+      );
+      const clients = new Map((await d.getAll('clients')).map((c) => [c.orgKey, c]));
+      const fees = await feesByClient(d);
+      const share = feeShare(report);
+      let unnamed = 0;
+      const rows = Object.entries(month.clients)
+        .map(([key, byActivity]): Row => {
+          const own = byPractice.get(key);
+          const record = own ? clients.get(own) : undefined;
+          const label = record?.label ?? month.labels[key];
+          const name = record
+            ? `${clientRef(record.ref)}${label ? ` · ${label}` : ''}`
+            : (label ?? `Not opened here ${++unnamed}`);
+          const fee = own ? fees.get(own) : undefined;
+          const lines = Object.entries(byActivity).map(
+            ([activity, ms]) =>
+              ({
+                day: 0,
+                orgKey: key,
+                workflow: 'other',
+                activity,
+                source: 'recorded',
+                ms,
+              }) as WorkLine,
+          );
+          // The practice total covers every Mirror in the practice, so the margin can show.
+          const e = clientEconomics(
+            lines,
+            fee === undefined ? null : fee * share,
+            report.labourPence,
+            true,
+          );
+          return {
+            key,
+            name,
+            ms: clientMs(byActivity),
+            top: e.activities[0] ? activityLabel(e.activities[0].activity) : '—',
+            feeUsedPence: e.feePence,
+            labourPence: e.labourPence,
+            feeLessLabourPence: e.feeLessLabourPence,
+            margin: e.margin,
+          };
+        })
+        .sort((a, b) => b.ms - a.ms);
+      setState({ month, rows });
+    })();
+  }, [db, report]);
+
+  if (!state) return null;
+  const { month, rows } = state;
+  const total = rows.reduce((s, r) => s + r.ms, 0);
+  const mirrors = `${month.contributors} Mirror${month.contributors === 1 ? '' : 's'}`;
+  return (
+    <section className="card panel cost-panel practice-panel">
+      <div className="panel-head">
+        <h2>Practice this month</h2>
+        <span className="meta">
+          {minutes(total)} from {mirrors}, added up
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="empty">No client time added yet. Each Mirror adds once a day.</p>
+      ) : (
+        <table className="table cost-table">
+          <thead>
+            <tr>
+              <th scope="col">Client</th>
+              <th scope="col">Most time on</th>
+              <th scope="col" className="num">
+                Hours
+              </th>
+              <th scope="col" className="num">
+                Fee used
+              </th>
+              <th scope="col" className="num">
+                Labour
+              </th>
+              <th scope="col" className="num">
+                Fee less labour
+              </th>
+              <th scope="col" className="num">
+                Margin
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const negative = (r.feeLessLabourPence ?? 0) < 0;
+              return (
+                <tr key={r.key}>
+                  <th scope="row">{r.name}</th>
+                  <td>{r.top}</td>
+                  <td className="num">{minutes(r.ms)}</td>
+                  <td className="num">{r.feeUsedPence === null ? '—' : pounds(r.feeUsedPence)}</td>
+                  <td className="num">{r.labourPence === null ? '—' : pounds(r.labourPence)}</td>
+                  <td className={`num${negative ? ' negative' : ''}`}>
+                    {r.feeLessLabourPence === null ? '—' : signed(r.feeLessLabourPence)}
+                  </td>
+                  <td className={`num${negative ? ' negative' : ''}`}>
+                    {r.margin === null ? (
+                      <span className="unavailable">
+                        {r.feeUsedPence === null
+                          ? 'Needs a fee'
+                          : report.labourPence === null
+                            ? 'Needs a staff cost'
+                            : 'No fee'}
+                      </span>
+                    ) : (
+                      percent(r.margin)
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="table-note">
+        Every Mirror in the practice adds its client time once a day, so this can be up to a day
+        behind. It holds the sum only, never one person’s figure; in a practice of two, taking away
+        your own time leaves the other person’s. Fees are the ones set on this computer.
+      </p>
+    </section>
+  );
+}

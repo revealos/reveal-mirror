@@ -24,7 +24,9 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
+import { logged as practiceLogged, practiceServer } from '../lib/net/practice.ts';
 import { PAUSE_MS, PAUSED, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
+import { membership, notePracticeClient, syncPractice } from '../lib/practice.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
 import { currentWork, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
@@ -37,6 +39,8 @@ const IDLE_SECONDS = 600;
 /** Each minute Mirror notes whether there was any input in that minute, so quiet time can be shown apart. */
 const INPUT_SECONDS = 60;
 const CHECKPOINT_ALARM = 'checkpoint';
+/** Once a day, at a time picked at random when the practice is joined. */
+const PRACTICE_ALARM = 'practice';
 const PAGE_KEYS = 'pageKeys';
 const PAGE_TASKS = 'pageTasks';
 /** Tabs whose task smart mode recognised, so the panel can say it was recognised, not read. */
@@ -101,6 +105,7 @@ export default defineBackground(() => {
   const hash = async (provider: string, code: string) => {
     const key = await orgKey(await deviceKey(await db()), provider, code);
     await ensureClient(await db(), key, Date.now());
+    await notePracticeClient(await db(), key, provider, code);
     return key;
   };
 
@@ -271,8 +276,27 @@ export default defineBackground(() => {
     await put({ kind: 'lifecycle', ts: now, event: paused ? 'pause' : 'resume' });
   };
 
+  /** Sets the daily turn for a Mirror in a practice, and clears it for one that is not. */
+  const schedulePractice = async () => {
+    // The browser test adds from the page, where its requests can be answered.
+    if (__MIRROR_E2E__) return;
+    const member = await membership(await db());
+    const existing = await browser.alarms.get(PRACTICE_ALARM);
+    if (!member || member.closed) {
+      if (existing) await browser.alarms.clear(PRACTICE_ALARM);
+      return;
+    }
+    if (!existing) {
+      browser.alarms.create(PRACTICE_ALARM, {
+        delayInMinutes: 1 + Math.random() * 1439,
+        periodInMinutes: 1440,
+      });
+    }
+  };
+
   // ---- Start-up: the worker may have been stopped and restarted at any point. ----
   enqueue(start);
+  schedulePractice();
 
   browser.idle.setDetectionInterval(IDLE_SECONDS);
   browser.alarms.get(CHECKPOINT_ALARM).then((alarm) => {
@@ -293,6 +317,17 @@ export default defineBackground(() => {
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === RESUME_ALARM) {
       enqueue(() => setPaused(false));
+      return;
+    }
+    if (alarm.name === PRACTICE_ALARM) {
+      // Not in the queue: a slow connection must not hold up measuring.
+      (async () => {
+        const mirror = await db();
+        await practiceLogged(mirror, 'Practice total, sealed', () =>
+          syncPractice(mirror, practiceServer, Date.now()),
+        );
+        await schedulePractice();
+      })().catch(() => undefined);
       return;
     }
     if (alarm.name !== CHECKPOINT_ALARM) return;
@@ -421,10 +456,15 @@ export default defineBackground(() => {
       browser.tabs.create({ url: browser.runtime.getURL(page) });
       return;
     }
+    if (message?.type === 'practice-changed' && fromMirror) {
+      schedulePractice().catch(() => undefined);
+      return;
+    }
     if (message?.type === 'delete-all' && fromMirror) {
       enqueue(async () => {
         await deleteEverything(await db());
         await browser.storage.session.clear();
+        await schedulePractice();
         await start();
       });
       enqueue(async () => sendResponse(true));

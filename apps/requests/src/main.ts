@@ -7,6 +7,7 @@
 //   ALLOWED_ORIGINS   comma-separated extension origins allowed to send; unset allows any extension
 //   NOTIFY_URL        optional address that receives {"text": ...} with the kind of request only
 
+import { practiceStore } from './practice.ts';
 import { requestsServer } from './server.ts';
 import { fileStore } from './store.ts';
 
@@ -14,10 +15,13 @@ const env = process.env;
 const port = Number(env.PORT) || 8080;
 const retentionDays = Number(env.RETENTION_DAYS) || 365;
 const store = fileStore(env.DATA_DIR || './data', retentionDays);
+// A practice month no Mirror has added to for this long is removed.
+const practices = practiceStore(env.DATA_DIR || './data', 400);
 const notifyUrl = env.NOTIFY_URL;
 
 const server = requestsServer({
   store,
+  practices,
   ...(env.EXPORT_TOKEN ? { exportToken: env.EXPORT_TOKEN } : {}),
   allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
     .split(',')
@@ -38,7 +42,14 @@ const prune = () =>
     (n) => n && console.log(`removed ${n} requests older than ${retentionDays} days`),
     () => console.error('prune failed'),
   );
+const prunePractices = () =>
+  practices.prune().then(
+    (n) => n && console.log(`removed ${n} practice months no longer added to`),
+    () => console.error('practice prune failed'),
+  );
 await prune();
+await prunePractices();
+setInterval(prunePractices, 86_400_000).unref();
 setInterval(prune, 86_400_000).unref();
 
 server.listen(port, () => console.log(`requests service listening on ${port}`));

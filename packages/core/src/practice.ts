@@ -1,0 +1,114 @@
+import type { WorkLine } from './corrections.ts';
+
+/** Time per practice client and activity, in milliseconds. */
+export type ClientTotals = Record<string, Record<string, number>>;
+
+/** The client's entry, made empty if it is not there yet. */
+function entry(totals: ClientTotals, client: string): Record<string, number> {
+  let byActivity = totals[client];
+  if (!byActivity) {
+    byActivity = {};
+    totals[client] = byActivity;
+  }
+  return byActivity;
+}
+
+/**
+ * One practice's month, as every Mirror in it adds to it. There is no per-person figure in it:
+ * only the sum, a count of the Mirrors that have added to it, and the owner's client names.
+ */
+export interface PracticeMonth {
+  v: 1;
+  /** "2026-12". */
+  month: string;
+  clients: ClientTotals;
+  /** How many Mirrors have added to this month. A count only, with nothing to tell them apart. */
+  contributors: number;
+  /** Names the owner gave clients, by practice client key. */
+  labels: Record<string, string>;
+}
+
+export function emptyMonth(month: string): PracticeMonth {
+  return { v: 1, month, clients: {}, contributors: 0, labels: {} };
+}
+
+/**
+ * This Mirror's time per practice client and activity. Lines for clients with no practice key,
+ * and time not given to a client, are left out.
+ */
+export function practiceTotals(
+  lines: readonly WorkLine[],
+  practiceKeys: ReadonlyMap<string, string>,
+): ClientTotals {
+  const totals: ClientTotals = {};
+  for (const line of lines) {
+    if (line.orgKey === null || line.ms <= 0) continue;
+    const client = practiceKeys.get(line.orgKey);
+    if (!client) continue;
+    const byActivity = entry(totals, client);
+    byActivity[line.activity] = (byActivity[line.activity] ?? 0) + line.ms;
+  }
+  return totals;
+}
+
+/** What to add so that what was added before becomes `current`. Entries can be negative. */
+export function difference(current: ClientTotals, added: ClientTotals): ClientTotals {
+  const out: ClientTotals = {};
+  for (const client of new Set([...Object.keys(current), ...Object.keys(added)])) {
+    const now = current[client] ?? {};
+    const before = added[client] ?? {};
+    for (const activity of new Set([...Object.keys(now), ...Object.keys(before)])) {
+      const ms = (now[activity] ?? 0) - (before[activity] ?? 0);
+      if (ms !== 0) entry(out, client)[activity] = ms;
+    }
+  }
+  return out;
+}
+
+export function isEmptyTotals(totals: ClientTotals): boolean {
+  return Object.values(totals).every((byActivity) => Object.keys(byActivity).length === 0);
+}
+
+/** The month with a difference added. Anything that falls to zero or below is removed. */
+export function addDifference(month: PracticeMonth, diff: ClientTotals): PracticeMonth {
+  const clients: ClientTotals = {};
+  for (const [client, byActivity] of Object.entries(month.clients))
+    clients[client] = { ...byActivity };
+  for (const [client, byActivity] of Object.entries(diff)) {
+    for (const [activity, ms] of Object.entries(byActivity)) {
+      const next = (clients[client]?.[activity] ?? 0) + ms;
+      if (next > 0) entry(clients, client)[activity] = next;
+      else delete clients[client]?.[activity];
+    }
+  }
+  for (const client of Object.keys(clients)) {
+    if (Object.keys(clients[client] ?? {}).length === 0) delete clients[client];
+  }
+  return { ...month, clients };
+}
+
+/** Total time for one client, or for the whole month. */
+export function clientMs(byActivity: Record<string, number> | undefined): number {
+  return Object.values(byActivity ?? {}).reduce((s, ms) => s + ms, 0);
+}
+
+export function monthMs(month: PracticeMonth): number {
+  return Object.values(month.clients).reduce((s, c) => s + clientMs(c), 0);
+}
+
+/** Reads a decrypted month, or null when it is not one. */
+export function parseMonth(value: unknown, month: string): PracticeMonth | null {
+  if (!value || typeof value !== 'object') return null;
+  const m = value as Partial<PracticeMonth>;
+  if (m.v !== 1 || m.month !== month || typeof m.contributors !== 'number') return null;
+  if (!m.clients || typeof m.clients !== 'object' || !m.labels || typeof m.labels !== 'object') {
+    return null;
+  }
+  for (const byActivity of Object.values(m.clients)) {
+    if (!byActivity || typeof byActivity !== 'object') return null;
+    for (const ms of Object.values(byActivity))
+      if (typeof ms !== 'number' || !(ms >= 0)) return null;
+  }
+  for (const label of Object.values(m.labels)) if (typeof label !== 'string') return null;
+  return m as PracticeMonth;
+}

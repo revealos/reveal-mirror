@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkLine } from './corrections.ts';
+import {
+  addDifference,
+  type ClientTotals,
+  difference,
+  emptyMonth,
+  isEmptyTotals,
+  monthMs,
+  parseMonth,
+  practiceTotals,
+} from './practice.ts';
+
+const MIN = 60_000;
+const line = (orgKey: string | null, activity: string, minutes: number): WorkLine =>
+  ({
+    day: 0,
+    orgKey,
+    workflow: 'bank_reconciliation',
+    activity,
+    source: 'recorded',
+    ms: minutes * MIN,
+  }) as WorkLine;
+
+const keys = new Map([
+  ['xero.mine1', 'xero.P1'],
+  ['xero.mine2', 'xero.P2'],
+]);
+
+describe('practiceTotals', () => {
+  it('sums time per practice client and activity, leaving out the rest', () => {
+    expect(
+      practiceTotals(
+        [
+          line('xero.mine1', 'bank_reconciliation', 30),
+          line('xero.mine1', 'bank_reconciliation', 15),
+          line('xero.mine1', 'finding_invoices', 10),
+          line('xero.mine2', 'sales', 20),
+          line('xero.before', 'sales', 99),
+          line(null, 'client_contact', 5),
+        ],
+        keys,
+      ),
+    ).toEqual({
+      'xero.P1': { bank_reconciliation: 45 * MIN, finding_invoices: 10 * MIN },
+      'xero.P2': { sales: 20 * MIN },
+    });
+  });
+});
+
+describe('adding to the practice total', () => {
+  it('adds only what changed since last time, including corrections that take time away', () => {
+    const monday: ClientTotals = { 'xero.P1': { bank_reconciliation: 60 * MIN } };
+    const tuesday: ClientTotals = {
+      'xero.P1': { bank_reconciliation: 40 * MIN, finding_invoices: 20 * MIN },
+      'xero.P2': { sales: 30 * MIN },
+    };
+    expect(difference(monday, {})).toEqual(monday);
+    expect(difference(tuesday, monday)).toEqual({
+      'xero.P1': { bank_reconciliation: -20 * MIN, finding_invoices: 20 * MIN },
+      'xero.P2': { sales: 30 * MIN },
+    });
+    expect(isEmptyTotals(difference(tuesday, tuesday))).toBe(true);
+  });
+
+  it('gives the same total whatever order two Mirrors add in', () => {
+    const a1: ClientTotals = { 'xero.P1': { sales: 30 * MIN } };
+    const a2: ClientTotals = { 'xero.P1': { sales: 10 * MIN, review: 5 * MIN } };
+    const b1: ClientTotals = { 'xero.P1': { sales: 50 * MIN }, 'xero.P2': { tax: 15 * MIN } };
+
+    let one = emptyMonth('2026-12');
+    one = addDifference(one, difference(a1, {}));
+    one = addDifference(one, difference(b1, {}));
+    one = addDifference(one, difference(a2, a1));
+
+    let two = emptyMonth('2026-12');
+    two = addDifference(two, difference(b1, {}));
+    two = addDifference(two, difference(a1, {}));
+    two = addDifference(two, difference(a2, a1));
+
+    expect(one.clients).toEqual(two.clients);
+    expect(one.clients).toEqual({
+      'xero.P1': { sales: 60 * MIN, review: 5 * MIN },
+      'xero.P2': { tax: 15 * MIN },
+    });
+    expect(monthMs(one)).toBe(80 * MIN);
+  });
+
+  it('removes a client once all its time is taken away, and never goes below zero', () => {
+    const month = addDifference(emptyMonth('2026-12'), { 'xero.P1': { sales: 10 * MIN } });
+    expect(addDifference(month, { 'xero.P1': { sales: -10 * MIN } }).clients).toEqual({});
+    expect(addDifference(month, { 'xero.P1': { sales: -25 * MIN } }).clients).toEqual({});
+  });
+
+  it('does not change the month it was given', () => {
+    const month = addDifference(emptyMonth('2026-12'), { 'xero.P1': { sales: 10 * MIN } });
+    addDifference(month, { 'xero.P1': { sales: 5 * MIN } });
+    expect(month.clients['xero.P1']?.sales).toBe(10 * MIN);
+  });
+});
+
+describe('parseMonth', () => {
+  it('accepts a month and refuses anything else', () => {
+    const month = addDifference(emptyMonth('2026-12'), { 'xero.P1': { sales: MIN } });
+    expect(parseMonth(JSON.parse(JSON.stringify(month)), '2026-12')).toEqual(month);
+    expect(parseMonth(month, '2026-11')).toBeNull();
+    expect(parseMonth({ ...month, clients: { x: { sales: -1 } } }, '2026-12')).toBeNull();
+    expect(parseMonth({ ...month, labels: { x: 3 } }, '2026-12')).toBeNull();
+    expect(parseMonth('nope', '2026-12')).toBeNull();
+  });
+});

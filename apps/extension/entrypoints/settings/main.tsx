@@ -10,11 +10,14 @@ import { type ContactDetails, clearContact, loadContact } from '../../lib/contac
 import { practiceZone, setPracticeZone } from '../../lib/db.ts';
 import { type InvitationState, loadInvitations, saveInvitations } from '../../lib/invitations.ts';
 import { LINKS } from '../../lib/links.ts';
+import { PRACTICE_URL } from '../../lib/net/practice.ts';
 import { type LogEntry, REQUESTS_URL, requestLog } from '../../lib/net/requests.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import { SmartModeSetting } from '../../lib/SmartModeSetting.tsx';
 import { useDb } from '../../lib/useDb.ts';
+import { PracticeSetting } from './Practice.tsx';
+import './practice.css';
 
 const WHEN = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -99,6 +102,11 @@ function Settings() {
           Set this to where the practice works, so a day ends at its midnight. UK clock changes are
           handled for you.
         </span>
+      </section>
+
+      <section className="card setting" aria-labelledby="practice">
+        <h2 id="practice">Practice</h2>
+        <PracticeSetting db={db} onLog={refresh} />
       </section>
 
       <section className="card setting" aria-labelledby="smart">
@@ -195,8 +203,9 @@ function Settings() {
           </table>
         )}
         <span className="hint">
-          {new URL(REQUESTS_URL).host} is the only address Mirror can contact, and only when you
-          press Send on a request. Requests are listed here for 90 days. The check is in{' '}
+          {new URL(REQUESTS_URL).host} is the only server Mirror can contact: when you press Send on
+          a request, and, in a practice, once a day to add to its sealed total at{' '}
+          {new URL(PRACTICE_URL).pathname}. Each is listed here for 90 days. The check is in{' '}
           <a href={LINKS.source} target="_blank" rel="noreferrer">
             Mirror’s public source code
           </a>

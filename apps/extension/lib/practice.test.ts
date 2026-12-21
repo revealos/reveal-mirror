@@ -1,0 +1,225 @@
+import 'fake-indexeddb/auto';
+import type { Observation, WorkflowId } from '@mirror/core';
+import { describe, expect, it } from 'vitest';
+import { addFact, DB_NAME, ensureClient, openMirrorDB, record, setLabel } from './db.ts';
+import {
+  closePractice,
+  joinPractice,
+  membership,
+  notePracticeClient,
+  type PracticeTransport,
+  practiceView,
+  syncPractice,
+  syncStatus,
+} from './practice.ts';
+import { newPractice } from './practice-crypto.ts';
+
+let n = 0;
+const freshDB = () => openMirrorDB(`${DB_NAME}-practice-${++n}`);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DEC = new Date(Date.UTC(2026, 11, 7, 9)).getTime();
+const NOW = new Date(Date.UTC(2026, 11, 18, 12)).getTime();
+
+function session(
+  start: number,
+  minutes: number,
+  orgKey: string,
+  workflow: WorkflowId,
+): Observation[] {
+  return [
+    { kind: 'lifecycle', ts: start, event: 'sw-start' },
+    { kind: 'focus', ts: start, windowFocused: true },
+    { kind: 'idle', ts: start, state: 'active' },
+    { kind: 'activeTab', ts: start, tabId: 1 },
+    { kind: 'context', ts: start, tabId: 1, provider: 'xero', orgKey, workflow, source: 'url' },
+    ...Array.from(
+      { length: minutes },
+      (_, i): Observation => ({ kind: 'checkpoint', ts: start + (i + 1) * MIN }),
+    ),
+    { kind: 'focus', ts: start + minutes * MIN, windowFocused: false },
+  ];
+}
+
+/** Behaves as the server does: one sealed month per practice and month, with a version. */
+function fakeServer() {
+  const months = new Map<string, { version: number; ciphertext: string }>();
+  const tokens = new Map<string, string>();
+  const closed = new Set<string>();
+  let interrupt = 0;
+  const allowed = (id: string, token: string) => {
+    const known = tokens.get(id);
+    if (known === undefined) tokens.set(id, token);
+    return known === undefined || known === token;
+  };
+  const transport: PracticeTransport = {
+    async read(id, month, token) {
+      if (closed.has(id)) return { status: 'closed' };
+      if (!allowed(id, token)) throw new Error('token');
+      const m = months.get(`${id}/${month}`);
+      return { status: 'ok', version: m?.version ?? 0, ciphertext: m?.ciphertext ?? null };
+    },
+    async write(id, month, token, version, ciphertext) {
+      if (closed.has(id)) return { status: 'closed' };
+      if (!allowed(id, token)) throw new Error('token');
+      const key = `${id}/${month}`;
+      if (interrupt > 0) {
+        interrupt--;
+        const m = months.get(key);
+        months.set(key, { version: (m?.version ?? 0) + 1, ciphertext: m?.ciphertext ?? '' });
+      }
+      const current = months.get(key)?.version ?? 0;
+      if (current !== version) return { status: 'conflict' };
+      months.set(key, { version: version + 1, ciphertext });
+      return { status: 'ok' };
+    },
+    async close(id, token) {
+      if (!allowed(id, token)) return false;
+      closed.add(id);
+      for (const key of months.keys()) if (key.startsWith(`${id}/`)) months.delete(key);
+      return true;
+    },
+  };
+  return { transport, months, interruptNextWrite: () => interrupt++ };
+}
+
+/** An owner and a member on different devices, both working on the same Xero organisation. */
+async function practice() {
+  const secret = newPractice();
+  const owner = await freshDB();
+  const member = await freshDB();
+  await joinPractice(owner, secret, 'owner', DEC - HOUR);
+  await joinPractice(member, secret, 'member', DEC - HOUR);
+  // The same organisation has a different key on each device.
+  for (const [db, key] of [
+    [owner, 'xero.ownerKey'],
+    [member, 'xero.memberKey'],
+  ] as const) {
+    await ensureClient(db, key, DEC);
+    await notePracticeClient(db, key, 'xero', '!harbour');
+  }
+  for (const o of session(DEC, 90, 'xero.ownerKey', 'bank_reconciliation')) await record(owner, o);
+  for (const o of session(DEC + 3 * HOUR, 60, 'xero.memberKey', 'bank_reconciliation'))
+    await record(member, o);
+  for (const o of session(DEC + 5 * HOUR, 30, 'xero.memberKey', 'sales')) await record(member, o);
+  return { secret, owner, member };
+}
+
+const total = async (db: Awaited<ReturnType<typeof freshDB>>) => {
+  const month = (await practiceView(db))['2026-12'];
+  return month && { clients: Object.values(month.clients), contributors: month.contributors };
+};
+
+describe('syncPractice', () => {
+  it('adds both Mirrors into one total with no per-person figure', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    expect(await syncPractice(member, server.transport, NOW)).toBe(true);
+    expect(await syncPractice(owner, server.transport, NOW)).toBe(true);
+    expect(await total(owner)).toEqual({
+      clients: [{ bank_reconciliation: 150 * MIN, sales: 30 * MIN }],
+      contributors: 2,
+    });
+    // Only the owner keeps the practice's months.
+    expect(await practiceView(member)).toEqual({});
+    expect(await syncStatus(member)).toEqual({ at: NOW, ok: true });
+  });
+
+  it('sends nothing the server can read', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    await syncPractice(owner, server.transport, NOW);
+    const stored = JSON.stringify([...server.months]);
+    for (const text of [
+      'bank_reconciliation',
+      'sales',
+      'ownerKey',
+      'memberKey',
+      'contributors',
+      '5400000',
+    ]) {
+      expect(stored).not.toContain(text);
+    }
+  });
+
+  it('adds only the difference each day, and takes time away after a correction', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    await syncPractice(member, server.transport, NOW + HOUR);
+    await addFact(member, {
+      kind: 'exclude',
+      id: 'x1',
+      ts: NOW,
+      cell: { day: Date.UTC(2026, 11, 7), orgKey: 'xero.memberKey', workflow: 'sales' },
+      ms: null,
+    });
+    await syncPractice(member, server.transport, NOW + 2 * HOUR);
+    await syncPractice(owner, server.transport, NOW + 3 * HOUR);
+    expect(await total(owner)).toEqual({
+      clients: [{ bank_reconciliation: 150 * MIN }],
+      contributors: 2,
+    });
+  });
+
+  it('tries again when another Mirror wrote in between', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    server.interruptNextWrite();
+    expect(await syncPractice(owner, server.transport, NOW)).toBe(true);
+    expect((await total(owner))?.contributors).toBe(2);
+  });
+
+  it('counts only time recorded after joining', async () => {
+    const secret = newPractice();
+    const db = await freshDB();
+    await ensureClient(db, 'xero.k', DEC);
+    for (const o of session(DEC, 60, 'xero.k', 'sales')) await record(db, o);
+    await joinPractice(db, secret, 'owner', DEC + 2 * HOUR);
+    await notePracticeClient(db, 'xero.k', 'xero', '!a');
+    for (const o of session(DEC + 3 * HOUR, 20, 'xero.k', 'sales')) await record(db, o);
+    await syncPractice(db, fakeServer().transport, NOW);
+    expect((await total(db))?.clients).toEqual([{ sales: 20 * MIN }]);
+  });
+
+  it("shows the owner's client names on other Mirrors, after their own", async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    await setLabel(owner, 'xero.ownerKey', 'Harbour Bakery');
+    await syncPractice(owner, server.transport, NOW);
+    await syncPractice(member, server.transport, NOW);
+    expect((await member.get('clients', 'xero.memberKey'))?.sharedLabel).toBe('Harbour Bakery');
+    await setLabel(owner, 'xero.ownerKey', 'Harbour Bakery Ltd');
+    await syncPractice(owner, server.transport, NOW + HOUR);
+    await syncPractice(member, server.transport, NOW + HOUR);
+    expect((await member.get('clients', 'xero.memberKey'))?.sharedLabel).toBe('Harbour Bakery Ltd');
+  });
+
+  it('stops adding once the owner closes the practice', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    expect(await closePractice(owner, server.transport)).toBe(true);
+    expect(await membership(owner)).toBeNull();
+    expect(await syncPractice(member, server.transport, NOW + HOUR)).toBe(false);
+    expect((await membership(member))?.closed).toBe(true);
+    expect(server.months.size).toBe(0);
+  });
+
+  it('leaves the total alone when a month does not open with the key', async () => {
+    const { owner } = await practice();
+    const server = fakeServer();
+    await syncPractice(owner, server.transport, NOW);
+    const [key, value] = [...server.months][0] ?? [];
+    if (!key || !value) throw new Error('expected a month');
+    server.months.set(key, { ...value, ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA' });
+    expect(await syncPractice(owner, server.transport, NOW + HOUR)).toBe(false);
+    expect(server.months.get(key)?.ciphertext).toBe('AAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+  });
+
+  it('does nothing outside a practice', async () => {
+    expect(await syncPractice(await freshDB(), fakeServer().transport, NOW)).toBe(false);
+  });
+});

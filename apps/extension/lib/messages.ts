@@ -16,6 +16,8 @@ export type Message =
   | { type: 'mark-state'; state: string }
   | { type: 'pause' }
   | { type: 'resume' }
+  /** From Mirror's pages: the practice was joined, made or closed, so the daily turn is set again. */
+  | { type: 'practice-changed' }
   /** Answered once everything is deleted and measuring has started again. */
   | { type: 'delete-all' };
 
