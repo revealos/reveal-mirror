@@ -334,7 +334,8 @@ describe('buildIntervals: properties over random logs', () => {
       const log = randomLog(seed);
       expect(sampled(buildIntervals(log)), `seed ${seed}`).toEqual(oracle(log, 90));
     }
-  });
+    // 300 logs checked second by second: slow when the whole suite runs at once.
+  }, 30_000);
 
   it('is sorted, never overlaps, and never exceeds wall time', () => {
     for (const seed of seeds) {

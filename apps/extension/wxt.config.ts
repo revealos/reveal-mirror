@@ -13,7 +13,7 @@ const XERO_TEST_HOSTS = [
 // 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
 // connect-src 'self' lets the model page read the model files shipped inside Mirror.
 const EXTENSION_PAGES_CSP =
-  "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice";
+  "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice https://api.revealos.com/mirror/v1/shared";
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],

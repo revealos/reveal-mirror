@@ -24,9 +24,15 @@ import {
 } from '../lib/db.ts';
 import { orgKey } from '../lib/hash.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
-import { logged as practiceLogged, practiceServer } from '../lib/net/practice.ts';
+import {
+  logged as practiceLogged,
+  practiceServer,
+  shareLogged,
+  stopSharingLogged,
+} from '../lib/net/practice.ts';
 import { PAUSE_MS, PAUSED, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
 import { membership, notePracticeClient, syncPractice } from '../lib/practice.ts';
+import { sharing } from '../lib/sharing.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
 import { currentWork, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
@@ -282,7 +288,9 @@ export default defineBackground(() => {
     if (__MIRROR_E2E__) return;
     const member = await membership(await db());
     const existing = await browser.alarms.get(PRACTICE_ALARM);
-    if (!member || member.closed) {
+    // A removal of shared hours that has not gone through keeps the turn going on its own.
+    const removing = Boolean((await sharing(await db()))?.stopping);
+    if ((!member || member.closed) && !removing) {
       if (existing) await browser.alarms.clear(PRACTICE_ALARM);
       return;
     }
@@ -323,9 +331,13 @@ export default defineBackground(() => {
       // Not in the queue: a slow connection must not hold up measuring.
       (async () => {
         const mirror = await db();
-        await practiceLogged(mirror, 'Practice total, sealed', () =>
-          syncPractice(mirror, practiceServer, Date.now()),
-        );
+        const member = await membership(mirror);
+        if (member && !member.closed) {
+          await practiceLogged(mirror, 'Practice total, sealed', () =>
+            syncPractice(mirror, practiceServer, Date.now()),
+          );
+        }
+        await shareLogged(mirror, Date.now());
         await schedulePractice();
       })().catch(() => undefined);
       return;
@@ -462,6 +474,8 @@ export default defineBackground(() => {
     }
     if (message?.type === 'delete-all' && fromMirror) {
       enqueue(async () => {
+        // Asked first, while the token to remove them is still here.
+        await stopSharingLogged(await db()).catch(() => false);
         await deleteEverything(await db());
         await browser.storage.session.clear();
         await schedulePractice();

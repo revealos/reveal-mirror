@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { artifacts, launch, sleep, step } from './browser.mjs';
 
 const PRACTICE_URL = 'https://api.revealos.com/mirror/v1/practice';
+const SHARED_URL = 'https://api.revealos.com/mirror/v1/shared';
+/** What the owner's Mirror sent to Reveal's shared route, if anything. */
+const sharedCalls = [];
 const MIN = 60_000;
 
 /** Reveal's server as far as Mirror can tell: one sealed month per practice and month. */
@@ -42,6 +45,16 @@ async function serve(page, id) {
     const url = request.url();
     if (url.startsWith(`chrome-extension://${id}/`) || url.startsWith('data:')) {
       request.continue();
+      return;
+    }
+    if (url === SHARED_URL && request.method() === 'POST') {
+      sharedCalls.push(JSON.parse(request.postData()));
+      request.respond({
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': `chrome-extension://${id}` },
+        contentType: 'application/json',
+        body: '{"ok":true}',
+      });
       return;
     }
     if (url === PRACTICE_URL && request.method() === 'POST') {
@@ -226,6 +239,63 @@ try {
     '2h 15m from 2 Mirrors, added up',
   );
 
+  step('owner shares monthly hours per activity with Reveal, and nothing else');
+  await ownerPage.goto(`chrome-extension://${owner.id}/settings.html`);
+  await ownerPage.waitForSelector('.practice-share input');
+  assert.equal(await ownerPage.$eval('.practice-share input', (e) => e.checked), false, 'off');
+  await ownerPage.click('.practice-share input');
+  await ownerPage.waitForFunction(() => document.querySelector('.practice-share input').checked);
+  assert.equal(sharedCalls.length, 0, 'nothing is sent on switching on');
+  // Last month as the owner last read it, as if the practice had run then.
+  await ownerPage.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const d = new Date();
+        const last = new Date(d.getFullYear(), d.getMonth() - 1, 15);
+        const month = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}`;
+        const open = indexedDB.open('mirror');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('meta', 'readwrite');
+          const meta = tx.objectStore('meta');
+          const req = meta.get('practiceView');
+          req.onsuccess = () =>
+            meta.put(
+              {
+                ...req.result,
+                [month]: {
+                  v: 1,
+                  month,
+                  clients: { 'xero.harbourInPractice': { sales: 5_400_000, payroll: 1_800_000 } },
+                  contributors: 2,
+                  labels: { 'xero.harbourInPractice': 'Harbour Bakery' },
+                },
+              },
+              'practiceView',
+            );
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await ownerPage.screenshot({ path: join(artifacts, 'practice-sharing.png'), fullPage: true });
+  await addNow(ownerPage);
+  const day = new Date().getDate();
+  // Last month goes once the 7th of this month has passed; on days near a month end or the 7th
+  // the practice's time zone may disagree with this computer's, so only check where it cannot.
+  if (day >= 8 && day <= 27) {
+    assert.equal(sharedCalls.length, 1, 'last month is shared once');
+    const [put] = sharedCalls;
+    assert.deepEqual(Object.keys(put).sort(), ['hours', 'month', 'op', 'share', 'token']);
+    assert.deepEqual(put.hours, { payroll: 0.5, sales: 1.5 });
+    for (const text of ['xero', 'Harbour', 'harbour', link.split(':')[1].split('.')[0]]) {
+      assert(!JSON.stringify(put).includes(text), `shared hours never carry "${text}"`);
+    }
+    await addNow(ownerPage);
+    assert.equal(sharedCalls.length, 1, 'and only once');
+  } else if (day < 7) {
+    assert.equal(sharedCalls.length, 0, 'not before the 7th');
+  }
+
   step('owner closes the practice and the colleague stops adding');
   await ownerPage.goto(`chrome-extension://${owner.id}/settings.html`);
   await ownerPage.waitForSelector('.practice-link');
@@ -243,6 +313,14 @@ try {
     [...document.querySelectorAll('button')].some((b) => b.textContent === 'Start a practice'),
   );
   assert.equal(months.size, 0, 'the total is removed');
+  if (sharedCalls.length) {
+    const remove = sharedCalls.at(-1);
+    assert.deepEqual(remove, {
+      op: 'remove',
+      share: sharedCalls[0].share,
+      token: sharedCalls[0].token,
+    });
+  }
   await memberPage.evaluate(() =>
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add now').click(),
   );

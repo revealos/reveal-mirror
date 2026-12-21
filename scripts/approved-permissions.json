@@ -37,12 +37,13 @@
     }
   ],
   "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"],
-  "extension_pages_csp": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice",
+  "extension_pages_csp": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice https://api.revealos.com/mirror/v1/shared",
   "network": {
     "files": ["apps/extension/lib/net/requests.ts", "apps/extension/lib/net/practice.ts"],
     "urls": [
       "https://api.revealos.com/mirror/v1/requests",
-      "https://api.revealos.com/mirror/v1/practice"
+      "https://api.revealos.com/mirror/v1/practice",
+      "https://api.revealos.com/mirror/v1/shared"
     ],
     "localOnly": {
       "page": "offscreen.html",

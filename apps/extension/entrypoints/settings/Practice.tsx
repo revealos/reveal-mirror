@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MirrorDB } from '../../lib/db.ts';
-import { logged, practiceServer } from '../../lib/net/practice.ts';
+import { logged, practiceServer, shareLogged, stopSharingLogged } from '../../lib/net/practice.ts';
 import {
   closePractice,
   joinPractice,
@@ -13,6 +13,7 @@ import {
   syncStatus,
 } from '../../lib/practice.ts';
 import { inviteCode, newPractice, parseInvite } from '../../lib/practice-crypto.ts';
+import { SEND_FROM_DAY, type Sharing, sharing, startSharing } from '../../lib/sharing.ts';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const WHEN = new Intl.DateTimeFormat('en-GB', {
@@ -26,6 +27,65 @@ const WHAT = 'Practice total, sealed';
 
 const changed = () =>
   browser.runtime.sendMessage({ type: 'practice-changed' }).catch(() => undefined);
+
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
+const monthName = (key: string) => MONTH.format(new Date(`${key}-15T12:00:00Z`));
+
+/** The owner's choice to share the practice's monthly hours per activity with Reveal. */
+function ShareSetting({
+  db,
+  onChange,
+}: {
+  db: () => Promise<MirrorDB>;
+  onChange: () => Promise<void>;
+}) {
+  const [share, setShare] = useState<Sharing | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => setShare(await sharing(await db())), [db]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (share === undefined) return null;
+  const on = Boolean(share && !share.stopping);
+  return (
+    <div className="practice-share">
+      <label className="check">
+        <input
+          type="checkbox"
+          name="share"
+          checked={on}
+          onChange={async (e) => {
+            // Read before awaiting: React puts a controlled box back until the state changes.
+            const want = e.target.checked;
+            const d = await db();
+            setFailed(false);
+            if (want) await startSharing(d, Date.now());
+            else setFailed(!(await stopSharingLogged(d)));
+            await load();
+            await onChange();
+          }}
+        />
+        <span>Share the practice’s monthly hours per activity with Reveal</span>
+      </label>
+      <p className="hint">
+        Off unless you switch it on. Once a month, from the {SEND_FROM_DAY}th, this Mirror sends
+        Reveal last month’s hours for each activity across the whole practice, such as “Bank
+        reconciliation, 41.5 hours”. No clients, names, people, numbers of staff or individual
+        visits are sent, and nothing else from the practice total. The figures carry a random number
+        of their own, unrelated to the practice code, so that they can be removed: switching this
+        off asks Reveal to remove everything shared.
+      </p>
+      {share?.sent.length ? (
+        <p className="hint">Shared so far: {share.sent.map(monthName).join(', ')}.</p>
+      ) : null}
+      {(failed || share?.stopping) && (
+        <p className="practice-wrong" role="alert">
+          Removing what was shared has not gone through yet. Mirror tries again at its next turn.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function JoinForm({ onJoin }: { onJoin: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState('');
@@ -88,6 +148,7 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
     setJoined(null);
     const d = await db();
     await logged(d, WHAT, () => syncPractice(d, practiceServer, Date.now()));
+    await shareLogged(d, Date.now());
     setBusy(false);
     await refresh();
     onLog();
@@ -163,7 +224,9 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
           <p>
             Once a day it adds the time it measures for clients to one shared total for the
             practice. The total holds no figure for you alone, only the sum, and only the owner sees
-            it. Your timesheet, corrections and names stay on this computer.
+            it. Your timesheet, corrections and names stay on this computer. The owner can choose to
+            share the practice’s monthly hours per activity with Reveal, with no clients or people
+            in them.
           </p>
           <p>
             Pause still stops measuring, and paused time is not added. Delete everything still
@@ -222,6 +285,7 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             In a practice of two, you can work out the other person’s time by taking away your own.
             Mirror shows the total as it is rather than hiding small numbers.
           </p>
+          <ShareSetting db={db} onChange={async () => onLog()} />
           {confirming === 'renew' && (
             <div className="confirm">
               <span>
@@ -259,13 +323,14 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             <div className="confirm">
               <span>
                 Close the practice? The total is removed from Reveal’s server and the other Mirrors
-                stop adding. Each keeps its own time.
+                stop adding. Each keeps its own time. Any hours shared with Reveal are removed too.
               </span>
               <button
                 type="button"
                 className="small-button dark"
                 onClick={async () => {
                   const d = await db();
+                  await stopSharingLogged(d);
                   await logged(d, 'Close the practice', () => closePractice(d, practiceServer));
                   setConfirming(null);
                   await changed();

@@ -10,11 +10,13 @@ ever disagree, that is a bug.
 ## Principles
 
 1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
-   sends nothing unless you ask it to. It can make two kinds of request, each to one address:
-   when you press Send on a form to contact Reveal, and, only if your practice has chosen to
-   bring its time together, once a day to add to the practice's sealed total, which Reveal
-   cannot open. CI fails the build if network code appears anywhere else, and the extension's
-   content security policy makes the browser refuse any other connection from Mirror's pages.
+   sends nothing unless you ask it to. It can make three kinds of request, each to one address:
+   when you press Send on a form to contact Reveal; only if your practice has chosen to bring its
+   time together, once a day to add to the practice's sealed total, which Reveal cannot open; and
+   only if the practice owner switches it on, once a month to share the practice's hours per
+   activity, with no clients or people in them. CI fails the build if network code appears
+   anywhere else, and the extension's content security policy makes the browser refuse any
+   other connection from Mirror's pages.
 2. **Least privilege.** Mirror requests only the browser permissions it needs, and access to each
    accounting application is granted separately by you.
 3. **Minimum data.** Signals are reduced to the smallest useful form as soon as they are observed.
@@ -113,9 +115,11 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
   practice or joined it, and when it joined; for each client seen since joining, the client's
   practice key beside its device key; and, for the month so far and last month, the time this
-  Mirror has added to the practice total, so that only the difference is added each day. On the owner's
-  Mirror only, the practice's months as last read, for six months. On other Mirrors, the
-  owner's names for clients, shown where you have not named a client yourself.
+  Mirror has added to the practice total, so that only the difference is added each day. On the
+  owner's Mirror only, the practice's months as last read, for six months, and, if the owner
+  shares hours with Reveal, the random id and token for them and which months have been sent.
+  On other Mirrors, the owner's names for clients, shown where you have not named a client
+  yourself.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
@@ -199,7 +203,7 @@ press Send on the form, and the form says exactly what will be sent.
 - **Where it goes.** `https://api.revealos.com/mirror/v1/requests`, and nowhere else. The address
   is pinned in the manifest's content security policy and in `scripts/approved-permissions.json`;
   `scripts/check-network.mjs` checks that network code appears only in
-  `apps/extension/lib/net/requests.ts` and, for a practice's total, `net/practice.ts`.
+  `apps/extension/lib/net/requests.ts` and, for a practice, `net/practice.ts`.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
   optional practice name, role, team size, topics or message), which kind of help you asked for,
   where in Mirror you asked, whether you ticked the separate box for research emails, and
@@ -274,6 +278,35 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   and refuses anything more for that practice, and each Mirror stops adding at its next turn.
   Delete everything on any computer removes what is held there, including the practice key;
   time that Mirror already added stays in the total until the owner closes the practice.
+
+## Sharing the practice's hours with Reveal
+
+A practice owner can choose, in Settings, to share the practice's monthly hours per activity with
+Reveal. It is off until the owner switches it on, only the owner's Mirror can, and nobody else in
+the practice is asked. The notice shown when a Mirror joins a practice says the owner can choose
+this.
+
+- **What is sent.** Once a month, from the 7th, the owner's Mirror sends last month's hours for
+  each activity across the whole practice, to a tenth of an hour, such as "bank reconciliation,
+  41.5". It is sent once per month and not updated afterwards. Nothing else is sent: no clients,
+  client keys or names, no people or how many Mirrors added time, no visits, days or times, and
+  nothing from earlier or later months. Months the owner's Mirror has not read are not sent.
+- **How it is identified.** The figures go to `https://api.revealos.com/mirror/v1/shared` with a
+  random id and token made on the owner's computer when sharing is switched on. They are
+  unrelated to the practice id, key or code, so they cannot be matched to the sealed total. The
+  server keeps the figures per id and month and a hash of the token; it does not keep where the
+  request came from. Reveal can read these figures: they are not sealed.
+- **What Reveal keeps.** The figures are kept for 400 days after they were sent, and Reveal's
+  export of them numbers each sharer afresh rather than by id. In a small practice, hours per
+  activity still say something about the people in it, such as how long one bookkeeper spent
+  on payroll.
+- **Stopping.** Switching sharing off, or closing the practice, asks the server to remove every
+  month shared under that id, and nothing more is sent. If the request does not go through,
+  Mirror sends nothing further and tries the removal again at its next turn. Delete everything
+  asks for the removal first; if that does not go through, the id and token are gone from the
+  computer and the figures stay until they are removed after 400 days.
+- **Requests.** Each month shared and each removal are listed in Settings with the requests to
+  Reveal, for 90 days.
 
 ## Export and deletion
 

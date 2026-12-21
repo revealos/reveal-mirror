@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkLine } from './corrections.ts';
 import {
+  activityHours,
   addDifference,
   type ClientTotals,
   difference,
@@ -107,5 +108,21 @@ describe('parseMonth', () => {
     expect(parseMonth({ ...month, clients: { x: { sales: -1 } } }, '2026-12')).toBeNull();
     expect(parseMonth({ ...month, labels: { x: 3 } }, '2026-12')).toBeNull();
     expect(parseMonth('nope', '2026-12')).toBeNull();
+  });
+});
+
+describe('activityHours', () => {
+  it('adds each activity across clients, to a tenth of an hour, with no clients in it', () => {
+    const hours = activityHours({
+      ...emptyMonth('2026-12'),
+      clients: {
+        'xero.A': { sales: 90 * 60_000, bank_reconciliation: 20 * 60_000 },
+        'xero.B': { sales: 30 * 60_000, payroll: 60_000 },
+      },
+      contributors: 3,
+      labels: { 'xero.A': 'Harbour Bakery' },
+    });
+    expect(hours).toEqual({ bank_reconciliation: 0.3, sales: 2 });
+    expect(JSON.stringify(hours)).not.toMatch(/xero|Harbour|contributors/);
   });
 });
