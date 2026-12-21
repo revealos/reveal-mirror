@@ -5,6 +5,8 @@ export interface PageLocation {
   host: string;
   pathname: string;
   search: string;
+  /** The part after `#`, for applications that route by it. Used to classify, never kept. */
+  hash?: string;
 }
 
 export interface XeroPage {

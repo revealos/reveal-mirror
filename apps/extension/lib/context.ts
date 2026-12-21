@@ -26,9 +26,9 @@ export interface ResolvedPage {
  */
 export function resolvePage(address: string | undefined): ResolvedPage | null {
   if (!address) return null;
-  const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i.exec(address);
+  const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?/i.exec(address);
   if (!m) return null;
-  const loc = { host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '' };
+  const loc = { host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '', hash: m[4] ?? '' };
   const page = classifyPage(loc);
   if (!page) return null;
   return {
