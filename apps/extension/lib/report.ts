@@ -518,4 +518,5 @@ const PROVIDER_NAMES: Record<string, string> = {
   sage: 'Sage',
   quickbooks: 'QuickBooks',
   briefcase: 'Briefcase',
+  companies_house: 'Companies House',
 };

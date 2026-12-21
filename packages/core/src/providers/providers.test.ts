@@ -102,7 +102,7 @@ describe('PROVIDERS', () => {
     for (const p of PROVIDERS) {
       for (const origin of p.origins) {
         expect(origin).toMatch(
-          /^https:\/\/[a-z0-9.*-]+\.(xero|intuit|sage|sageone|freeagent)\.com\/\*$/,
+          /^https:\/\/[a-z0-9.*-]+\.((xero|intuit|sage|sageone|freeagent)\.com|companieshouse\.gov\.uk|company-information\.service\.gov\.uk)\/\*$/,
         );
       }
     }
@@ -134,5 +134,36 @@ describe('quickBooksCompanyFromCookies', () => {
     expect(quickBooksCompanyFromCookies('x.qbo.currentcompanyid=123')).toBeNull();
     expect(quickBooksCompanyFromCookies('qbo.currentcompanyid=abc')).toBeNull();
     expect(quickBooksCompanyFromCookies('')).toBeNull();
+  });
+});
+
+describe('Companies House', () => {
+  const CH = 'https://find-and-update.company-information.service.gov.uk';
+
+  it.each([
+    [`${CH}/company/00445790`, '00445790'],
+    [`${CH}/company/00445790/filing-history`, '00445790'],
+    [`${CH}/company/sc123456/officers`, 'SC123456'],
+    [`${CH}/company/OC301234/authorise`, 'OC301234'],
+    [`${CH}/confirmation-statement/company/12345678/task-list`, '12345678'],
+  ])('reads %s as company filings for %s', (url, company) => {
+    expect(at(url)).toEqual({ provider: 'companies_house', orgCode: company, workflow: 'filing' });
+  });
+
+  it('counts pages about no one company, and the older WebFiling, without a company', () => {
+    expect(at(`${CH}/search?q=harbour`)).toEqual({
+      provider: 'companies_house',
+      orgCode: null,
+      workflow: 'filing',
+    });
+    expect(at('https://ewf.companieshouse.gov.uk/seclogin')?.orgCode).toBeNull();
+  });
+
+  it('takes only a whole company number, and leaves other services alone', () => {
+    expect(at(`${CH}/company/1234567/officers`)?.orgCode).toBeNull();
+    expect(at(`${CH}/company/123456789`)?.orgCode).toBeNull();
+    expect(at('https://follow.company-information.service.gov.uk/company/00445790')).toBeNull();
+    expect(at('https://idam-ui.company-information.service.gov.uk/')).toBeNull();
+    expect(at('https://www.gov.uk/government/organisations/companies-house')).toBeNull();
   });
 });

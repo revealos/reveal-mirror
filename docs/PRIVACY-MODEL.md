@@ -168,6 +168,15 @@ FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.fr
 that part of the address is hashed to tell businesses apart. FreeAgent's own pages, such as
 `www.freeagent.com`, are not measured.
 
+**Companies House.** Mirror measures on `find-and-update.company-information.service.gov.uk`,
+which holds both the public register and the services for filing for a company, and on the older
+WebFiling service, `ewf.companieshouse.gov.uk`, once you allow Companies House. All of it counts
+as company filings. The company is read from `/company/<number>` in the address and hashed like any
+other client identifier; pages about no one company, such as a search, have none. Looking up a
+company that is not a client, such as a supplier, is counted against that company too, and can be
+excluded on the timesheet. Companies House's sign-in pages and the service for following a
+company are not measured. No script is added to these pages.
+
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
 The panel shows the same figures as the dashboard summary: today's time, the current client and

@@ -1,13 +1,14 @@
 import { defineConfig } from 'wxt';
 
 // End-to-end tests drive a browser that cannot click the browser's own permission prompt, so the
-// test build is granted the Xero hosts up front and written to a separate folder. Release builds
+// test build is granted its stand-in hosts up front and written to a separate folder. Release builds
 // never set this, and scripts/check-manifest.mjs checks the release output only.
 const e2e = process.env.MIRROR_E2E === '1';
-const XERO_TEST_HOSTS = [
+const TEST_HOSTS = [
   'https://go.xero.com/*',
   'https://reporting.xero.com/*',
   'https://payroll.xero.com/*',
+  'https://find-and-update.company-information.service.gov.uk/*',
 ];
 
 // 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
@@ -41,7 +42,8 @@ export default defineConfig({
     permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting', 'offscreen'],
     // Each provider is enabled separately by the user; one provider may need several hosts.
     // Xero, QuickBooks, Sage and FreeAgent are checked against demo accounts (accounts.sageone.com
-    // is Sage's address for plans without the -extra suffix). Briefcase is still to be checked.
+    // is Sage's address for plans without the -extra suffix). Companies House is checked against its
+    // public register. Briefcase is still to be checked.
     optional_host_permissions: [
       'https://go.xero.com/*',
       'https://reporting.xero.com/*',
@@ -54,8 +56,10 @@ export default defineConfig({
       'https://payroll.sageone.com/*',
       'https://*.freeagent.com/*',
       'https://app.briefcase.so/*',
+      'https://find-and-update.company-information.service.gov.uk/*',
+      'https://ewf.companieshouse.gov.uk/*',
     ],
-    ...(e2e ? { host_permissions: XERO_TEST_HOSTS } : {}),
+    ...(e2e ? { host_permissions: TEST_HOSTS } : {}),
     // Extension pages may contact one address, and only the request form uses it. The browser
     // blocks any other connection from Mirror's pages, whatever the code says.
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },

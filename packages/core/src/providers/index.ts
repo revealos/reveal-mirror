@@ -1,4 +1,5 @@
 import type { ProviderId, WorkflowId } from '../types.ts';
+import { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './companieshouse.ts';
 import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
 import { classifyQuickBooks, QUICKBOOKS_HOSTS } from './quickbooks.ts';
 import { classifySage, SAGE_HOSTS } from './sage.ts';
@@ -34,6 +35,12 @@ export const PROVIDERS: readonly Provider[] = [
   },
   { id: 'sage', name: 'Sage', origins: hostOrigins(SAGE_HOSTS), classify: classifySage },
   { id: 'freeagent', name: 'FreeAgent', origins: FREEAGENT_ORIGINS, classify: classifyFreeAgent },
+  {
+    id: 'companies_house',
+    name: 'Companies House',
+    origins: hostOrigins(COMPANIES_HOUSE_HOSTS),
+    classify: classifyCompaniesHouse,
+  },
 ];
 
 /** The application, business and task for a page address, or null when Mirror does not measure it. */
