@@ -218,6 +218,39 @@ export async function setBudget(
   await db.put('meta', rest, 'budgets');
 }
 
+/** What an hour of staff time costs the practice, in pence, if the person said. */
+export async function labourPence(db: MirrorDB): Promise<number | null> {
+  const value = await db.get('meta', 'labourPence');
+  return typeof value === 'number' && value > 0 ? value : null;
+}
+
+export async function setLabourPence(db: MirrorDB, pence: number | null): Promise<void> {
+  if (pence === null || !(pence > 0)) await db.delete('meta', 'labourPence');
+  else await db.put('meta', Math.round(pence), 'labourPence');
+}
+
+/**
+ * Clients the person said only they work on, per month, as "orgKey|2026-12". Only then can a
+ * client's whole margin be worked out from one device's time.
+ */
+export async function soleClients(db: MirrorDB): Promise<Set<string>> {
+  const value = await db.get('meta', 'soleClients');
+  return new Set(Array.isArray(value) ? (value as string[]) : []);
+}
+
+export async function setSoleClient(
+  db: MirrorDB,
+  orgKey: string,
+  month: string,
+  sole: boolean,
+): Promise<void> {
+  const all = await soleClients(db);
+  const key = `${orgKey}|${month}`;
+  if (sole) all.add(key);
+  else all.delete(key);
+  await db.put('meta', [...all], 'soleClients');
+}
+
 /** The time zone the practice's days, weeks and months follow. */
 export async function practiceZone(db: MirrorDB): Promise<string> {
   const value = await db.get('meta', 'timeZone');

@@ -1,0 +1,70 @@
+.cost-panel {
+  margin-top: 24px;
+}
+
+.cost-panel .row-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 14px / 1.2 var(--sans);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.cost-panel .row-toggle[aria-expanded="true"] {
+  text-decoration-color: var(--ink);
+}
+
+.cost-panel .negative {
+  color: var(--red);
+}
+
+.cost-panel .unavailable {
+  font-weight: 400;
+  color: var(--mute);
+}
+
+.cost-panel .labour-line,
+.cost-panel .labour-edit {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.cost-panel .labour-edit input {
+  width: 72px;
+  font: inherit;
+}
+
+.cost-panel .cost-detail-row > td {
+  padding: 16px 0 20px;
+  background: #fafaf7;
+}
+
+.cost-detail {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  padding: 0 16px;
+}
+
+.cost-finding {
+  margin: 0;
+  font: 600 14px / 1.4 var(--sans);
+}
+
+.cost-sources {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.cost-detail .sole {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}

@@ -218,6 +218,35 @@ try {
   await page.waitForSelector('.notice');
   assert.equal(await text('.notice'), 'Saved fees for 3 clients.');
 
+  step('costing staff time');
+  await page.click('.cost-panel .panel-head .link.end');
+  await page.type('.cost-panel input[aria-label="Staff cost per hour in pounds"]', '20');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.cost-panel .labour-line');
+  const costed = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.cost-table > tbody > tr')];
+    const row = rows.find((r) => r.querySelector('td')?.textContent !== '—');
+    row?.querySelector('.row-toggle')?.click();
+    return row ? rows.indexOf(row) + 1 : 0;
+  });
+  assert(costed > 0, 'a client with a fee');
+  await page.waitForSelector('.cost-detail .cost-finding');
+  const margin = () =>
+    page.$eval(`.cost-table > tbody > tr:nth-child(${costed}) td:last-child`, (e) => e.textContent);
+  assert.equal(await margin(), 'This device only', 'no margin until only one person works on it');
+  await page.click('.cost-detail .sole input');
+  await page.waitForFunction(
+    (n) =>
+      /%$/.test(
+        document.querySelector(`.cost-table > tbody > tr:nth-child(${n}) td:last-child`)
+          ?.textContent ?? '',
+      ),
+    {},
+    costed,
+  );
+  step(`margin ${await margin()}`);
+  await page.screenshot({ path: join(artifacts, 'costs.png'), fullPage: true });
+
   step('opening the monthly report');
   await page.click('.title-actions .button:not(.quiet-button)');
   const reportTarget = await browser.waitForTarget((t) => t.url().includes('/report.html?month='));

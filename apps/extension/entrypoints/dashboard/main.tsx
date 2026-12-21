@@ -1,6 +1,7 @@
 import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import './dashboard.css';
+import './costs.css';
 import '../../lib/pages.css';
 import { zoneFormat, zoneParts } from '@mirror/core';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
@@ -15,6 +16,8 @@ import {
   openMirrorDB,
   setFee,
   setLabel,
+  setLabourPence,
+  setSoleClient,
   setTargetPence,
   setWeeklyHours,
 } from '../../lib/db.ts';
@@ -51,6 +54,7 @@ import {
   reportCsv,
 } from '../../lib/report.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
+import { Costs } from './Costs.tsx';
 import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
 import { FindingCards, ProgressLine, ReviewInvite } from './Guidance.tsx';
 import { Work } from './Work.tsx';
@@ -991,6 +995,20 @@ function Dashboard() {
             />
           </div>
 
+          <Costs
+            report={report}
+            onLabour={async (text) => {
+              const trimmed = text.trim();
+              const pence = trimmed === '' ? null : parsePounds(trimmed);
+              if (trimmed !== '' && (pence === null || pence === 0)) return false;
+              await after((d) => setLabourPence(d, pence))();
+              return true;
+            }}
+            onSole={(orgKey, sole) =>
+              after((d) => setSoleClient(d, orgKey, report.monthKey, sole))()
+            }
+          />
+
           <div className="work-panel">
             <Work
               report={report}
@@ -1072,7 +1090,8 @@ function Dashboard() {
           when you are working in another app beside it. It stops after 10 minutes with no keyboard
           or mouse use, or when you lock your screen; minutes before that with no input are shown
           apart, because they may be reading or may be time away. Per hour is the monthly fee
-          divided by observed time, shown once a client has 15 minutes; staff cost is not included.
+          divided by observed time, shown once a client has 15 minutes. Labour uses the staff cost
+          per hour you give.
         </p>
         <div className="foot-links">
           <button

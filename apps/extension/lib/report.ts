@@ -4,6 +4,7 @@ import {
   buildIntervals,
   clientRates,
   clientSwitches,
+  correctedWork,
   DEFAULT_ZONE,
   daysIn,
   effectiveHourly,
@@ -20,6 +21,7 @@ import {
   rollup,
   monthStart as startOfMonth,
   type WorkflowId,
+  type WorkLine,
   zoneFormat,
   zoneParts,
 } from '@mirror/core';
@@ -29,12 +31,15 @@ import {
   clientRef,
   dismissed,
   feesByClient,
+  labourPence,
   type MirrorDB,
   observationsBetween,
   practiceZone,
+  soleClients,
   targetPence,
   weeklyHours,
 } from './db.ts';
+import { type ClientEconomics, clientEconomics } from './economics.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -57,8 +62,14 @@ export interface ClientRow extends ClientName {
   provider: ProviderId;
   ms: number;
   feePence: number | null;
+  /** The part of the fee that counts for the period: all of it for a complete month. */
+  feeUsedPence: number | null;
   /** Null without a fee or with too little time for the figure to mean anything. */
   perHourPence: number | null;
+  /** The person said only they work on this client this month. */
+  sole: boolean;
+  /** What took the time, what it cost, and what the fee left. */
+  economics: ClientEconomics;
 }
 
 export interface CheckItem {
@@ -122,6 +133,10 @@ export interface Report {
   medianPence: number | null;
   below: { below: number; of: number };
   targetPence: number;
+  /** What an hour of staff time costs, if the person said. */
+  labourPence: number | null;
+  /** "2026-12", for settings kept per month. */
+  monthKey: string;
   byWorkflow: { workflow: WorkflowId; ms: number }[];
   checks: CheckItem[];
   months: MonthPoint[];
@@ -254,18 +269,42 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   const clients = new Map((await db.getAll('clients')).map((c) => [c.orgKey, c]));
   const fees = await feesByClient(db);
   const target = await targetPence(db);
+  const labour = await labourPence(db);
+  const sole = await soleClients(db);
+  const facts = await allFacts(db);
+  const start = zoneParts(from, zone);
+  const monthKey = `${start.year}-${String(start.month).padStart(2, '0')}`;
 
   const r = rollup(intervals, from, to);
-  const rates = clientRates(r.byClient, feesFor(fees, from, to, zone));
+  // Client figures include the person's own corrections; what was measured is unchanged.
+  const linesBy = new Map<string, WorkLine[]>();
+  for (const line of correctedWork(intervals, facts, from, to, zone).lines) {
+    if (line.orgKey === null) continue;
+    const list = linesBy.get(line.orgKey);
+    if (list) list.push(line);
+    else linesBy.set(line.orgKey, [line]);
+  }
+  const byClient = new Map(
+    [...linesBy].map(([orgKey, lines]) => [orgKey, lines.reduce((s, l) => s + l.ms, 0)]),
+  );
+  const feesUsed = feesFor(fees, from, to, zone);
+  const rates = clientRates(byClient, feesUsed);
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
 
-  const rows: ClientRow[] = [...r.byClient].map(([orgKey, ms]) => ({
-    ...nameOf(orgKey, clients),
-    provider: providerOf(orgKey),
-    ms,
-    feePence: fees.get(orgKey) ?? null,
-    perHourPence: perHour.get(orgKey) ?? null,
-  }));
+  const rows: ClientRow[] = [...byClient].map(([orgKey, ms]) => {
+    const used = feesUsed.get(orgKey);
+    const isSole = sole.has(`${orgKey}|${monthKey}`);
+    return {
+      ...nameOf(orgKey, clients),
+      provider: providerOf(orgKey),
+      ms,
+      feePence: fees.get(orgKey) ?? null,
+      feeUsedPence: used === undefined ? null : Math.round(used),
+      perHourPence: perHour.get(orgKey) ?? null,
+      sole: isSole,
+      economics: clientEconomics(linesBy.get(orgKey) ?? [], used ?? null, labour, isSole),
+    };
+  });
   rows.sort((a, b) => {
     if (a.perHourPence !== null && b.perHourPence !== null) return a.perHourPence - b.perHourPence;
     if (a.perHourPence !== null) return -1;
@@ -297,7 +336,6 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   }
   const quiet = quietTime(intervals, observations, from, to);
   const switches = clientSwitches(intervals, from, to);
-  const facts = await allFacts(db);
   const work: WorkRow[] = episodes(intervals, facts)
     .filter((e) => e.end > from && e.start < to)
     .sort((a, b) => b.end - a.end)
@@ -332,6 +370,8 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     medianPence: medianRate(rates),
     below: belowTarget(rates, target),
     targetPence: target,
+    labourPence: labour,
+    monthKey,
     byWorkflow: [...r.byWorkflow]
       .map(([workflow, ms]) => ({ workflow, ms }))
       .sort((a, b) => b.ms - a.ms),
@@ -367,17 +407,36 @@ export function csvCell(value: string | number | null): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+const money = (pence: number | null) => (pence === null ? null : (pence / 100).toFixed(2));
+
 /** One row per client, for a spreadsheet. */
 export function reportCsv(report: Report): string {
   const lines = [
-    ['Client', 'Name', 'Software', 'Hours', 'Monthly fee (£)', 'Per hour (£)'],
+    [
+      'Client',
+      'Name',
+      'Software',
+      'Hours',
+      'Monthly fee (£)',
+      'Fee used (£)',
+      'Per hour (£)',
+      'Labour cost (£)',
+      'Fee less labour (£)',
+      'Margin after labour (%)',
+      'Coverage',
+    ],
     ...report.clients.map((c) => [
       c.name,
       c.label,
       c.provider,
       (c.ms / 3_600_000).toFixed(2),
-      c.feePence === null ? null : (c.feePence / 100).toFixed(2),
-      c.perHourPence === null ? null : (c.perHourPence / 100).toFixed(2),
+      money(c.feePence),
+      money(c.feeUsedPence),
+      money(c.perHourPence),
+      money(c.economics.labourPence),
+      money(c.economics.feeLessLabourPence),
+      c.economics.margin === null ? null : (c.economics.margin * 100).toFixed(1),
+      c.sole ? 'Only me' : 'This device',
     ]),
   ];
   return `${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
@@ -398,6 +457,11 @@ export interface SummaryRow {
   /** Sum of monthly fees, or null when no client in the row has one. */
   feePence: number | null;
   perHourPence: number | null;
+  /** Null without a staff cost. */
+  labourPence: number | null;
+  /** Only for one client the person said only they work on; never for combined rows. */
+  feeLessLabourPence: number | null;
+  margin: number | null;
 }
 
 /**
@@ -421,6 +485,12 @@ export function summaryRows(
       ms: clients.reduce((s, c) => s + c.ms, 0),
       feePence: priced.length ? fee : null,
       perHourPence: priced.length ? effectiveHourly(fee * share, pricedMs) : null,
+      labourPence:
+        report.labourPence === null
+          ? null
+          : clients.reduce((s, c) => s + (c.economics.labourPence ?? 0), 0),
+      feeLessLabourPence: null,
+      margin: null,
     };
   };
   const byTime = [...report.clients].sort((a, b) => b.ms - a.ms);
@@ -433,6 +503,9 @@ export function summaryRows(
       ms: c.ms,
       feePence: c.feePence,
       perHourPence: c.perHourPence,
+      labourPence: c.economics.labourPence,
+      feeLessLabourPence: c.economics.feeLessLabourPence,
+      margin: c.economics.margin,
     })),
     others: rest.length ? combine(`${rest.length} other clients`, rest) : null,
     total: combine('Placed total', byTime),

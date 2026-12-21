@@ -25,7 +25,7 @@ import {
   practiceZone,
 } from './db.ts';
 import { csvCell } from './report.ts';
-import { WORKFLOW_LABELS } from './summary.ts';
+import { minutes, WORKFLOW_LABELS } from './summary.ts';
 
 const LOOKBACK_MS = 24 * 3_600_000;
 const LOOKAHEAD_MS = 2 * 60_000;
@@ -83,12 +83,7 @@ export interface WeekReport {
   lead: { text: string; basis: string[] };
 }
 
-/** "2h 30m", "45m", "0m": whole minutes. */
-export function minutes(ms: number): string {
-  const m = Math.round(Math.max(0, ms) / MIN);
-  if (m < 60) return `${m}m`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-}
+export { minutes };
 
 function rangeLabel(from: number, end: number, zone: string): string {
   const a = zoneParts(from, zone);
