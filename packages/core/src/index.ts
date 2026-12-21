@@ -84,7 +84,7 @@ export { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './providers/compa
 export type { FreeAgentPage } from './providers/freeagent.ts';
 export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
 export type { AppGroup } from './providers/groups.ts';
-export { APP_GROUP_NAMES, APP_GROUPS } from './providers/groups.ts';
+export { APP_GROUP_NAMES, APP_GROUP_NOTES, APP_GROUPS } from './providers/groups.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';
 export {
   classifyPage,

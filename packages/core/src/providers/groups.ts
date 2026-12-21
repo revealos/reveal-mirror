@@ -38,3 +38,15 @@ export const APP_GROUP_NAMES: Record<AppGroup, string> = {
   files: 'Documents, spreadsheets and files',
   portals: 'Banks and supplier portals',
 };
+
+/**
+ * Said beside a kind of application whose addresses serve personal use as well as work, so the
+ * person sees it when choosing what to allow. Nothing on these pages is read either way.
+ */
+export const APP_GROUP_NOTES: Partial<Record<AppGroup, string>> = {
+  communication:
+    'Personal email and chats on these addresses are counted too. Allow only those you use for work.',
+  files: 'Personal files on these addresses are counted too. Allow only those you use for work.',
+  portals:
+    'Some banks, such as Barclays, NatWest and American Express, use one address for personal and business accounts, so time on your own accounts is counted too. Allow only those you use for work.',
+};

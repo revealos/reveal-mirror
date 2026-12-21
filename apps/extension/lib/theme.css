@@ -222,6 +222,12 @@ a:hover {
   color: var(--mute);
 }
 
+.app-group-note {
+  margin: 0 0 6px;
+  font: 400 12px / 1.45 var(--sans);
+  color: var(--mute);
+}
+
 .app-none {
   margin: 16px 0 0;
   font-size: 13.5px;

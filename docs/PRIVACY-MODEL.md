@@ -337,8 +337,12 @@ page that shows none, and kept out of client figures until you confirm it:
 | Banks and supplier portals | Square | `app.squareup.com` (under `/dashboard` only) | Sales |
 | Banks and supplier portals | SumUp | `me.sumup.com` | Sales |
 
-Online banking on `bank.barclays.co.uk` serves personal and business customers alike; Mirror
-cannot tell them apart, so all of it is counted once Barclays is allowed. These addresses come
+Several of these addresses serve personal use as well as work, and Mirror cannot tell them apart:
+personal email and chats, personal files, and online banking at banks such as Barclays, NatWest
+and American Express, where personal and business accounts share one address. Once one of these
+is allowed, time spent there on your own accounts is counted too: as time and a task, never what
+was on the page. Choosing what to allow is the control: an application you do not allow is not
+measured at all. Mirror's list of applications says this beside each of these kinds. These addresses come
 from published pages and have not yet been checked against the running applications.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
