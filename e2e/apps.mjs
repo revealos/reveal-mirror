@@ -3,7 +3,7 @@
 // Each application's hosts point at a local stand-in, so no real site is visited.
 import assert from 'node:assert/strict';
 import { launch, sleep, step } from './browser.mjs';
-import { startFakeXero } from './fake-xero.mjs';
+import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 const CH = 'find-and-update.company-information.service.gov.uk';
 const HOSTS = [
@@ -25,7 +25,7 @@ const HOSTS = [
 const { server, port } = await startFakeXero();
 const { browser, id } = await launch([
   `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${port}`).join(', ')}`,
-  '--ignore-certificate-errors',
+  TRUST_STAND_IN,
 ]);
 
 try {

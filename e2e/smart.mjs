@@ -2,12 +2,12 @@
 // what it shows, by the model shipped inside the extension, with no request leaving the browser.
 import assert from 'node:assert/strict';
 import { launch, sleep, step } from './browser.mjs';
-import { startFakeXero } from './fake-xero.mjs';
+import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 const { server, port } = await startFakeXero();
 const { browser, id } = await launch([
   `--host-resolver-rules=MAP go.xero.com 127.0.0.1:${port}`,
-  '--ignore-certificate-errors',
+  TRUST_STAND_IN,
 ]);
 
 try {

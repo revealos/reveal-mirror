@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { artifacts, launch, sleep, step } from './browser.mjs';
-import { startFakeXero } from './fake-xero.mjs';
+import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 /** The least contrast WCAG 2 AA allows for text of this size. */
 const LEAST = 4.5;
@@ -20,7 +20,7 @@ const { server, port } = await startFakeXero();
 const hosts = ['go.xero.com', 'app.dext.com', 'other.test'];
 const { browser, id } = await launch([
   `--host-resolver-rules=${hosts.map((host) => `MAP ${host} 127.0.0.1:${port}`).join(', ')}`,
-  '--ignore-certificate-errors',
+  TRUST_STAND_IN,
 ]);
 
 /**

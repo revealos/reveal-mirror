@@ -9,7 +9,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extensionPath, launch, sleep, step } from './browser.mjs';
-import { startFakeXero } from './fake-xero.mjs';
+import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 const APPS = [
   {
@@ -65,7 +65,7 @@ function variant(change) {
 const { server, port } = await startFakeXero();
 const args = [
   `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${port}`).join(', ')}`,
-  '--ignore-certificate-errors',
+  TRUST_STAND_IN,
 ];
 
 /** How many clients Mirror has stored. */
