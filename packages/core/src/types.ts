@@ -12,6 +12,10 @@ export type WorkflowId =
   | 'payroll'
   | 'contacts'
   | 'settings'
+  /** Statutory filings for a company, such as accounts and confirmation statements. */
+  | 'filing'
+  /** The practice's own work about a client: jobs, deadlines, proposals, time and billing. */
+  | 'practice'
   | 'other';
 
 /**

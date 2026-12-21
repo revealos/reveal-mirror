@@ -20,6 +20,8 @@ export const ACTIVITIES = new Set([
   'payroll',
   'contacts',
   'settings',
+  'filing',
+  'practice',
   'other',
   'finding_invoices',
   'chasing_documents',

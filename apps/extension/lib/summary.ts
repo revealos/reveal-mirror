@@ -203,10 +203,12 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   sales: 'Sales',
   purchases: 'Purchases',
   reporting: 'Reports',
-  tax: 'VAT',
+  tax: 'Tax and VAT',
   payroll: 'Payroll',
   contacts: 'Contacts',
   settings: 'Settings',
+  filing: 'Company filings',
+  practice: 'Practice work',
   other: 'Other',
 };
 
