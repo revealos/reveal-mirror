@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   fromBase64url,
-  inviteLink,
+  inviteCode,
   newPractice,
   openMonth,
   parseInvite,
@@ -11,14 +11,14 @@ import {
 } from './practice-crypto.ts';
 
 describe('practice key', () => {
-  it('puts the key after "#" in the invite link and reads it back', () => {
+  it('puts the key in an invite code that is not a web address, and reads it back', () => {
     const secret = newPractice();
     expect(fromBase64url(secret.id)?.length).toBe(16);
     expect(fromBase64url(secret.key)?.length).toBe(32);
-    const link = inviteLink(secret);
-    expect(link.startsWith('https://revealos.com/mirror/join#')).toBe(true);
-    expect(link.split('#')[0]).not.toContain(secret.key);
-    expect(parseInvite(link)).toEqual(secret);
+    const code = inviteCode(secret);
+    expect(code).toBe(`mirror-practice:${secret.id}.${secret.key}`);
+    expect(code).not.toMatch(/https?:|\/\/|#/);
+    expect(parseInvite(code)).toEqual(secret);
     expect(parseInvite(`  ${secret.id}.${secret.key}\n`)).toEqual(secret);
   });
 
@@ -27,6 +27,8 @@ describe('practice key', () => {
     for (const text of [
       '',
       'hello',
+      `https://revealos.com/mirror/join#${id}.${key}`,
+      `mirror-practice:${id}`,
       `${id}`,
       `${id}.${key}.x`,
       `${id}.${key.slice(1)}`,

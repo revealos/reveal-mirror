@@ -1,15 +1,16 @@
 /**
  * The practice key and what is made from it. The key is made on the owner's device and passed to
- * the practice's other Mirrors in the part of the invite link after "#", which browsers never send
- * to a server. Reveal's server sees only the practice id, a write token derived from the key, and
- * encrypted months it cannot read.
+ * the practice's other Mirrors in an invite code that is pasted into Settings. The code is not a
+ * web address on purpose: a key in a link would end up wherever links go, such as browser
+ * history, mail scanners and any script on the page it opened. Reveal's server sees only the
+ * practice id, a write token derived from the key, and encrypted months it cannot read.
  */
 
 const ID_BYTES = 16;
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const ORG_BYTES = 12;
-export const INVITE_BASE = 'https://revealos.com/mirror/join';
+export const INVITE_PREFIX = 'mirror-practice:';
 
 export function toBase64url(bytes: Uint8Array): string {
   let s = '';
@@ -43,14 +44,15 @@ export function newPractice(): PracticeSecret {
   };
 }
 
-export function inviteLink(secret: PracticeSecret): string {
-  return `${INVITE_BASE}#${secret.id}.${secret.key}`;
+export function inviteCode(secret: PracticeSecret): string {
+  return `${INVITE_PREFIX}${secret.id}.${secret.key}`;
 }
 
-/** Reads an invite link, or just the part after "#". Null when it is not one. */
+/** Reads an invite code, with or without its prefix. Null when it is not one. */
 export function parseInvite(text: string): PracticeSecret | null {
-  const fragment = text.trim().split('#').pop() ?? '';
-  const [id, key, ...rest] = fragment.split('.');
+  const trimmed = text.trim();
+  const code = trimmed.startsWith(INVITE_PREFIX) ? trimmed.slice(INVITE_PREFIX.length) : trimmed;
+  const [id, key, ...rest] = code.split('.');
   if (!id || !key || rest.length) return null;
   if (fromBase64url(id)?.length !== ID_BYTES || fromBase64url(key)?.length !== KEY_BYTES)
     return null;

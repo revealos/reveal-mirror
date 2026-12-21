@@ -11,7 +11,7 @@ import {
   syncPractice,
   syncStatus,
 } from '../../lib/practice.ts';
-import { inviteLink, newPractice, parseInvite } from '../../lib/practice-crypto.ts';
+import { inviteCode, newPractice, parseInvite } from '../../lib/practice-crypto.ts';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const WHEN = new Intl.DateTimeFormat('en-GB', {
@@ -38,7 +38,7 @@ function JoinForm({ onJoin }: { onJoin: (text: string) => Promise<boolean> }) {
       }}
     >
       <label>
-        Joining a practice? Paste the link the owner sent you
+        Joining a practice? Paste the code the owner gave you
         <input
           name="invite"
           autoComplete="off"
@@ -55,7 +55,7 @@ function JoinForm({ onJoin }: { onJoin: (text: string) => Promise<boolean> }) {
       </button>
       {wrong && (
         <span className="practice-wrong" role="alert">
-          That is not a Mirror practice link. Ask the owner to copy it again.
+          That is not a Mirror practice code. Ask the owner to copy it again.
         </span>
       )}
     </form>
@@ -183,24 +183,25 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
       {member.role === 'owner' && (
         <>
           <label className="practice-link">
-            Link for the practice’s other computers
-            <input readOnly value={inviteLink(member)} onFocus={(e) => e.target.select()} />
+            Code for the practice’s other computers
+            <input readOnly value={inviteCode(member)} onFocus={(e) => e.target.select()} />
           </label>
           <div className="setting-row">
             <span className="hint">
-              On each computer, open Mirror’s Settings and paste the link under Join. The part after
-              “#” is the practice key: browsers never send it to a server, so share the link only
-              inside the practice.
+              On each computer, open Mirror’s Settings and paste the code under Join. The code holds
+              the practice key, so anyone with it could add to and read the total: pass it on
+              directly, such as in person or a message, not in a shared document, and only inside
+              the practice.
             </span>
             <button
               type="button"
               className="small-button"
               onClick={async () => {
-                await navigator.clipboard.writeText(inviteLink(member));
+                await navigator.clipboard.writeText(inviteCode(member));
                 setCopied(true);
               }}
             >
-              {copied ? 'Copied' : 'Copy link'}
+              {copied ? 'Copied' : 'Copy code'}
             </button>
           </div>
           <p className="hint">

@@ -225,8 +225,8 @@ press Send on the form, and the form says exactly what will be sent.
 ## A practice's shared total
 
 A practice owner can bring the practice's time together. The owner starts a practice in
-Settings, which makes a practice key on the owner's computer, and gives the link Mirror shows to
-the practice's other computers. On each, the link is pasted into Settings; that Mirror joins, and
+Settings, which makes a practice key on the owner's computer, and gives the code Mirror shows to
+the practice's other computers. On each, the code is pasted into Settings; that Mirror joins, and
 says so at once. People in the practice cannot turn it down or leave: only the owner can close
 the practice. Nothing changes for anyone until the owner starts a practice.
 
@@ -242,7 +242,7 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   matches on every computer in the practice and means nothing outside it.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
   adds to it, but only the owner's dashboard shows the total; other Mirrors keep only the
-  owner's names for clients from it. Anyone given the link could read the total, so it should
+  owner's names for clients from it. Anyone given the code could read the total, so it should
   stay inside the practice. In a practice of two, or for a client only one other person
   works on, the owner can work out that person's time by taking away their own; Mirror shows
   the total as it is rather than hiding small numbers. Adding once a day at a random time, with
@@ -250,7 +250,10 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   watching the total change.
 - **What Reveal's server sees.** Each month is sealed on the device with AES-GCM under a key made
   from the practice key, before it is sent, and only Mirrors with the practice key can open it.
-  The practice key travels in the link after "#", which browsers never send to a server. The
+  The practice key travels in the invite code, which is pasted into Settings. It is deliberately
+  not a web address: a key in a link would be readable by any script on the page the link
+  opened, and would be copied into browser history, mail and chat scanners and link previews.
+  Mirror never sends the code anywhere. The
   server at `https://api.revealos.com/mirror/v1/practice` receives the practice id, a write
   token made from the key, the month and the sealed month. It keeps a hash of the token, and
   each month's sealed text and version, overwritten in place with no past versions. It cannot

@@ -1,5 +1,5 @@
 // End-to-end check of a practice in two real Chromes, one per computer, run by `pnpm e2e`. The
-// owner starts a practice, a colleague joins with the link, both add their time, and the owner's
+// owner starts a practice, a colleague joins with the code, both add their time, and the owner's
 // dashboard shows the sum. Requests are answered here by a stand-in for Reveal's server, which
 // keeps what it is sent so the test can check it cannot be read.
 import assert from 'node:assert/strict';
@@ -115,10 +115,10 @@ try {
   );
   await ownerPage.waitForSelector('.practice-link input');
   const link = await ownerPage.$eval('.practice-link input', (e) => e.value);
-  assert.match(link, /^https:\/\/revealos\.com\/mirror\/join#[\w-]{22}\.[\w-]{43}$/);
+  assert.match(link, /^mirror-practice:[\w-]{22}\.[\w-]{43}$/);
   await seed(ownerPage, 'xero.ownerDevice', 90, 'bank_reconciliation');
 
-  step('a colleague joins with the link and is told at once');
+  step('a colleague joins with the code and is told at once');
   const memberPage = await member.browser.newPage();
   await memberPage.setViewport({ width: 1100, height: 1000, deviceScaleFactor: 1 });
   await serve(memberPage, member.id);
