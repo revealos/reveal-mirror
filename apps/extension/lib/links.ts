@@ -2,7 +2,6 @@
 export const LINKS = {
   email: 'hello@revealos.com',
   mirrorPage: 'https://revealos.com/mirror',
-  guide: 'https://revealos.com/mirror/guide',
   reveal: 'https://revealos.com',
   source: 'https://github.com/revealos/reveal-mirror',
   privacyModel: 'https://github.com/revealos/reveal-mirror/blob/main/docs/PRIVACY-MODEL.md',
