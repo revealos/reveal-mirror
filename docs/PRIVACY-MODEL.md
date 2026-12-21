@@ -109,6 +109,12 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
     not measured. With a start time, it takes the place of any measured time in the same span;
   - a reason a client's work was returned to, which adds no time.
 - Time budgets you set for a client: hours a week or a month.
+- What an hour of staff time costs the practice, if you give it, used to work out the labour
+  cost of each client's time. It is one figure for the practice, kept apart from your target
+  hourly rate, and is never tied to a person.
+- For each month, the clients you say only you work on. Only for those does Mirror show the fee
+  less labour and the margin, since for any other client time recorded on this device may not
+  be all the work. Nothing about who else works on a client is stored.
 
 ## What is never collected
 

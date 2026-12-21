@@ -32,7 +32,13 @@ export type {
   WithdrawFact,
   WorkLine,
 } from './corrections.ts';
-export { correctedWork, isCorrection, NAMED_ACTIVITIES, REASONS } from './corrections.ts';
+export {
+  correctedWork,
+  isCorrection,
+  liveCorrections,
+  NAMED_ACTIVITIES,
+  REASONS,
+} from './corrections.ts';
 export type { WorkCell } from './ledger.ts';
 export { totalBy, totalMs, workCells } from './ledger.ts';
 export { applyResolutions, normalise } from './normalise.ts';

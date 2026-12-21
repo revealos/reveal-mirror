@@ -183,6 +183,13 @@ export function durationParts(ms: number): DurationPart[] {
   ];
 }
 
+/** "2h 30m", "45m", "0m": whole minutes, for figures where seconds mean nothing. */
+export function minutes(ms: number): string {
+  const m = Math.round(Math.max(0, ms) / 60_000);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
 /** "3h 12m", "3m 45s", "45s", "0s". */
 export function formatDuration(ms: number): string {
   return durationParts(ms)

@@ -5,8 +5,15 @@ import { zoneFormat, zoneParts } from '@mirror/core';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
+import { percent } from '../../lib/economics.ts';
 import { Lockup, Mark } from '../../lib/Mark.tsx';
-import { buildReport, pounds, type Report, summaryRows } from '../../lib/report.ts';
+import {
+  buildReport,
+  pounds,
+  type Report,
+  type SummaryRow,
+  summaryRows,
+} from '../../lib/report.ts';
 import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
 const GENERATED = new Intl.DateTimeFormat('en-GB', {
@@ -59,6 +66,16 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
     <td className={`num${low ? ' low' : ''}`}>{p === null ? '—' : pounds(p)}</td>
   );
   const fee = (p: number | null) => <td className="num">{p === null ? 'No fee' : pounds(p)}</td>;
+  const costed = report.labourPence !== null;
+  const money = (p: number | null) => (p === null ? '—' : p < 0 ? `−${pounds(-p)}` : pounds(p));
+  const costs = (r: SummaryRow) =>
+    costed && (
+      <>
+        <td className="num">{money(r.labourPence)}</td>
+        <td className="num">{money(r.feeLessLabourPence)}</td>
+        <td className="num">{r.margin === null ? '—' : percent(r.margin)}</td>
+      </>
+    );
 
   return (
     <article className="sheet">
@@ -112,6 +129,19 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
                 <th scope="col" className="num">
                   Per hour
                 </th>
+                {costed && (
+                  <>
+                    <th scope="col" className="num">
+                      Labour
+                    </th>
+                    <th scope="col" className="num">
+                      Fee less labour
+                    </th>
+                    <th scope="col" className="num">
+                      Margin
+                    </th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -125,6 +155,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
                     r.perHourPence,
                     r.perHourPence !== null && r.perHourPence < report.targetPence,
                   )}
+                  {costs(r)}
                 </tr>
               ))}
               {others && (
@@ -134,6 +165,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
                   <td className="num">{formatDuration(others.ms)}</td>
                   {fee(others.feePence)}
                   {rate(others.perHourPence)}
+                  {costs(others)}
                 </tr>
               )}
               <tr className="total">
@@ -142,12 +174,16 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
                 <td className="num">{formatDuration(total.ms)}</td>
                 {fee(total.feePence)}
                 {rate(total.perHourPence)}
+                {costs(total)}
               </tr>
             </tbody>
           </table>
           <p className="note">
             Effective hourly = monthly fee ÷ measured time, for clients with a fee and at least 15
-            minutes; staff cost is not included.
+            minutes.
+            {costed
+              ? ` Labour is time × ${pounds(report.labourPence ?? 0)} an hour of staff time. Fee less labour and margin are shown only for clients the practice said one person works on, and are before overheads.`
+              : ' Staff cost is not included.'}
             {report.current &&
               ` The month is still running, so ${report.feeDays} of ${report.monthDays} days of each fee are counted.`}{' '}
             Figures under the {pounds(report.targetPence)} target are in bold.

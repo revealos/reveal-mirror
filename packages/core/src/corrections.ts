@@ -110,6 +110,15 @@ export function isCorrection(fact: { kind: string }): fact is Correction {
   return CORRECTION_KINDS.has(fact.kind);
 }
 
+/** Corrections still in force, oldest first: withdrawals and what they withdrew are left out. */
+export function liveCorrections(facts: readonly { kind: string }[]): Correction[] {
+  const corrections = facts.filter(isCorrection);
+  const withdrawn = new Set(corrections.flatMap((c) => (c.kind === 'withdraw' ? [c.target] : [])));
+  return corrections
+    .filter((c) => c.kind !== 'withdraw' && !withdrawn.has(c.id))
+    .sort((a, b) => a.ts - b.ts);
+}
+
 /** Where a line of time came from. */
 export type LineSource = 'recorded' | 'allocated' | 'manual';
 
@@ -166,13 +175,7 @@ export function correctedWork(
   to: Timestamp,
   zone: string,
 ): CorrectedWork {
-  const corrections = facts.filter(isCorrection);
-  const withdrawn = new Set(
-    corrections.filter((c) => c.kind === 'withdraw').map((c) => (c as WithdrawFact).target),
-  );
-  const live = corrections
-    .filter((c) => c.kind !== 'withdraw' && !withdrawn.has(c.id))
-    .sort((a, b) => a.ts - b.ts);
+  const live = liveCorrections(facts);
   const firstDay = dayStart(from, zone);
   const inPeriod = (day: Timestamp) => day >= firstDay && day < to;
 
