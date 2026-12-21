@@ -93,7 +93,7 @@ try {
   const lent = await worker.evaluate(
     async () => (await chrome.tabs.query({ active: true }))[0].url,
   );
-  assert(lent?.includes('dashboard.stripe.com'), 'and the lent tab shows Mirror its address');
+  assert.equal(lent, 'https://dashboard.stripe.com/payments', 'the lent tab shows its address');
   await tab.evaluate(() => history.pushState({}, '', '/invoices'));
   await sleep(2_000);
 
