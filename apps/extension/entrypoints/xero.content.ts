@@ -3,21 +3,21 @@ import {
   matchPageMap,
   shapeSignature,
   shapeTokens,
-  XERO_HOSTS,
   xeroCodeFromNavHref,
 } from '@mirror/core';
 import { PAGE_MAPS } from '../lib/page-maps.ts';
+import { mustStop } from '../lib/readers.ts';
 
 /**
- * Runs only on Xero pages the user has enabled. It reads the address of the first Xero
+ * Runs only on Xero pages the user has allowed: lib/readers.ts registers it for those sites, and
+ * the manifest does not list it. It reads the address of the first Xero
  * navigation link, which contains the organisation's short code; the background worker hashes
  * the code before storing anything. When the page address does not say which task the page is
  * for, it also compares the page's layout (element types and layout class names, never text)
  * with the known pages shipped in Mirror, and reports only the matching task.
  */
 export default defineContentScript({
-  matches: XERO_HOSTS.map((host) => `https://${host}/*`),
-  runAt: 'document_idle',
+  registration: 'runtime',
   main(ctx) {
     let lastSent: string | null | undefined;
 
@@ -64,8 +64,11 @@ export default defineContentScript({
       report();
       reportTask();
     }, 3000);
-    browser.runtime.onMessage.addListener((message: unknown) => {
-      if ((message as { type?: string } | null)?.type === 'report-org') report(true);
-    });
+    const listen = (message: unknown) => {
+      if (mustStop(message, location.host)) ctx.notifyInvalidated();
+      else if ((message as { type?: string } | null)?.type === 'report-org') report(true);
+    };
+    browser.runtime.onMessage.addListener(listen);
+    ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
   },
 });

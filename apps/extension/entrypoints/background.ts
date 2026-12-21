@@ -33,6 +33,7 @@ import {
 } from '../lib/net/practice.ts';
 import { PAUSE_MS, PAUSED, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
 import { membership, notePracticeClient, syncPractice } from '../lib/practice.ts';
+import { syncReaders } from '../lib/readers.ts';
 import { sharing } from '../lib/sharing.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
@@ -258,6 +259,8 @@ export default defineBackground(() => {
 
   /** Re-reads the whole browser state, after a restart or when permissions change. */
   const snapshot = async () => {
+    // Measuring goes on if this fails; the next start or change of permission tries again.
+    await syncReaders().catch((error: unknown) => console.error('Mirror:', error));
     const ts = Date.now();
     // The test build treats the machine as in use: system idle time depends on whoever is at the
     // keyboard while the tests run.
@@ -514,8 +517,11 @@ export default defineBackground(() => {
       const provider = pageOrgProvider(message.provider);
       const code = provider ? pageOrgCode(provider, message.code) : null;
       if (!provider) return;
+      const from = sender.url;
       enqueue(async () => {
-        await setPageKey(tabId, code ? await hash(provider, code) : null);
+        // A reader may still be running in a tab when its site is removed. Nothing it says is kept.
+        const known = code && (await allowedAt(from)) ? await hash(provider, code) : null;
+        await setPageKey(tabId, known);
         await reportTab(tabId);
       });
       return;
@@ -526,8 +532,9 @@ export default defineBackground(() => {
         typeof message.task === 'string' && WORKFLOWS.has(message.task)
           ? (message.task as WorkflowId)
           : null;
+      const from = sender.url;
       enqueue(async () => {
-        await setPageTask(tabId, task);
+        await setPageTask(tabId, (await allowedAt(from)) ? task : null);
         await reportTab(tabId);
       });
       return;

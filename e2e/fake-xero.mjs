@@ -71,6 +71,17 @@ export function startFakeXero(port = 0) {
       res.writeHead(200, headers).end(page('Bills', org, body));
       return;
     }
+    // Sage and QuickBooks carry the business in links and in a value of their own.
+    if (host.endsWith('.sage.com')) {
+      const link = '<a href="/invoicing/sales?bid=1a2b3c4d-5e6f-47a8-b9c0-d1e2f3a4b5c6">Sales</a>';
+      res.writeHead(200, headers).end(page('Business', null, link.repeat(3)));
+      return;
+    }
+    if (host === 'qbo.intuit.com') {
+      headers['set-cookie'] = 'qbo.currentcompanyid=9130350000000001; Path=/; Secure';
+      res.writeHead(200, headers).end(page('Company', null));
+      return;
+    }
     if (url.pathname === '/no-nav') {
       res.writeHead(200, headers).end(page('Page without navigation', null));
       return;

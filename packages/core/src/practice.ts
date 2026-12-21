@@ -32,6 +32,24 @@ export interface PracticeMonth {
    * sealed before counts were added have none.
    */
   counts?: ClientTotals;
+  /**
+   * One random value for each addition, so that a Mirror whose connection failed can tell whether
+   * its addition arrived. Each is new, so they show how many additions there were and not whose.
+   * A Mirror from before marks keeps those that are there and adds none.
+   */
+  marks?: string[];
+}
+
+/** More than two months of daily additions from thirty Mirrors, in about 30 KB. */
+const MARKS_KEPT = 2000;
+
+/** The month with one more addition marked. */
+export function addMark(month: PracticeMonth, mark: string): PracticeMonth {
+  return { ...month, marks: [...(month.marks ?? []), mark].slice(-MARKS_KEPT) };
+}
+
+export function hasMark(month: PracticeMonth, mark: string): boolean {
+  return month.marks?.includes(mark) ?? false;
 }
 
 export function emptyMonth(month: string): PracticeMonth {
@@ -151,6 +169,11 @@ export function parseMonth(value: unknown, month: string): PracticeMonth | null 
     }
   }
   for (const label of Object.values(m.labels)) if (typeof label !== 'string') return null;
+  if (
+    m.marks !== undefined &&
+    !(Array.isArray(m.marks) && m.marks.every((k) => typeof k === 'string'))
+  )
+    return null;
   return m as PracticeMonth;
 }
 

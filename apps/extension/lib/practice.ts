@@ -5,12 +5,14 @@
  */
 import {
   addDifference,
+  addMark,
   applyResolutions,
   buildIntervals,
   type ClientTotals,
   correctedWork,
   difference,
   emptyMonth,
+  hasMark,
   isEmptyTotals,
   monthStart,
   type PracticeMonth,
@@ -22,6 +24,7 @@ import {
 } from '@mirror/core';
 import { allFacts, type MirrorDB, observationsBetween, practiceZone } from './db.ts';
 import {
+  newMark,
   newPractice,
   openMonth,
   type PracticeSecret,
@@ -211,11 +214,20 @@ async function work(db: MirrorDB, from: number, to: number, now: number, zone: s
   };
 }
 
-interface Added {
+interface Counted {
   clients: ClientTotals;
   /** Return visits and reasons given, added so far. Missing for months added before counts. */
   counts?: ClientTotals;
   counted: boolean;
+}
+
+/** What this Mirror has added to a month so far. */
+interface Added extends Counted {
+  /**
+   * An addition that was sent and not yet answered. It is kept before sending, because when the
+   * connection fails there is no telling whether the server had already saved it.
+   */
+  sent?: { mark: string; version: number; ciphertext: string; then: Counted };
 }
 
 function sameLabels(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -223,12 +235,27 @@ function sameLabels(a: Record<string, string>, b: Record<string, string>): boole
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
+/** One turn at a time across Mirror's worker and pages, so two cannot both add the same time. */
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  return locks ? (locks.request('mirror-practice', task) as Promise<T>) : task();
+}
+
 /**
  * Adds this Mirror's new time to the practice's months: the month so far, and last month while
- * its last days may not be in yet. Returns false when the server could not be reached or the
- * practice is closed.
+ * its last days may not be in yet. Returns false when a month could not be added to or the
+ * practice is closed, and throws when the server could not be reached. Either way the next turn
+ * carries on from what did arrive.
  */
-export async function syncPractice(
+export function syncPractice(
+  db: MirrorDB,
+  transport: PracticeTransport,
+  now: number,
+): Promise<boolean> {
+  return oneAtATime(() => addMonths(db, transport, now));
+}
+
+async function addMonths(
   db: MirrorDB,
   transport: PracticeTransport,
   now: number,
@@ -242,6 +269,24 @@ export async function syncPractice(
   const view = await practiceView(db);
   const clients = await db.getAll('clients');
 
+  /**
+   * Saves while this Mirror is still in the same practice under the same code. Time added to one
+   * practice must not be taken as added to another, nor come back after everything is deleted.
+   */
+  const save = async (values: Record<string, unknown>): Promise<boolean> => {
+    const tx = db.transaction('meta', 'readwrite');
+    const current = (await tx.store.get('practice')) as Membership | undefined;
+    const same = current?.id === member.id && current.key === member.key;
+    if (same) await Promise.all(Object.entries(values).map(([k, v]) => tx.store.put(v, k)));
+    await tx.done;
+    return same;
+  };
+  const close = async () => {
+    const current = await membership(db);
+    if (current) await save({ practice: { ...current, closed: true } });
+    return false;
+  };
+
   const ownerLabels: Record<string, string> = {};
   if (member.role === 'owner') {
     for (const c of clients) {
@@ -253,6 +298,9 @@ export async function syncPractice(
   const thisMonth = monthStart(now, zone);
   const starts = [thisMonth];
   if (member.joinedAt < thisMonth) starts.unshift(monthStart(now, zone, -1));
+  // Keep only the months still being added to.
+  const keep = new Set(starts.map((s) => monthKeyOf(s, zone)));
+  for (const month of Object.keys(added)) if (!keep.has(month)) delete added[month];
 
   let ok = true;
   let labels: Record<string, string> | null = null;
@@ -262,24 +310,56 @@ export async function syncPractice(
     const measured = await work(db, from, monthStart(start, zone, 1), now, zone);
     const current = practiceTotals(measured.lines, keys);
     const currentCounts = practiceCounts(measured.visits, measured.reasons, keys);
-    const before = added[month] ?? { clients: {}, counted: false };
-    const diff = difference(current, before.clients);
-    const countDiff = difference(currentCounts, before.counts ?? {});
-    const hasTime = !isEmptyTotals(current) || before.counted;
+
+    /** Notes what the server has from this Mirror. */
+    const settle = (value: Added) => {
+      added[month] = value;
+      return save({ practiceAdded: added });
+    };
 
     let done = false;
     for (let attempt = 0; attempt < ATTEMPTS && !done; attempt++) {
       const read = await transport.read(member.id, month, token);
-      if (read.status === 'closed') {
-        await setMembership(db, { ...member, closed: true });
-        return false;
-      }
+      if (read.status === 'closed') return close();
       const opened = read.ciphertext ? await openMonth(member, month, read.ciphertext) : null;
       const stored = read.ciphertext ? parseMonth(opened, month) : emptyMonth(month);
       if (!stored) {
         ok = false;
         break;
       }
+
+      let before: Added = added[month] ?? { clients: {}, counted: false };
+      const sent = before.sent;
+      if (sent && !hasMark(stored, sent.mark) && read.version === sent.version) {
+        // It has not arrived, but a slow connection could still deliver it. Sending the very same
+        // addition again settles it: whichever copy comes second is refused.
+        const result = await transport.write(
+          member.id,
+          month,
+          token,
+          sent.version,
+          sent.ciphertext,
+        );
+        if (result.status === 'closed') return close();
+        if (result.status === 'ok' && !(await settle(sent.then))) return false;
+        continue;
+      }
+      if (sent) {
+        // Either it arrived, or the month has moved on without it and it never can.
+        const { sent: _, ...without } = before;
+        before = hasMark(stored, sent.mark) ? sent.then : without;
+        if (!(await settle(before))) return false;
+      }
+
+      const diff = difference(current, before.clients);
+      const countDiff = difference(currentCounts, before.counts ?? {});
+      const hasTime = !isEmptyTotals(current) || before.counted;
+      const then: Counted = {
+        clients: current,
+        counts: currentCounts,
+        counted: before.counted || hasTime,
+      };
+
       let next = addDifference(stored, diff, countDiff);
       if (hasTime && !before.counted) next = { ...next, contributors: next.contributors + 1 };
       if (member.role === 'owner') next = { ...next, labels: ownerLabels };
@@ -289,61 +369,51 @@ export async function syncPractice(
         (hasTime && !before.counted) ||
         (member.role === 'owner' && !sameLabels(stored.labels, ownerLabels) && hasTime);
       if (write) {
-        const result = await transport.write(
-          member.id,
-          month,
-          token,
-          read.version,
-          await sealMonth(member, month, next),
-        );
-        if (result.status === 'closed') {
-          await setMembership(db, { ...member, closed: true });
-          return false;
-        }
+        const mark = newMark();
+        next = addMark(next, mark);
+        const ciphertext = await sealMonth(member, month, next);
+        const { version } = read;
+        if (!(await settle({ ...before, sent: { mark, version, ciphertext, then } }))) return false;
+        const result = await transport.write(member.id, month, token, version, ciphertext);
+        if (result.status === 'closed') return close();
+        // Refused, most likely because another Mirror added first. A browser may also repeat a
+        // request whose answer it lost, so what was sent is kept until the month is read again.
         if (result.status === 'conflict') continue;
       } else {
         next = stored;
       }
-      added[month] = {
-        clients: current,
-        counts: currentCounts,
-        counted: before.counted || hasTime,
-      };
-      if (member.role === 'owner') view[month] = next;
+      if (!(await settle(then))) return false;
+      if (member.role === 'owner') {
+        const { marks: _, ...shown } = next;
+        view[month] = shown;
+      }
       if (start === thisMonth) labels = next.labels;
       done = true;
     }
     if (!done) ok = false;
   }
 
-  // Keep only the months still being added to.
-  const keep = new Set(starts.map((s) => monthKeyOf(s, zone)));
-  for (const month of Object.keys(added)) if (!keep.has(month)) delete added[month];
   const recent = Object.keys(view).sort().slice(-VIEW_MONTHS);
-  const tx = db.transaction(['meta', 'clients'], 'readwrite');
-  const writes: Promise<unknown>[] = [
-    tx.objectStore('meta').put(added, 'practiceAdded'),
-    tx.objectStore('meta').put({ at: now, ok }, 'practiceSync'),
-  ];
-  if (member.role === 'owner') {
-    writes.push(
-      tx
-        .objectStore('meta')
-        .put(Object.fromEntries(recent.map((m) => [m, view[m]])), 'practiceView'),
-    );
-  } else if (labels) {
+  const finished = await save({
+    practiceSync: { at: now, ok },
+    ...(member.role === 'owner'
+      ? { practiceView: Object.fromEntries(recent.map((m) => [m, view[m]])) }
+      : {}),
+  });
+  if (!finished) return false;
+  if (member.role === 'member' && labels) {
     // The owner's names for clients, shown where this person has not named the client themselves.
-    for (const c of clients) {
+    const tx = db.transaction('clients', 'readwrite');
+    const writes: Promise<unknown>[] = [];
+    for (const c of await tx.store.getAll()) {
       const key = keys.get(c.orgKey);
       const shared = key ? labels[key] : undefined;
       if (shared !== c.sharedLabel) {
         const { sharedLabel: _, ...rest } = c;
-        writes.push(
-          tx.objectStore('clients').put(shared ? { ...rest, sharedLabel: shared } : rest),
-        );
+        writes.push(tx.store.put(shared ? { ...rest, sharedLabel: shared } : rest));
       }
     }
+    await Promise.all([...writes, tx.done]);
   }
-  await Promise.all([...writes, tx.done]);
   return ok;
 }

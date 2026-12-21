@@ -1,0 +1,206 @@
+// End-to-end check that Mirror reads nothing before it is allowed, and stops when it is removed:
+//   pnpm e2e
+// Xero, Sage and QuickBooks have a small script that reads which business a page is for. First the
+// extension is installed as people get it, allowed nowhere, and their pages are opened. Then the
+// sites are allowed and removed through Chrome's own site access setting, since a test cannot
+// press the permission prompt.
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { extensionPath, launch, sleep, step } from './browser.mjs';
+import { startFakeXero } from './fake-xero.mjs';
+
+const APPS = [
+  {
+    name: 'Xero',
+    page: 'https://go.xero.com/app/!AAAA!/homepage',
+    origins: [
+      'https://go.xero.com/*',
+      'https://reporting.xero.com/*',
+      'https://payroll.xero.com/*',
+    ],
+    /** Runs in the page: shows another business without loading a new page. */
+    another: () =>
+      document.querySelector('nav a').setAttribute('href', 'https://go.xero.com/app/!BBBB!/x'),
+  },
+  {
+    name: 'Sage',
+    page: 'https://app.sbc.sage.com/home',
+    origins: [
+      'https://app.sbc.sage.com/*',
+      'https://accounts.sageone.com/*',
+      'https://accounts-extra.sageone.com/*',
+      'https://payroll.sageone.com/*',
+    ],
+    another: () => {
+      for (const a of document.querySelectorAll('a')) {
+        a.setAttribute('href', '/x?bid=ffffffff-5e6f-47a8-b9c0-d1e2f3a4b5c6');
+      }
+    },
+  },
+  {
+    name: 'QuickBooks',
+    page: 'https://qbo.intuit.com/app/homepage',
+    origins: ['https://qbo.intuit.com/*', 'https://app.qbo.intuit.com/*'],
+    another: () => {
+      // biome-ignore lint/suspicious/noDocumentCookie: stands in for QuickBooks changing company.
+      document.cookie = 'qbo.currentcompanyid=9130350000000002; Path=/; Secure';
+    },
+  },
+];
+const HOSTS = ['go.xero.com', 'app.sbc.sage.com', 'qbo.intuit.com'];
+
+/** A copy of the test build with its manifest changed. */
+function variant(change) {
+  const path = join(mkdtempSync(join(tmpdir(), 'mirror-e2e-')), 'extension');
+  cpSync(extensionPath, path, { recursive: true });
+  const file = join(path, 'manifest.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  change(manifest);
+  writeFileSync(file, JSON.stringify(manifest));
+  return path;
+}
+
+const { server, port } = await startFakeXero();
+const args = [
+  `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${port}`).join(', ')}`,
+  '--ignore-certificate-errors',
+];
+
+/** How many clients Mirror has stored. */
+const clients = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('mirror');
+        open.onsuccess = () => {
+          const count = open.result.transaction('clients').objectStore('clients').count();
+          count.onsuccess = () => {
+            open.result.close();
+            resolve(count.result);
+          };
+        };
+      }),
+  );
+
+/** Waits up to 8 seconds for the number of clients, and returns the last number seen. */
+async function clientsReach(page, wanted) {
+  let count = await clients(page);
+  for (let i = 0; i < 32 && count !== wanted; i++) {
+    await sleep(250);
+    count = await clients(page);
+  }
+  return count;
+}
+
+const failures = [];
+const check = (ok, message) => {
+  if (!ok) failures.push(message);
+};
+
+step('as installed, with nothing allowed');
+{
+  const { browser, id } = await launch(
+    args,
+    variant((m) => {
+      delete m.host_permissions;
+    }),
+  );
+  try {
+    const own = await browser.newPage();
+    await own.goto(`chrome-extension://${id}/help.html`);
+    const held = await own.evaluate(async () => (await chrome.permissions.getAll()).origins);
+    check(held.length === 0, `installed with access to ${held.length} sites`);
+    for (const app of APPS) {
+      const before = await clients(own);
+      const tab = await browser.newPage();
+      await tab.goto(app.page);
+      // Long enough for a script in the page to look twice.
+      await sleep(4000);
+      check((await clients(own)) === before, `${app.name} was read before it was allowed`);
+      const removed = await own.evaluate(
+        (origins) => chrome.permissions.remove({ origins }).catch((e) => e.message),
+        app.origins,
+      );
+      check(removed === true, `Chrome will not remove ${app.name}: ${removed}`);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+step('allowed, then removed, then allowed again');
+{
+  const { browser, id } = await launch(
+    args,
+    variant((m) => {
+      m.host_permissions = APPS.flatMap((a) => a.origins);
+    }),
+  );
+  try {
+    const settings = await browser.newPage();
+    await settings.goto('chrome://extensions');
+    await sleep(500);
+    const access = (method, host) =>
+      settings.evaluate(
+        (id, method, host) =>
+          new Promise((resolve) => {
+            chrome.developerPrivate[method](id, host, () => resolve(chrome.runtime.lastError));
+          }),
+        id,
+        method,
+        host,
+      );
+    await settings.evaluate(
+      (extensionId) =>
+        new Promise((resolve) => {
+          chrome.developerPrivate.updateExtensionConfiguration(
+            { extensionId, hostAccess: 'ON_SPECIFIC_SITES' },
+            () => resolve(),
+          );
+        }),
+      id,
+    );
+    const own = await browser.newPage();
+    await own.goto(`chrome-extension://${id}/help.html`);
+    let known = 0;
+    for (const app of APPS) {
+      const tab = await browser.newPage();
+      await tab.goto(app.page);
+      await sleep(1000);
+      check((await clients(own)) === known, `${app.name} was read before it was allowed`);
+
+      await access('addHostPermission', app.origins[0]);
+      known += 1;
+      const read = await clientsReach(own, known);
+      check(read === known, `${app.name} was not read once allowed, in a tab already open`);
+      known = read;
+
+      await access('removeHostPermission', app.origins[0]);
+      await sleep(500);
+      await tab.evaluate(app.another);
+      await sleep(4000);
+      check((await clients(own)) === known, `${app.name} was still read after it was removed`);
+      await tab.reload();
+      await sleep(4000);
+      check((await clients(own)) === known, `${app.name} was read after a reload once removed`);
+      await tab.evaluate(app.another);
+
+      await access('addHostPermission', app.origins[0]);
+      known += 1;
+      const again = await clientsReach(own, known);
+      check(again === known, `${app.name} was not read when allowed again`);
+      known = again;
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+server.close();
+assert.deepEqual(failures, []);
+console.log('PASS');
+process.exit(0);
