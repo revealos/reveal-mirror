@@ -20,6 +20,7 @@ import {
   deviceKey,
   ensureClient,
   type MirrorDB,
+  nameClient,
   openMirrorDB,
   record,
 } from '../lib/db.ts';
@@ -463,6 +464,18 @@ export default defineBackground(() => {
         }
         sendResponse(Boolean(work));
       })().catch(() => sendResponse(false));
+      return true;
+    }
+    if (
+      message?.type === 'name-client' &&
+      (fromPanel || fromMirror) &&
+      Number.isInteger(message.client) &&
+      typeof message.name === 'string'
+    ) {
+      (async () =>
+        sendResponse(await nameClient(await db(), message.client, message.name)))().catch(() =>
+        sendResponse(false),
+      );
       return true;
     }
     if (message?.type === 'panel-state' && fromPanel) {

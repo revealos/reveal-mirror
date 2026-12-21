@@ -11,6 +11,20 @@ import panelCss from './panel.css?inline';
 import themeCss from './theme.css?inline';
 
 const REFRESH_MS = 2000;
+/** Events made by typing, which the browser would pass on to the page around the panel. */
+const TYPING = [
+  'keydown',
+  'keypress',
+  'keyup',
+  'beforeinput',
+  'input',
+  'copy',
+  'cut',
+  'paste',
+  'compositionstart',
+  'compositionupdate',
+  'compositionend',
+];
 
 /**
  * The typeface travels inside the script, so showing the panel loads nothing from the network and
@@ -84,6 +98,14 @@ function Panel({ onClose }: { onClose: () => void }) {
       }}
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(mark) => send({ type: 'mark-state', state: mark })}
+      onName={async (client, name) => {
+        const kept = await browser.runtime
+          .sendMessage({ type: 'name-client', client, name } satisfies Message)
+          .catch(() => false);
+        // Shown before the box closes, so the old name does not appear for a moment.
+        await refresh();
+        return kept === true;
+      }}
       onOpenDashboard={() => {
         send({ type: 'open-dashboard' });
         onClose();
@@ -108,12 +130,14 @@ function Panel({ onClose }: { onClose: () => void }) {
 export function createPanel() {
   let host: HTMLElement | null = null;
   let root: Root | null = null;
+  let inside: ShadowRoot | null = null;
 
   const outside = (event: Event) => {
     if (host && !event.composedPath().includes(host)) close();
   };
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') close();
+    // In the box that names a client, Escape closes the box and leaves the panel.
+    if (event.key === 'Escape' && !inside?.activeElement?.closest('.name-box')) close();
   };
 
   function close() {
@@ -122,6 +146,7 @@ export function createPanel() {
     host.remove();
     host = null;
     root = null;
+    inside = null;
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   }
@@ -131,6 +156,9 @@ export function createPanel() {
     host = document.createElement('mirror-panel');
     host.style.all = 'initial';
     const shadow = host.attachShadow({ mode: 'closed' });
+    inside = shadow;
+    // What is typed in the panel is not for the page, whose shortcut keys would otherwise act on it.
+    for (const type of TYPING) host.addEventListener(type, (event) => event.stopPropagation());
     // A constructed stylesheet, which pages that forbid inline styles still allow.
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`${themeCss}\n${popupCss}\n${panelCss}`);

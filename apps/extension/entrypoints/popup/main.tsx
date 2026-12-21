@@ -63,6 +63,13 @@ function Popup() {
       onSetUp={setUp}
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(state) => send({ type: 'mark-state', state })}
+      onName={async (client, name) => {
+        const kept = await browser.runtime
+          .sendMessage({ type: 'name-client', client, name } satisfies Message)
+          .catch(() => false);
+        await refresh();
+        return kept === true;
+      }}
       onOpenDashboard={openDashboard}
       onOpenWeek={openWeek}
     />

@@ -16,6 +16,8 @@ export type Message =
   | { type: 'open-week' }
   /** From the panel or popup: mark the client's task in front of the person. */
   | { type: 'mark-state'; state: string }
+  /** From the panel or popup: name the client with this number; answered true once kept. */
+  | { type: 'name-client'; client: number; name: string }
   | { type: 'pause' }
   | { type: 'resume' }
   /** From Mirror's pages: the practice was joined, made or closed, so the daily turn is set again. */

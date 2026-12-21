@@ -8,7 +8,7 @@ import { artifacts, launch, sleep, step } from './browser.mjs';
 import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 const { server, port } = await startFakeXero();
-const { browser } = await launch([
+const { browser, id } = await launch([
   `--host-resolver-rules=MAP go.xero.com 127.0.0.1:${port}, MAP other.test 127.0.0.1:${port}`,
   TRUST_STAND_IN,
 ]);
@@ -80,6 +80,111 @@ try {
   await click(xero);
   await sleep(300);
   assert.equal(await page.$('mirror-panel'), null, 'second click closes');
+
+  step('a client is named from the panel');
+  /** Runs `look` on the panel, which is closed to the page and so is reached as developer tools do. */
+  const inPanel = async (look, arg) => {
+    const cdp = await page.createCDPSession();
+    try {
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      const find = (node) =>
+        node.nodeName === 'MIRROR-PANEL'
+          ? node
+          : (node.children ?? []).reduce((hit, child) => hit ?? find(child), null);
+      const { object } = await cdp.send('DOM.resolveNode', {
+        backendNodeId: find(root).shadowRoots[0].backendNodeId,
+      });
+      const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: look.toString(),
+        arguments: [{ value: arg }],
+        returnByValue: true,
+      });
+      assert.equal(exceptionDetails, undefined);
+      return result.value;
+    } finally {
+      await cdp.detach();
+    }
+  };
+  /** The client's line: its words, or what is in the box when that is open. */
+  const line = () =>
+    inPanel(function () {
+      const row = this.querySelector('.now-client');
+      const box = row.querySelector('input');
+      const rest = [...row.children].filter((e) => e !== box).map((e) => e.textContent);
+      return box ? { box: box.value, hint: box.placeholder, rest } : { rest };
+    });
+  const lineBecomes = async (wanted) => {
+    let last;
+    for (let i = 0; i < 24; i++) {
+      last = await line();
+      if (JSON.stringify(last) === JSON.stringify(wanted)) return;
+      await sleep(250);
+    }
+    assert.deepEqual(last, wanted);
+  };
+  const press = (words) =>
+    inPanel(function (words) {
+      [...this.querySelectorAll('.now-client button')].find((b) => b.textContent === words).click();
+    }, words);
+  const open = (name) => ({ box: name, hint: 'Client name', rest: ['Save', 'Cancel'] });
+  // Stands in for an application with shortcut keys.
+  await page.evaluate(() => {
+    window.heard = [];
+    for (const type of ['keydown', 'keypress', 'keyup', 'input']) {
+      document.addEventListener(type, () => window.heard.push(type));
+    }
+  });
+  await click(xero);
+  await sleep(1000);
+  await lineBecomes({ rest: ['Client 001'] });
+  await press('Client 001');
+  await lineBecomes(open(''));
+  await page.keyboard.type('Harbour Bakery');
+  await sleep(2500);
+  await lineBecomes(open('Harbour Bakery'));
+  await page.keyboard.press('Enter');
+  await lineBecomes({ rest: ['Client 001', 'Harbour Bakery'] });
+  assert.deepEqual(await page.evaluate(() => window.heard), [], 'the page acted on what was typed');
+
+  step('Escape and Cancel leave the name as it was, and an empty box takes it away');
+  await press('Client 001');
+  await page.keyboard.type(' and more');
+  await lineBecomes(open('Harbour Bakery and more'));
+  await page.keyboard.press('Escape');
+  await lineBecomes({ rest: ['Client 001', 'Harbour Bakery'] });
+  await press('Client 001');
+  await page.keyboard.type('!');
+  await press('Cancel');
+  await lineBecomes({ rest: ['Client 001', 'Harbour Bakery'] });
+  await press('Client 001');
+  for (const _ of 'Harbour Bakery') await page.keyboard.press('Backspace');
+  await press('Save');
+  await lineBecomes({ rest: ['Client 001'] });
+
+  step('the box closes if the page moves to another client');
+  await press('Client 001');
+  await page.keyboard.type('Harbour');
+  await page.evaluate(() => history.pushState(null, '', '/app/!BBBB!/homepage'));
+  await lineBecomes({ rest: ['Client 002'] });
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  assert.equal(await page.$('mirror-panel'), null, 'Escape closes the panel again');
+
+  step('the popup names a client too');
+  const popup = await browser.newPage();
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  await page.bringToFront();
+  // Asked on a timer: Chrome does not draw a tab that is behind another.
+  const patiently = { timeout: 15_000, polling: 250 };
+  await popup.waitForFunction(() => document.querySelector('.client-number'), patiently);
+  await popup.evaluate(() => document.querySelector('.client-number').click());
+  await popup.type('.name-box input', 'Alder Joinery');
+  await popup.evaluate(() => document.querySelector('.name-box .save').click());
+  await popup.waitForFunction(
+    () => document.querySelector('.now-client').textContent === 'Client 002Alder Joinery',
+    patiently,
+  );
 
   console.log('PASS');
 } finally {

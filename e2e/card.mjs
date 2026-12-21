@@ -57,6 +57,20 @@ function textOnCard(time) {
       }
     }
   }
+  // Words in a box to type in, which are not text in the document.
+  for (const box of card.querySelectorAll('input')) {
+    const { left, right, top, bottom } = box.getBoundingClientRect();
+    const [x, y] = [left + 8, top + 6];
+    found.push({
+      text: box.value || box.placeholder,
+      x,
+      y,
+      width: right - 8 - x,
+      height: bottom - 6 - y,
+      side: Math.min(left - edge.left, edge.right - right),
+      ends: Math.min(top - edge.top, edge.bottom - bottom),
+    });
+  }
   return found;
 }
 
@@ -250,6 +264,23 @@ try {
     'Done',
     'Waiting on client',
   ]);
+
+  await openPanel();
+  const cdp = await page.createCDPSession();
+  await cdp.send('Runtime.callFunctionOn', {
+    objectId: (await panelRoot(cdp)).object.objectId,
+    functionDeclaration: 'function () { this.querySelector(".client-number").click(); }',
+  });
+  await cdp.detach();
+  const naming = [...always, 'Now · Xero', 'Save', 'Cancel'];
+  await measure('panel naming a client', page, panelRoot, [...naming, 'Harbour Bakery']);
+  await page.keyboard.press('Backspace');
+  for (const _ of 'Harbour Bakery') await page.keyboard.press('Backspace');
+  await measure('panel with an empty name', page, panelRoot, [...naming, 'Client name']);
+  // Once for the box, once for the panel.
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await page.keyboard.press('Escape');
 
   step('the longest times keep to the margins, and a short window cuts nothing off');
   await openPanel();

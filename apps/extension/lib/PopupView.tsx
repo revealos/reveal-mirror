@@ -1,5 +1,6 @@
 import type { JobState } from '@mirror/core';
 import type { ReactNode } from 'react';
+import { ClientName, type NameClient } from './ClientName.tsx';
 import { DurationFigure } from './DurationFigure.tsx';
 import { LiveMark, Lockup } from './Mark.tsx';
 import { pausedLine } from './pause.ts';
@@ -34,6 +35,7 @@ export interface ViewProps {
   headerEnd?: ReactNode;
   /** Marks the client's task in front of the person. Optional: nothing needs marking. */
   onMark?: (state: JobState) => void;
+  onName: NameClient;
 }
 
 /** What Mirror is measuring now and today, shown in the toolbar popup and the panel on provider pages. */
@@ -49,6 +51,7 @@ export function PopupView({
   className,
   headerEnd,
   onMark,
+  onName,
 }: ViewProps) {
   const paused = resumesAt !== null;
   const status = paused
@@ -92,22 +95,7 @@ export function PopupView({
                   ? pausedLine(resumesAt)
                   : 'Not on an enabled site'}
             </div>
-            <div className="now-client">
-              {current ? (
-                current.clientName ? (
-                  <>
-                    <span className="client">{current.clientName}</span>
-                    {current.clientLabel && (
-                      <span className="client-label">{current.clientLabel}</span>
-                    )}
-                  </>
-                ) : (
-                  <span className="client unplaced">Not placed · to check</span>
-                )
-              ) : (
-                <span className="client idle">—</span>
-              )}
-            </div>
+            <ClientName current={current} onName={onName} />
             {current?.clientName && (
               <div className="now-time">
                 <span className="big">{formatDuration(current.msOnClientToday)}</span>
