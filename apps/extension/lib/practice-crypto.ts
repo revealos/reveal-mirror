@@ -51,6 +51,11 @@ export function newPractice(salt?: string): PracticeSecret {
   return { id: random(ID_BYTES), key: random(KEY_BYTES), salt: salt ?? random(KEY_BYTES) };
 }
 
+/** A mark for one addition to a month: random, and never used again. */
+export function newMark(): string {
+  return random(6);
+}
+
 export function inviteCode(secret: PracticeSecret): string {
   return `${INVITE_PREFIX}${secret.id}.${secret.key}.${secret.salt}`;
 }

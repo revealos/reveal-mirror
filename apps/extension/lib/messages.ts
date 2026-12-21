@@ -5,6 +5,8 @@ export type Message =
   /** From a reader on an accounting page: the business the page shows, if it can tell. */
   | { type: 'page-org'; provider: string; code: string | null }
   | { type: 'report-org' }
+  /** To every tab: the sites Mirror's readers may still run on. A reader on any other stops. */
+  | { type: 'allowed-sites'; sites: string[] }
   | { type: 'page-task'; task: string | null }
   /** From the panel: answered with a PanelState. */
   | { type: 'panel-state' }

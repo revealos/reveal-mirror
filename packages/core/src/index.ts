@@ -53,10 +53,12 @@ export {
 export {
   activityHours,
   addDifference,
+  addMark,
   type ClientTotals,
   clientMs,
   difference,
   emptyMonth,
+  hasMark,
   isEmptyTotals,
   monthMs,
   type PracticeMonth,

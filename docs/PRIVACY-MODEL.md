@@ -35,7 +35,7 @@ ever disagree, that is a bug.
 | `idle` | Stop counting time when you step away or lock your screen. |
 | `alarms` | Periodically save progress so time is not lost if the browser restarts. |
 | `activeTab` | When you click Mirror's toolbar button, lend Mirror the tab you clicked on, once, so its panel can be shown there. Chrome shows no install warning for it. |
-| `scripting` | Put Mirror's panel into that tab. In smart mode, also read the short interface labels of a page in an application you have allowed, when its address does not say the task (see Smart mode). It gives no access to any site by itself. |
+| `scripting` | Put Mirror's panel into that tab. Add the small scripts that read which business a Xero, Sage or QuickBooks page is for, only once you have allowed that application (see How each provider is read). In smart mode, also read the short interface labels of a page in an application you have allowed, when its address does not say the task (see Smart mode). It gives no access to any site by itself. |
 | `offscreen` | Open the hidden extension page where smart mode's model runs. It gives no access to any site. |
 | Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application, or a whole kind of accounting application with "Allow all"; the browser's prompt names every site. Email, files, payments, sales platforms, government and identity checks are allowed one at a time. |
 
@@ -121,7 +121,7 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
   sent anywhere.
 - In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
   practice or joined it, and when it joined; for each client seen since joining, the client's
-  practice key beside its device key; and, for the month so far and last month, the time this
+  practice key beside its device key; and, for each month of the last six, the time this
   Mirror has added to the practice total, with its return visits and reasons, so that only the
   difference is added each day. On the
   owner's Mirror only, the practice's months as last read, for six months, and, if the owner
@@ -146,6 +146,12 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - Browsing activity on any website you have not enabled.
 
 ## How each provider is read
+
+Xero, QuickBooks and Sage each need a small script on their pages, described below. Mirror gives
+these scripts to the browser only for sites you have allowed. None is listed in the extension's
+manifest, because the browser would then run it from the moment Mirror is installed. When you
+remove an application its script stops, in tabs already open too, and anything it was still
+sending is dropped. CI fails the build if the manifest lists a script for any site.
 
 **Xero.** Mirror measures on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
 enable Xero. Most Xero addresses contain the organisation's short code. Where an address does not,
@@ -434,8 +440,11 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   can take time away. Paused time was never measured, so it is never added. Time
   not given to a client, and time from before joining, is not added.
 - **What the total holds.** Time per client and activity for the practice as a whole, return
-  visits and reasons given per client, a count of how many Mirrors have added to that month, and
-  the owner's names for clients. No per-person
+  visits and reasons given per client, a count of how many Mirrors have added to that month,
+  the owner's names for clients, and a random mark for each addition. A Mirror looks for its last
+  mark to tell whether an addition arrived when the connection failed, so that time is never
+  counted twice. Each mark is new, so together they show how many additions there were, not who
+  made them. No per-person
   figure is kept anywhere: not on any computer, not on the server, not in the total. Clients are
   keyed by a value made from the organisation's code and a client salt that travels in the
   invite code, so the same client matches on every computer in the practice and means nothing
@@ -443,7 +452,8 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   opens nothing.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
   adds to it, but only the owner's dashboard and practice review show the total; other Mirrors
-  keep only the owner's names for clients from it. Anyone given the code could read the total, so it should
+  keep only the owner's names for clients from it. While an addition waits for the server's
+  answer, the Mirror that sent it also keeps a sealed copy, to send again if it did not arrive. Anyone given the code could read the total, so it should
   stay inside the practice. In a practice of two, or for a client only one other person
   works on, the owner can work out that person's time by taking away their own; Mirror shows
   the total as it is rather than hiding small numbers. Adding once a day at a random time, with

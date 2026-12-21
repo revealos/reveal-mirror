@@ -1,14 +1,15 @@
-import { QUICKBOOKS_HOSTS, quickBooksCompanyFromCookies } from '@mirror/core';
+import { quickBooksCompanyFromCookies } from '@mirror/core';
+import { mustStop } from '../lib/readers.ts';
 
 /**
- * Runs only on QuickBooks pages the user has allowed. QuickBooks addresses never say which company
+ * Runs only on QuickBooks pages the user has allowed: lib/readers.ts registers it for those sites,
+ * and the manifest does not list it. QuickBooks addresses never say which company
  * is open, but QuickBooks keeps the open company's number in one value of its own,
  * `qbo.currentcompanyid`. This reads that one value and sends only the number; the background
  * worker hashes it before storing anything. No other value is kept, and nothing on the page is read.
  */
 export default defineContentScript({
-  matches: QUICKBOOKS_HOSTS.map((host) => `https://${host}/*`),
-  runAt: 'document_idle',
+  registration: 'runtime',
   main(ctx) {
     let lastSent: string | null | undefined;
 
@@ -25,8 +26,14 @@ export default defineContentScript({
     report();
     // Switching company in QuickBooks does not always reload the page, so check every few seconds.
     ctx.setInterval(() => report(), 3000);
-    browser.runtime.onMessage.addListener((message: unknown) => {
-      if ((message as { type?: string } | null)?.type === 'report-org') report(true);
-    });
+    const listen = (message: unknown, _: unknown, answer: (running: boolean) => void) => {
+      if (mustStop(message, location.host)) ctx.notifyInvalidated();
+      else if ((message as { type?: string } | null)?.type === 'report-org') {
+        answer(true);
+        report(true);
+      }
+    };
+    browser.runtime.onMessage.addListener(listen);
+    ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
   },
 });
