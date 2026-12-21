@@ -218,8 +218,8 @@ press Send on the form, and the form says exactly what will be sent.
 ## Export and deletion
 
 Fee spreadsheets you import are read inside the extension page; only the fees you choose to save
-are kept. Monthly reports are produced on your device and list clients by reference unless you
-choose to include the names you gave them.
+are kept. Monthly reports, the monthly spreadsheet and the weekly timesheet are produced on your
+device and list clients by reference unless you choose to include the names you gave them.
 
 You can export your data as a file you control, and delete all data held by Mirror from within the
 extension, including stored contact details and the request log. Reveal keeps what you sent in

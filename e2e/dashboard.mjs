@@ -247,6 +247,21 @@ try {
   step(`margin ${await margin()}`);
   await page.screenshot({ path: join(artifacts, 'costs.png'), fullPage: true });
 
+  step('choosing whether the spreadsheet carries names');
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.title-actions .button')]
+      .find((b) => b.textContent === 'Export CSV')
+      .click(),
+  );
+  await page.waitForSelector('.export-bar');
+  assert.equal(
+    await page.$eval('.export-bar input[type=checkbox]', (e) => e.checked),
+    false,
+    'names are left out unless asked for',
+  );
+  await page.click('.export-bar .link');
+  await page.waitForFunction(() => !document.querySelector('.export-bar'));
+
   step('opening the monthly report');
   await page.click('.title-actions .button:not(.quiet-button)');
   const reportTarget = await browser.waitForTarget((t) => t.url().includes('/report.html?month='));
