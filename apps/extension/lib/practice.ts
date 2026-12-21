@@ -15,7 +15,9 @@ import {
   monthStart,
   type PracticeMonth,
   parseMonth,
+  practiceCounts,
   practiceTotals,
+  visitsIn,
   zoneParts,
 } from '@mirror/core';
 import { allFacts, type MirrorDB, observationsBetween, practiceZone } from './db.ts';
@@ -190,10 +192,10 @@ export function monthKeyOf(ts: number, zone: string): string {
   return `${p.year}-${String(p.month).padStart(2, '0')}`;
 }
 
-/** This Mirror's corrected client time in [from, to). */
-async function lines(db: MirrorDB, from: number, to: number, now: number, zone: string) {
+/** This Mirror's corrected client time in [from, to), with its sittings and reasons given. */
+async function work(db: MirrorDB, from: number, to: number, now: number, zone: string) {
   const end = Math.min(to, now);
-  if (end <= from) return [];
+  if (end <= from) return { lines: [], visits: new Map<string, number>(), reasons: [] };
   const observations = await observationsBetween(
     db,
     from - LOOKBACK_MS,
@@ -201,11 +203,18 @@ async function lines(db: MirrorDB, from: number, to: number, now: number, zone: 
   );
   if (now < to) observations.push({ kind: 'checkpoint', ts: now });
   const intervals = applyResolutions(buildIntervals(observations), await db.getAll('resolutions'));
-  return correctedWork(intervals, await allFacts(db), from, end, zone).lines;
+  const corrected = correctedWork(intervals, await allFacts(db), from, end, zone);
+  return {
+    lines: corrected.lines,
+    visits: visitsIn(intervals, from, end),
+    reasons: corrected.reasons,
+  };
 }
 
 interface Added {
   clients: ClientTotals;
+  /** Return visits and reasons given, added so far. Missing for months added before counts. */
+  counts?: ClientTotals;
   counted: boolean;
 }
 
@@ -250,12 +259,12 @@ export async function syncPractice(
   for (const start of starts) {
     const month = monthKeyOf(start, zone);
     const from = Math.max(start, member.joinedAt);
-    const current = practiceTotals(
-      await lines(db, from, monthStart(start, zone, 1), now, zone),
-      keys,
-    );
+    const measured = await work(db, from, monthStart(start, zone, 1), now, zone);
+    const current = practiceTotals(measured.lines, keys);
+    const currentCounts = practiceCounts(measured.visits, measured.reasons, keys);
     const before = added[month] ?? { clients: {}, counted: false };
     const diff = difference(current, before.clients);
+    const countDiff = difference(currentCounts, before.counts ?? {});
     const hasTime = !isEmptyTotals(current) || before.counted;
 
     let done = false;
@@ -271,11 +280,12 @@ export async function syncPractice(
         ok = false;
         break;
       }
-      let next = addDifference(stored, diff);
+      let next = addDifference(stored, diff, countDiff);
       if (hasTime && !before.counted) next = { ...next, contributors: next.contributors + 1 };
       if (member.role === 'owner') next = { ...next, labels: ownerLabels };
       const write =
         !isEmptyTotals(diff) ||
+        !isEmptyTotals(countDiff) ||
         (hasTime && !before.counted) ||
         (member.role === 'owner' && !sameLabels(stored.labels, ownerLabels) && hasTime);
       if (write) {
@@ -294,7 +304,11 @@ export async function syncPractice(
       } else {
         next = stored;
       }
-      added[month] = { clients: current, counted: before.counted || hasTime };
+      added[month] = {
+        clients: current,
+        counts: currentCounts,
+        counted: before.counted || hasTime,
+      };
       if (member.role === 'owner') view[month] = next;
       if (start === thisMonth) labels = next.labels;
       done = true;

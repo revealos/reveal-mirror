@@ -5,9 +5,10 @@ import {
   correctedWork,
   daysIn,
   isCorrection,
-  normalise,
   type Observation,
   type ReasonFact,
+  VISIT_GAP_MS,
+  visitsIn,
   type WorkLine,
   weekStart,
   zoneFormat,
@@ -30,8 +31,8 @@ import { minutes, WORKFLOW_LABELS } from './summary.ts';
 const LOOKBACK_MS = 24 * 3_600_000;
 const LOOKAHEAD_MS = 2 * 60_000;
 const MIN = 60_000;
-/** Work on the same client after a longer break than this is a return visit. */
-export const VISIT_GAP_MS = 30 * MIN;
+
+export { VISIT_GAP_MS };
 
 export interface WeekClient {
   orgKey: string;
@@ -110,26 +111,6 @@ function pausedIn(observations: readonly Observation[], from: number, to: number
   return ms;
 }
 
-/** Sittings per client in [from, to): a break longer than VISIT_GAP_MS starts a new one. */
-function visitsIn(
-  intervals: ReturnType<typeof normalise>,
-  from: number,
-  to: number,
-): Map<string, number> {
-  const last = new Map<string, number>();
-  const visits = new Map<string, number>();
-  for (const i of intervals) {
-    const placed = (i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey;
-    if (!placed || i.end <= from || i.start >= to) continue;
-    const key = i.orgKey as string;
-    const end = last.get(key);
-    if (end === undefined || i.start - end > VISIT_GAP_MS)
-      visits.set(key, (visits.get(key) ?? 0) + 1);
-    last.set(key, Math.max(end ?? 0, i.end));
-  }
-  return visits;
-}
-
 async function intervalsFor(db: MirrorDB, from: number, end: number, now: number) {
   const current = now < end;
   const observations = await observationsBetween(
@@ -194,7 +175,7 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
     (await db.getAll('clients')).map((c) => [c.orgKey, c]),
   );
   const allBudgets = new Map((await budgets(db)).map((b) => [b.orgKey, b]));
-  const visits = visitsIn(normalise(intervals), from, to);
+  const visits = visitsIn(intervals, from, to);
 
   const empty = () => days.map(() => 0);
   const clients = new Map<string, WeekClient>();

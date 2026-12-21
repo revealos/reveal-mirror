@@ -61,6 +61,7 @@ export {
   monthMs,
   type PracticeMonth,
   parseMonth,
+  practiceCounts,
   practiceTotals,
 } from './practice.ts';
 export type {
@@ -124,6 +125,7 @@ export type {
   WorkflowId,
 } from './types.ts';
 export { RECORD_VERSION } from './types.ts';
+export { VISIT_GAP_MS, visitsIn } from './visits.ts';
 export type {
   DismissFact,
   Episode,

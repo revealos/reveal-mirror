@@ -192,6 +192,47 @@ try {
   assert.equal(meta, '2h 15m from 2 Mirrors, added up');
   await ownerPage.screenshot({ path: join(artifacts, 'practice-dashboard.png'), fullPage: true });
 
+  step('owner reviews the month and writes down an action');
+  await ownerPage.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('mirror');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('meta', 'readwrite');
+          tx.objectStore('meta').put(
+            [{ orgKey: 'xero.ownerDevice', period: 'month', minutes: 60 }],
+            'budgets',
+          );
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await ownerPage.goto(`chrome-extension://${owner.id}/review.html`);
+  await ownerPage.waitForSelector('.review-table');
+  assert.match(await ownerPage.$eval('h1', (e) => e.textContent), /so far$/);
+  assert.match(
+    await ownerPage.$eval('.report-head .label', (e) => e.textContent),
+    /from 2 Mirrors/,
+  );
+  assert.match(
+    await ownerPage.$eval('.review-table tbody.job', (e) => e.textContent),
+    /over budget/,
+  );
+  await ownerPage.type('.action-form input[name=decision]', 'Agree a monthly paperwork day');
+  await ownerPage.type('.action-form input[name=who]', 'Sam');
+  await ownerPage.click('.action-form button[type=submit]');
+  await ownerPage.waitForFunction(() =>
+    /Agree a monthly paperwork day/.test(document.querySelector('.actions table')?.textContent),
+  );
+  await ownerPage.screenshot({ path: join(artifacts, 'practice-review.png'), fullPage: true });
+  await ownerPage.reload();
+  await ownerPage.waitForSelector('.actions table');
+  assert.match(
+    await ownerPage.$eval('.actions table', (e) => e.textContent),
+    /Agree a monthly paperwork day.*Sam/,
+  );
+
   const click = (page, selector, text) =>
     page.evaluate(
       (selector, text) =>
