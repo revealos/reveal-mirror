@@ -33,6 +33,7 @@ import {
   showBand,
   type VisitFacts,
 } from '../../lib/invitations.ts';
+import { pageUrl } from '../../lib/links.ts';
 import { LiveMark } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import { PageHeader, RevealBand, SiteFooter } from '../../lib/PageChrome.tsx';
@@ -805,6 +806,9 @@ function Dashboard() {
           <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
           {pausedUntil !== null ? pausedLine(pausedUntil) : 'Measuring'}
         </span>
+        <a className="small-button" href={pageUrl('week')}>
+          Your week
+        </a>
         <button
           type="button"
           className="small-button"

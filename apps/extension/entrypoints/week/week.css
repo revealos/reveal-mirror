@@ -1,0 +1,232 @@
+.week-page .lead-card {
+  margin: 18px 0;
+  padding: 22px 26px;
+}
+
+.lead-text {
+  margin: 0;
+  font: 600 20px / 1.35 var(--sans);
+  letter-spacing: -0.01em;
+}
+
+.lead-basis {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--mute);
+}
+
+.week-page .panel {
+  margin-top: 18px;
+}
+
+.grid-scroll {
+  overflow-x: auto;
+}
+
+.week-grid {
+  min-width: 720px;
+}
+
+.week-grid .num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-grid .strong {
+  font-weight: 600;
+}
+
+.week-grid tfoot th,
+.week-grid tfoot td {
+  font-weight: 600;
+}
+
+.row-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 14px / 1.2 var(--sans);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+
+.row-toggle[aria-expanded="true"] {
+  text-decoration-color: var(--ink);
+}
+
+.week-grid .over {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.week-grid .plain-row th {
+  color: var(--mute);
+  font-weight: 500;
+}
+
+.week-grid .detail-row > td {
+  padding: 6px 0 18px 8px;
+  background: #fafaf7;
+}
+
+.day-lines,
+.day-lines ul,
+.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-lines > li {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.day-lines > li:first-child {
+  border-top: 0;
+}
+
+.day-name {
+  font: 600 13px / 1.4 var(--sans);
+}
+
+.day-lines .cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 2px 0;
+  font: 400 13px / 1.5 var(--sans);
+}
+
+.line-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.source {
+  margin-left: 6px;
+  font: 500 11px / 1 var(--sans);
+  color: var(--mute);
+}
+
+.source.allocated,
+.source.manual {
+  color: var(--ink-2);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.cell-actions {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.cell-form,
+.offline-form,
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font: 400 13px / 1.4 var(--sans);
+}
+
+.offline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 11px / 1 var(--sans);
+  color: var(--mute);
+}
+
+.offline-form .state-select {
+  max-width: none;
+  width: auto;
+}
+
+.offline-form .small-button {
+  align-self: flex-end;
+}
+
+.minutes-input,
+.time-input {
+  width: 76px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid #c8c7c0;
+  border-radius: 8px;
+  font: 500 12.5px / 1 var(--sans);
+}
+
+.time-input {
+  width: 100px;
+}
+
+.detail-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.reasons,
+.hint-line {
+  margin: 0 0 12px;
+  font: 400 12.5px / 1.5 var(--sans);
+  color: var(--mute);
+}
+
+.week-page .changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font: 400 13px / 1.45 var(--sans);
+}
+
+.week-page .changes li:first-child {
+  border-top: 0;
+}
+
+.export .hint-line {
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  .day-lines > li {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .top,
+  .title-actions,
+  .cell-actions,
+  .cell-form,
+  .offline-form,
+  .export-row,
+  .changes button,
+  .site-foot nav {
+    display: none;
+  }
+  .week-page .panel,
+  .week-page .lead-card {
+    box-shadow: none;
+    border: 1px solid var(--line-2);
+    break-inside: avoid;
+  }
+  .grid-scroll {
+    overflow: visible;
+  }
+}

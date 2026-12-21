@@ -27,6 +27,8 @@ export interface ViewProps {
   enableLabel?: string;
   onTogglePause: () => void;
   onOpenDashboard: () => void;
+  /** Opens the week's timesheet. */
+  onOpenWeek?: () => void;
   className?: string;
   /** Shown in the header, after the status. */
   headerEnd?: ReactNode;
@@ -43,6 +45,7 @@ export function PopupView({
   enableLabel = 'Choose your software',
   onTogglePause,
   onOpenDashboard,
+  onOpenWeek,
   className,
   headerEnd,
   onMark,
@@ -142,6 +145,14 @@ export function PopupView({
               <Duration ms={summary?.toCheckMs ?? 0} warn />
             </div>
           </div>
+          {onOpenWeek && (
+            <p className="week-line">
+              This week so far <strong>{formatDuration(summary?.weekMs ?? 0)}</strong>
+              <button type="button" className="week-link" onClick={onOpenWeek}>
+                Your week
+              </button>
+            </p>
+          )}
         </section>
       )}
 

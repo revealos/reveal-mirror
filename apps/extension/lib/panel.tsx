@@ -88,6 +88,10 @@ function Panel({ onClose }: { onClose: () => void }) {
         send({ type: 'open-dashboard' });
         onClose();
       }}
+      onOpenWeek={() => {
+        send({ type: 'open-week' });
+        onClose();
+      }}
       headerEnd={
         <button type="button" className="panel-close" aria-label="Close Mirror" onClick={onClose}>
           <CloseIcon />
