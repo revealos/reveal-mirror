@@ -140,7 +140,7 @@ const LISTED: readonly Provider[] = [
       origins: hostOrigins(tool.hosts),
       classify: (loc) => {
         const page = classifyHostTool(loc);
-        return page?.id === tool.id ? { orgCode: null, workflow: page.workflow } : null;
+        return page?.id === tool.id ? { orgCode: page.orgCode, workflow: page.workflow } : null;
       },
     }),
   ),

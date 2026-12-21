@@ -200,28 +200,89 @@ Each identifier is hashed like any other client identifier, so the same client i
 and in a ledger is shown as two clients until you name them. Pages that show no client, such as a
 list of jobs, have none.
 
-**Document, reporting and payroll tools.** These are measured from the application's address
-alone, once each is allowed. Mirror does not read which client is open in them, so time there has
-no client of its own: the client you last worked on, in any tab or application, is suggested for
-it and kept out of client figures until you confirm it. Signing in or up is not counted. No
-script is added to their pages. Each counts towards the area of work it is mainly for, and its
-settings pages as settings:
+**Other applications read by their address.** These are measured from the application's address
+alone, once each is allowed. Mirror does not read which client is open in them, except where the
+table says so, so time there usually has no client of its own: the client you last worked on, in
+any tab or application, is suggested for it and kept out of client figures until you confirm it.
+Signing in or up is not counted, nor is a maker's own website, help or sign-in address beside the
+application. No script is added to their pages. Each counts towards the area of work it is for,
+and its settings pages as settings:
 
-| Application | Address | Counted as |
-| --- | --- | --- |
-| Dext | `app.dext.com` | Purchases |
-| Hubdoc | `app.hubdoc.com` | Purchases |
-| AutoEntry | `data.autoentry.com` | Purchases |
-| Fathom | `app.fathomhq.com` | Reports |
-| Spotlight Reporting | `go.spotlightreporting.com` | Reports |
-| Staffology | `app.staffology.co.uk` | Payroll |
-| BrightPay Connect | `brightpay.cloud` | Payroll |
-| IRIS Elements | `elements.iris.co.uk` | Other, unless smart mode recognises the task |
-| Briefcase | `app.briefcase.so` | Other, unless smart mode recognises the task |
+| Kind | Application | Address | Counted as |
+| --- | --- | --- | --- |
+| Accounting and bookkeeping | Zoho Books | `books.zoho.com`, `books.zoho.eu`, `books.zoho.uk` | Other, unless smart mode recognises the task |
+| Accounting and bookkeeping | FreshBooks | `my.freshbooks.com` | Other, unless smart mode recognises the task |
+| Accounting and bookkeeping | KashFlow | `app.kashflow.com`, `kfc-app.kashflow.com` | Other, unless smart mode recognises the task |
+| Document capture | Dext | `app.dext.com` | Purchases |
+| Document capture | Hubdoc | `app.hubdoc.com` | Purchases |
+| Document capture | Apron | `app.getapron.com` | Purchases |
+| Document capture | AutoEntry | `data.autoentry.com` | Purchases |
+| Document capture | Briefcase | `app.briefcase.so` | Other, unless smart mode recognises the task |
+| Document capture | Lightyear | `app.lightyear.cloud` | Purchases |
+| Document capture | WellyBox | `app.wellybox.com` | Purchases |
+| Document capture | GetMyInvoices | `login.getmyinvoices.com` | Purchases |
+| Document capture | Datamolino | `app.datamolino.com` | Purchases |
+| Document capture | Receipt Bot | `app.receipt-bot.com` | Purchases |
+| Document capture | Otto Capture | `capture.withotto.app`, `portal.withotto.app` | Purchases |
+| Document capture | Reveal | `app.revealos.com` | Purchases |
+| Practice management | BrightManager | `manager.brightsg.com` | Practice work |
+| Practice management | Engager | `<practice>.engager.app` | Practice work |
+| Practice management | Pixie | `usepixie.net`, `app.usepixie.net` | Practice work |
+| Practice management | Sodium | `app.sodiumhq.com` | Practice work |
+| Practice management | TaxDome | `<practice>.taxdome.com` | Practice work |
+| Practice management | Glide | `gapp.glideworkpm.com` | Practice work |
+| Practice management | FYI | `go.fyi.app` | Practice work |
+| Practice management | CCH iFirm | `ukie.cchifirm.com`, `uk.cchifirm.com` | Practice work |
+| Practice management | CCH OneClick | `<practice>.accountantspace.co.uk` | Practice work |
+| Practice management | IRIS OpenSpace | `www.irisopenspace.co.uk` | Practice work |
+| Practice management | Sage for Accountants | `app.sageone.com` (under `/accountants` only) | Practice work |
+| Practice management | Vinyl | `app.usevinyl.com` | Practice work |
+| Accounts production and tax | IRIS Elements | `elements.iris.co.uk`, `www.irishub.co.uk` | Other, unless smart mode recognises the task |
+| Accounts production and tax | BrightTax | `tax.brightsg.com` | Tax and VAT |
+| Accounts production and tax | Capium | `app.capium.com`, `appv4.capium.com`, `account.capium.com` | Company filings |
+| Accounts production and tax | Nomi | `live.nomi.co.uk` | Company filings |
+| Accounts production and tax | GoSimpleTax | `accounts.gosimpletax.com` | Tax and VAT |
+| Review and month-end close | Xenon Connect | `app.xenonconnect.com` | Transactions |
+| Review and month-end close | XBert | `app.xbert.io` | Transactions |
+| Review and month-end close | Dext Precision | `precision.dext.com`, `app.xavier-analytics.com` | Transactions |
+| Review and month-end close | Mayday | `my.getmayday.com` | Transactions |
+| Review and month-end close | Silverfin | `live.getsilverfin.com` | Company filings |
+| Review and month-end close | Caseware Cloud | `uk.casewarecloud.com`, `eu.casewarecloud.com` | Company filings |
+| Review and month-end close | BlackLine | the company's own address on its region, such as `acme.eu3.blackline.com` | Bank reconciliation |
+| Review and month-end close | FloQast | `www.floqast.app`, `eu.floqast.app` | Bank reconciliation |
+| Payroll | Staffology | `app.staffology.co.uk` | Payroll |
+| Payroll | BrightPay | `brightpay.cloud`, and `uk-<year>-<year>.brightpay.com` for each tax year | Payroll |
+| Payroll | Employment Hero | `<payroll provider>.yourpayroll.co.uk`, `secure.employmenthero.com`; the business from `/Business/<number>`, hashed like any client identifier | Payroll |
+| Payroll | FreshPay | `app.freshpay.cloud` | Payroll |
+| Payroll | PayFit | `app.payfit.com` | Payroll |
+| Reporting and forecasting | Fathom | `app.fathomhq.com` | Reports |
+| Reporting and forecasting | Spotlight Reporting | `go.spotlightreporting.com` | Reports |
+| Reporting and forecasting | Float | `my.floatapp.com` | Reports |
+| Reporting and forecasting | Futrli | `do.futrli.com`, `app.futrli.com` | Reports |
+| Reporting and forecasting | Joiin | `app.joiin.co` | Reports |
+| Reporting and forecasting | Calxa | `cloud.calxa.com` | Reports |
+| Proposals and onboarding | GoProposal | `app.goproposal.com` | Practice work |
+| Proposals and onboarding | Socket | `app.usesocket.com` | Practice work |
+| Proposals and onboarding | Content Snare | `app.contentsnare.com` | Practice work |
+| Proposals and onboarding | DocuSign | `app.docusign.com`, `apps.docusign.com` | Practice work |
+| Proposals and onboarding | Adobe Acrobat Sign | `secure.adobesign.com` (and the account's own address on its region) | Practice work |
+| E-commerce accounting | A2X | `app.a2xaccounting.com` | Sales |
+| E-commerce accounting | Link My Books | `app.linkmybooks.com` | Sales |
+| E-commerce accounting | Synder | `go.synder.com` | Sales |
+| E-commerce accounting | Tradebox | `app.tradebox.co.uk` | Sales |
+| E-commerce accounting | Webgility | `my.webgility.com`, `portal.webgility.com` | Sales |
+| Time tracking | Clockify | `app.clockify.me` | Practice work |
+| Time tracking | Toggl Track | `track.toggl.com` | Practice work |
+| Time tracking | Harvest | `<practice>.harvestapp.com` | Practice work |
+| Time tracking | TimeCamp | `app.timecamp.com` | Practice work |
+| Time tracking | Timely | `app.timelyapp.com` | Practice work |
+| Time tracking | Memtime | `portal.memtime.com` | Practice work |
 
+Where a practice has its own address, such as `<practice>.taxdome.com`, the practice's name is in
+the address but is not kept. A practice that runs TaxDome on its own domain is not measured there.
 Document tools are used for sales documents as well as purchases; all their time is counted as
-purchases, their main use. Like the practice tools, these addresses come from published pages and
-have not yet been checked against the running applications.
+purchases. Like the practice tools, these addresses come from published pages and have not yet
+been checked against the running applications.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
 on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.

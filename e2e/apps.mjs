@@ -13,6 +13,9 @@ const HOSTS = [
   'app2.karbonhq.com',
   'app.dext.com',
   'app.staffology.co.uk',
+  'harbour.taxdome.com',
+  'www.taxdome.com',
+  'employmenthero.yourpayroll.co.uk',
 ];
 
 const { server, port } = await startFakeXero();
@@ -54,6 +57,14 @@ try {
   await tab.goto('https://app.staffology.co.uk/home/dashboard');
   await sleep(6_000);
 
+  step('TaxDome on a practice’s own address, and Employment Hero with a business number');
+  await tab.goto('https://www.taxdome.com/pricing');
+  await sleep(3_000);
+  await tab.goto('https://harbour.taxdome.com/app/jobs');
+  await sleep(6_000);
+  await tab.goto('https://employmenthero.yourpayroll.co.uk/Business/402113/PayRun');
+  await sleep(6_000);
+
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   const observations = await popup.evaluate(
@@ -83,6 +94,11 @@ try {
     'dext.com',
     'staffology.co.uk',
     'home/dashboard',
+    'harbour',
+    'taxdome.com',
+    '402113',
+    'PayRun',
+    'yourpayroll',
   ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
@@ -118,6 +134,17 @@ try {
     'Staffology counts as payroll with no client read',
   );
   step('Dext and Staffology measured by application, with no client read');
+
+  assert(
+    of('taxdome').some((o) => o.workflow === 'practice' && !o.orgKey),
+    'TaxDome on a practice’s address counts as practice work, its website not at all',
+  );
+  const hero = of('employment_hero');
+  assert(
+    hero.some((o) => o.workflow === 'payroll' && o.orgKey),
+    'Employment Hero counts as payroll, with the business kept as a hashed key',
+  );
+  step('TaxDome and Employment Hero measured, the practice and business not kept as written');
   console.log('PASS');
 } finally {
   await browser.close();

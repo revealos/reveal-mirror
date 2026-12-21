@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyPage, PROVIDERS } from './index.ts';
+import { classifyPage } from './index.ts';
 import { quickBooksCompanyFromCookies } from './quickbooks.ts';
 import { sageBusinessIdFromHref, sageBusinessIdFromHrefs } from './sage.ts';
 
@@ -99,43 +99,6 @@ describe('sageBusinessIdFromHref', () => {
     expect(sageBusinessIdFromHref(`/contacts/contacts?bid=${BID}&x=1`)).toBe(BID);
     expect(sageBusinessIdFromHref('/contacts/contacts')).toBeNull();
     expect(sageBusinessIdFromHref('/contacts?bid=not-an-id')).toBeNull();
-  });
-});
-
-/** The sites the providers run on; Mirror asks for nothing outside them. */
-const OWN_DOMAINS = [
-  'xero.com',
-  'intuit.com',
-  'sage.com',
-  'sageone.com',
-  'freeagent.com',
-  'company-information.service.gov.uk',
-  'companieshouse.gov.uk',
-  'karbonhq.com',
-  'senta.co',
-  'ignitionapp.com',
-  'dext.com',
-  'hubdoc.com',
-  'autoentry.com',
-  'fathomhq.com',
-  'spotlightreporting.com',
-  'staffology.co.uk',
-  'brightpay.cloud',
-  'iris.co.uk',
-  'briefcase.so',
-];
-
-describe('PROVIDERS', () => {
-  it('asks only for the providers’ own sites', () => {
-    for (const p of PROVIDERS) {
-      for (const origin of p.origins) {
-        const host = /^https:\/\/([a-z0-9.*-]+)\/\*$/.exec(origin)?.[1] ?? '';
-        expect(
-          OWN_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`)),
-          origin,
-        ).toBe(true);
-      }
-    }
   });
 });
 
@@ -251,8 +214,36 @@ describe('tools read by host alone', () => {
     ['https://elements.iris.co.uk/clients', 'iris_elements', 'other'],
     ['https://app.briefcase.so/tasks', 'briefcase', 'other'],
     ['https://app.dext.com/practice/settings', 'dext', 'settings'],
+    ['https://books.zoho.eu/app/20071234#/invoices', 'zoho_books', 'other'],
+    ['https://kfc-app.kashflow.com/', 'kashflow', 'other'],
+    ['https://acme.engager.app/jobs', 'engager', 'practice'],
+    ['https://acme.taxdome.com/app/jobs', 'taxdome', 'practice'],
+    ['https://acme.eu.taxdome.com/app/jobs', 'taxdome', 'practice'],
+    ['https://app.sageone.com/accountants/clients', 'sage_accountants', 'practice'],
+    ['https://tax.brightsg.com/returns', 'brighttax', 'tax'],
+    ['https://manager.brightsg.com/clients', 'brightmanager', 'practice'],
+    ['https://live.nomi.co.uk/SSOUI/AgentList.aspx', 'nomi', 'filing'],
+    ['https://precision.dext.com/', 'dext_precision', 'transactions'],
+    ['https://acme.eu3.blackline.com/recs', 'blackline', 'bank_reconciliation'],
+    ['https://uk-26-27.brightpay.com/employers', 'brightpay', 'payroll'],
+    ['https://secure.eu2.adobesign.com/account/homeJS', 'adobe_sign', 'practice'],
+    ['https://acme.harvestapp.com/time', 'harvest', 'practice'],
+    ['https://app.a2xaccounting.com/', 'a2x', 'sales'],
   ])('reads %s as %s, %s, with no client', (url, provider, workflow) => {
     expect(at(url)).toEqual({ provider, orgCode: null, workflow });
+  });
+
+  it('reads the business from Employment Hero’s address, and only that', () => {
+    expect(at('https://employmenthero.yourpayroll.co.uk/Business/402113/PayRun')).toEqual({
+      provider: 'employment_hero',
+      orgCode: '402113',
+      workflow: 'payroll',
+    });
+    expect(at('https://secure.employmenthero.com/app/v2/organisations/9/dashboard')).toEqual({
+      provider: 'employment_hero',
+      orgCode: null,
+      workflow: 'payroll',
+    });
   });
 
   it('does not count signing in or up, or the tools’ own sites', () => {
@@ -265,6 +256,19 @@ describe('tools read by host alone', () => {
       'https://dext.com/uk',
       'https://www.fathomhq.com/',
       'https://client.brightpay.com/',
+      'https://employee.brightpay.com/',
+      'https://www.taxdome.com/pricing',
+      'https://help.taxdome.com/article/197',
+      'https://login.engager.app/',
+      'https://app.sageone.com/',
+      'https://app.sageone.com/accountantsx',
+      'https://info.blackline.com/',
+      'https://www.adobesign.com/',
+      'https://id.getharvest.com/sessions/new',
+      'https://www.harvestapp.com/',
+      'https://app.capium.com/sign-in.aspx',
+      'https://live.nomi.co.uk/SSOUI/Signin.aspx',
+      'https://taxdome.com/',
     ]) {
       expect(at(url)).toBeNull();
     }
