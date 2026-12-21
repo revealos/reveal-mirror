@@ -112,8 +112,8 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
 - Time budgets you set for a client: hours a week or a month.
 - In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
   practice or joined it, and when it joined; for each client seen since joining, the client's
-  practice key beside its device key; and, for the month so far and last month, the time this Mirror has
-  added to the practice total, so that only the difference is added each day. On the owner's
+  practice key beside its device key; and, for the month so far and last month, the time this
+  Mirror has added to the practice total, so that only the difference is added each day. On the owner's
   Mirror only, the practice's months as last read, for six months. On other Mirrors, the
   owner's names for clients, shown where you have not named a client yourself.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
@@ -262,8 +262,8 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   read the time, the clients, the names or how many Mirrors there are. It sees when each request
   arrives and how big it is. Months no Mirror has added to for 400 days are removed. The
   service's code is in `apps/requests`.
-- **Requests.** Each daily turn, each "Add now" and closing the practice are listed in Settings
-  with the requests to Reveal, for 90 days.
+- **Requests.** Each daily turn, each "Add now", each new code and closing the practice are
+  listed in Settings with the requests to Reveal, for 90 days.
 - **A new code.** If the code reaches someone it should not have, the owner can give the
   practice a new code. The server removes the months held under the old code and refuses
   anything more for it, so the old code can no longer read or add to the total. Each other
