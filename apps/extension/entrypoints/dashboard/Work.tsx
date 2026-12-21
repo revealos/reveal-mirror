@@ -1,4 +1,4 @@
-import { JOB_STATES, type JobState, zoneFormat } from '@mirror/core';
+import { JOB_STATES, type JobState, zoneFormat, zoneParts } from '@mirror/core';
 import { useState } from 'react';
 import type { Report, WorkRow } from '../../lib/report.ts';
 import { formatDays, STATE_LABELS } from '../../lib/states.ts';
@@ -13,11 +13,16 @@ function hours(ms: number): string {
   return formatDuration(minutes * 60_000);
 }
 
+/** "21 Dec", "9 – 21 Dec" or "28 Nov – 4 Dec". */
 function span(row: WorkRow, zone: string): string {
   const day = zoneFormat(zone, { day: 'numeric', month: 'short' });
   const a = day.format(row.start);
   const b = day.format(row.end);
-  return a === b ? a : `${a} – ${b}`;
+  if (a === b) return a;
+  const from = zoneParts(row.start, zone);
+  const to = zoneParts(row.end, zone);
+  const sameMonth = from.month === to.month && from.year === to.year;
+  return `${sameMonth ? from.day : a} – ${b}`;
 }
 
 /**
@@ -62,7 +67,7 @@ export function Work({
   const [all, setAll] = useState(false);
   const rows = all ? report.work : report.work.slice(0, ROWS_SHOWN);
   return (
-    <section className="card panel">
+    <section className="card panel work-card">
       <div className="panel-head">
         <h2>Work by client and task</h2>
         <span className="meta">most recent first</span>
@@ -75,38 +80,35 @@ export function Work({
       {rows.length === 0 ? (
         <p className="empty">Work appears here once time is placed with a client.</p>
       ) : (
-        <table className="table">
+        <table className="table work-table">
           <thead>
             <tr>
-              <th scope="col" style={{ width: '28%' }}>
-                Client
-              </th>
-              <th scope="col" style={{ width: '20%' }}>
-                Task
-              </th>
-              <th scope="col" style={{ width: '16%' }}>
-                Worked on
-              </th>
-              <th scope="col" className="num" style={{ width: '10%' }}>
+              <th scope="col">Client</th>
+              <th scope="col">Task</th>
+              <th scope="col">Worked on</th>
+              <th scope="col" className="num">
                 Sittings
               </th>
-              <th scope="col" className="num" style={{ width: '10%' }}>
+              <th scope="col" className="num">
                 Hours
               </th>
-              <th scope="col" style={{ width: '16%', paddingLeft: 20 }}>
+              <th scope="col" className="status-cell">
                 Status
               </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={`${row.orgKey}|${row.workflow}|${row.start}`}>
+              <tr
+                key={`${row.orgKey}|${row.workflow}|${row.start}`}
+                className={row.question ? 'asking' : undefined}
+              >
                 <th scope="row">
                   {row.name}
                   {row.label && <div className="client-sub">{row.label}</div>}
                 </th>
                 <td>{WORKFLOW_LABELS[row.workflow] ?? row.workflow}</td>
-                <td>{span(row, report.zone)}</td>
+                <td className="dates">{span(row, report.zone)}</td>
                 <td className="num">{row.sittings}</td>
                 <td className="num">
                   {hours(row.ms)}
@@ -114,7 +116,7 @@ export function Work({
                     <div className="client-sub">{formatDays(row.waitingMs)} waiting</div>
                   )}
                 </td>
-                <td style={{ paddingLeft: 20 }}>
+                <td className="status-cell">
                   <select
                     className="state-select"
                     aria-label={`Status of ${row.label ?? row.name}, ${WORKFLOW_LABELS[row.workflow] ?? row.workflow}`}
