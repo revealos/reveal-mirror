@@ -1,3 +1,4 @@
+import type { Correction } from './corrections.ts';
 import { normalise } from './normalise.ts';
 import type { Interval, Observation, ProviderId, Timestamp, WorkflowId } from './types.ts';
 
@@ -64,7 +65,7 @@ export interface DismissFact {
   at: Timestamp;
 }
 
-export type Fact = StateFact | WaitFact | DismissFact;
+export type Fact = StateFact | WaitFact | DismissFact | Correction;
 
 /**
  * Questions Mirror may ask about a run of work. They come from when work happened, never from
@@ -245,7 +246,12 @@ export function questionFor(
   options: QuestionOptions = DEFAULT_QUESTION_OPTIONS,
 ): Question | null {
   if (episode.state !== null) return null;
-  const mine = facts.filter((f) => f.orgKey === episode.orgKey && f.workflow === episode.workflow);
+  const mine = facts.filter(
+    (f): f is StateFact | WaitFact | DismissFact =>
+      (f.kind === 'state' || f.kind === 'wait' || f.kind === 'dismiss') &&
+      f.orgKey === episode.orgKey &&
+      f.workflow === episode.workflow,
+  );
   const dismissed = (kind: QuestionKind, at: Timestamp) =>
     mine.some((f) => f.kind === 'dismiss' && f.question === kind && f.at === at);
 
