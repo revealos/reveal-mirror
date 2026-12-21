@@ -6,10 +6,11 @@ import { launch, sleep, step } from './browser.mjs';
 import { startFakeXero } from './fake-xero.mjs';
 
 const CH = 'find-and-update.company-information.service.gov.uk';
+const HOSTS = [CH, 'go.ignitionapp.com', 'harbour.senta.co', 'app2.karbonhq.com'];
 
 const { server, port } = await startFakeXero();
 const { browser, id } = await launch([
-  `--host-resolver-rules=MAP ${CH} 127.0.0.1:${port}`,
+  `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${port}`).join(', ')}`,
   '--ignore-certificate-errors',
 ]);
 
@@ -23,6 +24,20 @@ try {
   await sleep(8_000);
   await tab.goto(`https://${CH}/search?q=harbour`);
   await sleep(8_000);
+
+  step('Ignition and Senta: a client in the address');
+  await tab.goto('https://go.ignitionapp.com/clients/45741/proposals');
+  await sleep(6_000);
+  await tab.goto('https://harbour.senta.co/c/v/5f1a2b3c4d5e6f7a8b9c0d1e');
+  await sleep(6_000);
+
+  step('Karbon: routed after #, from the triage list to a client within the page');
+  await tab.goto('https://app2.karbonhq.com/KWfygPgepa#/triage');
+  await sleep(6_000);
+  await tab.evaluate(() => {
+    location.hash = '#/contacts/4xT9kQ2mWz';
+  });
+  await sleep(6_000);
 
   const popup = await browser.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
@@ -38,7 +53,17 @@ try {
       }),
   );
   const everything = JSON.stringify(observations);
-  for (const secret of ['00445790', 'harbour', 'company-information', 'filing-history']) {
+  for (const secret of [
+    '00445790',
+    'harbour',
+    'company-information',
+    'filing-history',
+    '45741',
+    '5f1a2b3c',
+    'KWfygPgepa',
+    '4xT9kQ2mWz',
+    'contacts',
+  ]) {
     assert(!everything.includes(secret), `stored data must not contain "${secret}"`);
   }
   const ch = observations.filter((o) => o.kind === 'context' && o.provider === 'companies_house');
@@ -50,6 +75,18 @@ try {
   assert(ch[0].orgKey && ch[0].source !== 'none', 'the company is kept, as a hashed key');
   assert(!ch.at(-1).orgKey, 'a search is about no one company');
   step('Companies House measured, with the company hashed and nothing of the address kept');
+
+  const of = (provider) =>
+    observations.filter((o) => o.kind === 'context' && o.provider === provider);
+  for (const provider of ['ignition', 'senta']) {
+    const seen = of(provider);
+    assert(seen.length >= 1 && seen.every((o) => o.workflow === 'practice'), `${provider}`);
+    assert(seen[0].orgKey, `${provider} client kept as a hashed key`);
+  }
+  const karbon = of('karbon');
+  assert(karbon.length >= 2, 'Karbon is classified again when the part after # changes');
+  assert(!karbon[0].orgKey && karbon.at(-1).orgKey, 'the client comes from the # route');
+  step('Ignition, Senta and Karbon measured as practice work, clients hashed');
   console.log('PASS');
 } finally {
   await browser.close();

@@ -1,6 +1,15 @@
 /** Accounting applications Mirror can observe. */
 export type ProviderId =
-  'xero' | 'freeagent' | 'sage' | 'quickbooks' | 'briefcase' | 'companies_house';
+  | 'xero'
+  | 'freeagent'
+  | 'sage'
+  | 'quickbooks'
+  | 'briefcase'
+  | 'companies_house'
+  | 'ignition'
+  | 'senta'
+  | 'xpm'
+  | 'karbon';
 
 /** Coarse category of accounting work, derived from where the user is in a provider. */
 export type WorkflowId =

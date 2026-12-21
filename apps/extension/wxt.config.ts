@@ -9,6 +9,10 @@ const TEST_HOSTS = [
   'https://reporting.xero.com/*',
   'https://payroll.xero.com/*',
   'https://find-and-update.company-information.service.gov.uk/*',
+  'https://go.ignitionapp.com/*',
+  'https://*.senta.co/*',
+  'https://practicemanager.xero.com/*',
+  'https://*.karbonhq.com/*',
 ];
 
 // 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
@@ -58,6 +62,11 @@ export default defineConfig({
       'https://app.briefcase.so/*',
       'https://find-and-update.company-information.service.gov.uk/*',
       'https://ewf.companieshouse.gov.uk/*',
+      'https://practicemanager.xero.com/*',
+      'https://app.practicemanager.xero.com/*',
+      'https://*.karbonhq.com/*',
+      'https://*.senta.co/*',
+      'https://go.ignitionapp.com/*',
     ],
     ...(e2e ? { host_permissions: TEST_HOSTS } : {}),
     // Extension pages may contact one address, and only the request form uses it. The browser

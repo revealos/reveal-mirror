@@ -13,7 +13,12 @@
     "https://*.freeagent.com/*",
     "https://app.briefcase.so/*",
     "https://find-and-update.company-information.service.gov.uk/*",
-    "https://ewf.companieshouse.gov.uk/*"
+    "https://ewf.companieshouse.gov.uk/*",
+    "https://practicemanager.xero.com/*",
+    "https://app.practicemanager.xero.com/*",
+    "https://*.karbonhq.com/*",
+    "https://*.senta.co/*",
+    "https://go.ignitionapp.com/*"
   ],
   "content_scripts": [
     {

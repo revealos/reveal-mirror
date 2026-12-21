@@ -519,4 +519,8 @@ const PROVIDER_NAMES: Record<string, string> = {
   quickbooks: 'QuickBooks',
   briefcase: 'Briefcase',
   companies_house: 'Companies House',
+  xpm: 'Xero Practice Manager',
+  karbon: 'Karbon',
+  senta: 'IRIS Senta',
+  ignition: 'Ignition',
 };

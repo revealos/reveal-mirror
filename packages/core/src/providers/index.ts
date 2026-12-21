@@ -1,6 +1,16 @@
 import type { ProviderId, WorkflowId } from '../types.ts';
 import { COMPANIES_HOUSE_HOSTS, classifyCompaniesHouse } from './companieshouse.ts';
 import { classifyFreeAgent, FREEAGENT_ORIGINS } from './freeagent.ts';
+import {
+  classifyIgnition,
+  classifyKarbon,
+  classifySenta,
+  classifyXpm,
+  IGNITION_HOSTS,
+  KARBON_ORIGINS,
+  SENTA_ORIGINS,
+  XPM_HOSTS,
+} from './practicetools.ts';
 import { classifyQuickBooks, QUICKBOOKS_HOSTS } from './quickbooks.ts';
 import { classifySage, SAGE_HOSTS } from './sage.ts';
 import { classifyXero, type PageLocation, XERO_HOSTS } from './xero.ts';
@@ -40,6 +50,20 @@ export const PROVIDERS: readonly Provider[] = [
     name: 'Companies House',
     origins: hostOrigins(COMPANIES_HOUSE_HOSTS),
     classify: classifyCompaniesHouse,
+  },
+  {
+    id: 'xpm',
+    name: 'Xero Practice Manager',
+    origins: hostOrigins(XPM_HOSTS),
+    classify: classifyXpm,
+  },
+  { id: 'karbon', name: 'Karbon', origins: KARBON_ORIGINS, classify: classifyKarbon },
+  { id: 'senta', name: 'IRIS Senta', origins: SENTA_ORIGINS, classify: classifySenta },
+  {
+    id: 'ignition',
+    name: 'Ignition',
+    origins: hostOrigins(IGNITION_HOSTS),
+    classify: classifyIgnition,
   },
 ];
 

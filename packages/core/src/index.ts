@@ -83,6 +83,7 @@ export type { FreeAgentPage } from './providers/freeagent.ts';
 export { classifyFreeAgent, FREEAGENT_ORIGINS } from './providers/freeagent.ts';
 export type { Provider, ProviderPage } from './providers/index.ts';
 export { classifyPage, PROVIDERS, providerById } from './providers/index.ts';
+export type { PracticeToolPage } from './providers/practicetools.ts';
 export type { QuickBooksPage } from './providers/quickbooks.ts';
 export {
   classifyQuickBooks,

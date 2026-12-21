@@ -6,8 +6,13 @@ import { sageBusinessIdFromHref, sageBusinessIdFromHrefs } from './sage.ts';
 const BID = '1b2c3d4e-0000-4a7a-8f24-123456789abc';
 /** Splits an address the way the extension does, without a URL parser. */
 const at = (url: string) => {
-  const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/.exec(url);
-  return classifyPage({ host: m?.[1] ?? '', pathname: m?.[2] || '/', search: m?.[3] ?? '' });
+  const m = /^https:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?/.exec(url);
+  return classifyPage({
+    host: m?.[1] ?? '',
+    pathname: m?.[2] || '/',
+    search: m?.[3] ?? '',
+    hash: m?.[4] ?? '',
+  });
 };
 
 describe('classifyPage', () => {
@@ -102,7 +107,7 @@ describe('PROVIDERS', () => {
     for (const p of PROVIDERS) {
       for (const origin of p.origins) {
         expect(origin).toMatch(
-          /^https:\/\/[a-z0-9.*-]+\.((xero|intuit|sage|sageone|freeagent)\.com|companieshouse\.gov\.uk|company-information\.service\.gov\.uk)\/\*$/,
+          /^https:\/\/[a-z0-9.*-]+\.((xero|intuit|sage|sageone|freeagent|karbonhq|ignitionapp)\.com|senta\.co|companieshouse\.gov\.uk|company-information\.service\.gov\.uk)\/\*$/,
         );
       }
     }
@@ -165,5 +170,46 @@ describe('Companies House', () => {
     expect(at('https://follow.company-information.service.gov.uk/company/00445790')).toBeNull();
     expect(at('https://idam-ui.company-information.service.gov.uk/')).toBeNull();
     expect(at('https://www.gov.uk/government/organisations/companies-house')).toBeNull();
+  });
+});
+
+describe('practice tools', () => {
+  it.each([
+    ['https://go.ignitionapp.com/clients/45741/proposals/prop_mcbdkqo2bj7q', 'ignition', '45741'],
+    ['https://go.ignitionapp.com/proposals', 'ignition', null],
+    [
+      'https://harbour.senta.co/c/v/5f1a2b3c4d5e6f7a8b9c0d1e',
+      'senta',
+      'harbour:5f1a2b3c4d5e6f7a8b9c0d1e',
+    ],
+    ['https://harbour.senta.co/work', 'senta', null],
+    ['https://practicemanager.xero.com/Client/123/Detail', 'xpm', '123'],
+    ['https://app.practicemanager.xero.com/job/jobview.aspx?id=J000309', 'xpm', null],
+    [
+      'https://app2.karbonhq.com/KWfygPgepa#/contacts/4xT9kQ2mWz',
+      'karbon',
+      'KWfygPgepa:4xT9kQ2mWz',
+    ],
+    ['https://uk2.karbonhq.com/KWfygPgepa#/triage', 'karbon', null],
+  ])('reads %s as practice work in %s, client %s', (url, provider, client) => {
+    expect(at(url)).toEqual({ provider, orgCode: client, workflow: 'practice' });
+  });
+
+  it('counts their settings as settings', () => {
+    expect(at('https://go.ignitionapp.com/settings/billing')?.workflow).toBe('settings');
+    expect(at('https://uk3.karbonhq.com/KWfygPgepa#/settings/users')?.workflow).toBe('settings');
+  });
+
+  it('leaves their own sites and other Xero addresses alone', () => {
+    for (const url of [
+      'https://www.senta.co/pricing',
+      'https://app.senta.co/login',
+      'https://www.karbonhq.com/',
+      'https://developers.karbonhq.com/issues/',
+      'https://www.ignitionapp.com/',
+    ]) {
+      expect(at(url)).toBeNull();
+    }
+    expect(at('https://go.xero.com/app/!xkcd1/dashboard')?.provider).toBe('xero');
   });
 });
