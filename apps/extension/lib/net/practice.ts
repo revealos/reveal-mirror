@@ -58,11 +58,14 @@ export const practiceServer: PracticeTransport = {
     if (status === 200) return { status: 'ok' };
     if (status === 409) return { status: 'conflict' };
     if (status === 410) return { status: 'closed' };
+    if (status === 400 || status === 413) return { status: 'refused' };
     throw new Error(`write ${status}`);
   },
   async close(practice, token): Promise<boolean> {
     try {
-      return (await call({ op: 'close', practice, token })).status === 200;
+      const { status } = await call({ op: 'close', practice, token });
+      // Already closed: an earlier request arrived and only its answer was lost.
+      return status === 200 || status === 410;
     } catch {
       return false;
     }

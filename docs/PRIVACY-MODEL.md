@@ -121,7 +121,7 @@ application. Suggested time is kept apart until you confirm it on the dashboard.
   sent anywhere.
 - In a practice (see below): the practice id, key and client salt, whether this Mirror runs the
   practice or joined it, and when it joined; for each client seen since joining, the client's
-  practice key beside its device key; and, for the month so far and last month, the time this
+  practice key beside its device key; and, for each month of the last six, the time this
   Mirror has added to the practice total, with its return visits and reasons, so that only the
   difference is added each day. On the
   owner's Mirror only, the practice's months as last read, for six months, and, if the owner

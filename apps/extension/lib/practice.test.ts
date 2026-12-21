@@ -314,6 +314,34 @@ describe('syncPractice', () => {
       });
     });
 
+    it("counts time once when the computer's date was wrong for a while", async () => {
+      const { db } = await twoMonths();
+      const server = fakeServer();
+      await syncPractice(db, server.transport, NOW);
+      const monthMs = 31 * 24 * HOUR;
+      await syncPractice(db, server.transport, NOW - monthMs);
+      await syncPractice(db, server.transport, NOW + monthMs);
+      await syncPractice(db, server.transport, NOW + HOUR);
+      expect(await month(db, '2026-11')).toEqual(ONCE);
+      expect(await month(db, '2026-12')).toEqual(ONCE);
+    });
+
+    it('adds the other month when the server will not take one', async () => {
+      const { db } = await twoMonths();
+      const server = fakeServer();
+      const refusing: PracticeTransport = {
+        ...server.transport,
+        async write(id, month, ...rest) {
+          if (month === '2026-11') return { status: 'refused' };
+          return server.transport.write(id, month, ...rest);
+        },
+      };
+      expect(await syncPractice(db, refusing, NOW)).toBe(false);
+      expect(await month(db, '2026-12')).toEqual(ONCE);
+      expect(await syncPractice(db, server.transport, NOW + HOUR)).toBe(true);
+      expect(await month(db, '2026-11')).toEqual(ONCE);
+    });
+
     it('marks each addition with a new value, and shows none of them', async () => {
       const { secret, db } = await twoMonths();
       const server = fakeServer();

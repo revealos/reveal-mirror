@@ -37,6 +37,8 @@ const LOOKBACK_MS = 24 * 3_600_000;
 const LOOKAHEAD_MS = 2 * 60_000;
 const ATTEMPTS = 4;
 const VIEW_MONTHS = 6;
+/** How long a Mirror remembers what it added, well past the last time it could add to a month. */
+const REMEMBER_MONTHS = 6;
 
 export interface Membership extends PracticeSecret {
   role: 'owner' | 'member';
@@ -67,7 +69,12 @@ export interface PracticeTransport {
 }
 export type ReadResult =
   { status: 'ok'; version: number; ciphertext: string | null } | { status: 'closed' };
-export type WriteResult = { status: 'ok' } | { status: 'conflict' } | { status: 'closed' };
+export type WriteResult =
+  | { status: 'ok' }
+  | { status: 'conflict' }
+  | { status: 'closed' }
+  /** The server will never take this, for example because it is too large. Nothing was saved. */
+  | { status: 'refused' };
 
 export async function membership(db: MirrorDB): Promise<Membership | null> {
   return ((await db.get('meta', 'practice')) as Membership | undefined) ?? null;
@@ -235,6 +242,10 @@ function sameLabels(a: Record<string, string>, b: Record<string, string>): boole
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
+function withoutSent({ sent: _, ...counted }: Added): Counted {
+  return counted;
+}
+
 /** One turn at a time across Mirror's worker and pages, so two cannot both add the same time. */
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
@@ -276,7 +287,10 @@ async function addMonths(
   const save = async (values: Record<string, unknown>): Promise<boolean> => {
     const tx = db.transaction('meta', 'readwrite');
     const current = (await tx.store.get('practice')) as Membership | undefined;
-    const same = current?.id === member.id && current.key === member.key;
+    const same =
+      current?.id === member.id &&
+      current.key === member.key &&
+      current.joinedAt === member.joinedAt;
     if (same) await Promise.all(Object.entries(values).map(([k, v]) => tx.store.put(v, k)));
     await tx.done;
     return same;
@@ -298,9 +312,10 @@ async function addMonths(
   const thisMonth = monthStart(now, zone);
   const starts = [thisMonth];
   if (member.joinedAt < thisMonth) starts.unshift(monthStart(now, zone, -1));
-  // Keep only the months still being added to.
-  const keep = new Set(starts.map((s) => monthKeyOf(s, zone)));
-  for (const month of Object.keys(added)) if (!keep.has(month)) delete added[month];
+  // Months ahead of today are kept: if the computer's date is wrong for a while, forgetting what was
+  // added to a month would add it all again once the date is right.
+  const oldest = monthKeyOf(monthStart(now, zone, -REMEMBER_MONTHS), zone);
+  for (const month of Object.keys(added)) if (month < oldest) delete added[month];
 
   let ok = true;
   let labels: Record<string, string> | null = null;
@@ -342,12 +357,12 @@ async function addMonths(
         );
         if (result.status === 'closed') return close();
         if (result.status === 'ok' && !(await settle(sent.then))) return false;
+        if (result.status === 'refused' && !(await settle(withoutSent(before)))) return false;
         continue;
       }
       if (sent) {
         // Either it arrived, or the month has moved on without it and it never can.
-        const { sent: _, ...without } = before;
-        before = hasMark(stored, sent.mark) ? sent.then : without;
+        before = hasMark(stored, sent.mark) ? sent.then : withoutSent(before);
         if (!(await settle(before))) return false;
       }
 
@@ -379,6 +394,11 @@ async function addMonths(
         // Refused, most likely because another Mirror added first. A browser may also repeat a
         // request whose answer it lost, so what was sent is kept until the month is read again.
         if (result.status === 'conflict') continue;
+        if (result.status === 'refused') {
+          // Left for a later turn, without holding up the other month.
+          if (!(await settle(withoutSent(before)))) return false;
+          break;
+        }
       } else {
         next = stored;
       }
