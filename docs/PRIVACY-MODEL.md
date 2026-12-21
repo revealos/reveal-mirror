@@ -240,8 +240,10 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   figure is kept anywhere: not on any computer, not on the server, not in the total. Clients are
   keyed by a value made from the practice key and the organisation's code, so the same client
   matches on every computer in the practice and means nothing outside it.
-- **Who can see it.** The owner's dashboard shows the total. Other Mirrors use it only to show
-  the owner's names for clients. In a practice of two, or for a client only one other person
+- **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
+  adds to it, but only the owner's dashboard shows the total; other Mirrors keep only the
+  owner's names for clients from it. Anyone given the link could read the total, so it should
+  stay inside the practice. In a practice of two, or for a client only one other person
   works on, the owner can work out that person's time by taking away their own; Mirror shows
   the total as it is rather than hiding small numbers. Adding once a day at a random time, with
   no past versions kept, makes it harder, but not impossible, to work out who added what by
