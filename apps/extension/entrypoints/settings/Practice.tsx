@@ -75,7 +75,8 @@ function ShareSetting({
         reconciliation, 41.5 hours”. No clients, names, people, numbers of staff or individual
         visits are sent, and nothing else from the practice total. The figures carry a random number
         of their own, unrelated to the practice code, so that they can be removed: switching this
-        off asks Reveal to remove everything shared.
+        off asks Reveal to remove everything shared. Reveal uses these figures to compare how long
+        accounting tasks take across practices, and keeps them for 400 days.
       </p>
       {share?.sent.length ? (
         <p className="hint">Shared so far: {share.sent.map(monthName).join(', ')}.</p>
@@ -168,10 +169,12 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
           </p>
         )}
         <p className="practice-lede">
-          Bring the practice’s time together. Each Mirror that joins adds the time it measures for
-          clients to one total for the practice, sealed so that only Mirrors with the practice key
-          can open it. The total has no figure for any one person: it is a sum. The owner sees it on
-          their dashboard.
+          Bring the practice’s time together. Each Mirror that joins adds its client time, including
+          time entered by hand, to one total for the practice, sealed so that only Mirrors with the
+          practice key can open it. The total has no figure for any one person: it is a sum. The
+          owner sees it on their dashboard. If you start the practice, the names you give clients,
+          including ones you have already given, are shared with everyone in it, sealed, once you
+          next open the client.
         </p>
         <div className="setting-row">
           <span>Run the practice from this Mirror</span>
@@ -224,12 +227,14 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
         <div className="practice-notice" role="status">
           <strong>This Mirror is now part of your practice.</strong>
           <p>
-            Once a day it adds the time it measures for clients to one shared total for the
-            practice, with how often each client’s work was returned to and any reasons you gave for
-            going back to it. The total holds no figure for you alone, only the sum, and only the
-            owner sees it. Your timesheet, corrections and names stay on this computer. The owner
-            can choose to share the practice’s monthly hours per activity with Reveal, with no
-            clients or people in them.
+            Once a day it adds your client time to one shared total for the practice, after your
+            corrections and including time you enter yourself, with how often each client’s work was
+            returned to and any reasons you gave for going back to it. The total holds no figure for
+            you alone, only the sum, and only the owner sees it. In a practice of two, or for a
+            client only you work on, the owner can work out your time from it. Your day-by-day
+            timesheet and the names you give clients stay on this computer. The owner can choose to
+            share the practice’s monthly hours per activity with Reveal, with no clients or people
+            in them.
           </p>
           <p>
             Pause still stops measuring, and paused time is not added. Delete everything still
@@ -285,8 +290,10 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             </button>
           </div>
           <p className="hint">
-            In a practice of two, you can work out the other person’s time by taking away your own.
-            Mirror shows the total as it is rather than hiding small numbers.
+            In a practice of two, or for a client only one other person works on, you can work out
+            that person’s time by taking away your own. Mirror shows the total as it is rather than
+            hiding small numbers. The names you give clients, including ones you have already given,
+            are shared with everyone in the practice, sealed, once you next open the client.
           </p>
           <ShareSetting db={db} onChange={async () => onLog()} />
           {confirming === 'renew' && (

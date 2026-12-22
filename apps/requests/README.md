@@ -7,7 +7,7 @@ help setting up or an answer by email, Mirror posts the form to
 What it accepts is exactly what the form shows (see `src/validate.ts`); any other field is
 refused. It keeps each request for `RETENTION_DAYS` (365 by default) and then removes it. It does
 not log request bodies or keep sender addresses: an address is used only to limit how often one
-sender can post, held in memory as a salted hash and forgotten within a day.
+sender can post, held in memory as a salted hash and forgotten about a day after its last request.
 
 | Route | |
 |---|---|

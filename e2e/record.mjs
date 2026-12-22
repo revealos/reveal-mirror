@@ -42,6 +42,25 @@ try {
     await page.close();
   };
 
+  // Reads the log and the clients from one of Mirror's own pages.
+  const readLog = (page) =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('mirror');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction(['observations', 'clients'], 'readonly');
+            const obs = tx.objectStore('observations').getAll();
+            const clients = tx.objectStore('clients').getAll();
+            tx.oncomplete = () => {
+              open.result.close();
+              resolve({ observations: obs.result, clients: clients.result });
+            };
+          };
+        }),
+    );
+
   const INVOICE_ID = '1f0c9d2e-4b5a-4c3d-9e8f-0a1b2c3d4e5f';
   const tabA = (await browser.pages())[0] ?? (await browser.newPage());
   await tabA.bringToFront();
@@ -106,12 +125,90 @@ try {
     assert(alarm && Math.abs(alarm.scheduledTime - until) < 1000, 'measuring is set to resume');
     const line = await page.evaluate(() => document.querySelector('.now-line')?.textContent ?? '');
     assert(/^Paused until \d\d:\d\d$/.test(line.trim()), `says when it resumes: ${line}`);
-    assert(await click('Resume'), 'the popup offers Resume');
+
+    step('while paused: another client, a second tab and a worker restart leave no trace');
+    const before = await readLog(page);
+    const pausedAt = before.observations.findLast((o) => o.event === 'pause')?.ts;
+    assert(pausedAt, 'the pause itself is noted');
+    await tabA.goto('https://go.xero.com/app/!DDDD!/bills/list/draft');
     await sleep(1500);
+    const cdp = await page.createCDPSession();
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    const other = await browser.newPage();
+    await other.goto('https://go.xero.com/app/!EEEE!/contacts');
+    await sleep(3000);
+    await other.close();
+    await tabA.bringToFront();
+    await tabA.goto('https://go.xero.com/app/!AAAA!/homepage');
+    // The page open when measuring starts again shows no client.
+    await tabA.goto('https://go.xero.com/no-nav');
+    await sleep(2500);
+    const during = await readLog(page);
+    const noted = during.observations.filter((o) => o.ts >= pausedAt);
+    assert.deepEqual(
+      noted.filter((o) => o.kind !== 'lifecycle'),
+      [],
+      'nothing but the pause and worker starts is kept while paused',
+    );
+    assert(
+      noted.some((o) => o.event === 'sw-start'),
+      'the worker did restart during the pause',
+    );
+    assert.equal(during.clients.length, before.clients.length, 'no client is added while paused');
+
+    assert(await click('Resume'), 'the popup offers Resume');
+    /** Reads the log until what is looked for is in it, or fails after 15 seconds. */
+    const until15 = async (what, find) => {
+      for (const from = Date.now(); Date.now() - from < 15_000; await sleep(250)) {
+        const log = (await readLog(page)).observations;
+        const found = find(log);
+        if (found) return { log, found };
+      }
+      assert.fail(what);
+    };
+    const lastResume = (log) => log.findLast((o) => o.event === 'resume')?.ts ?? Infinity;
+    const contextAfter = (log, ts, test) =>
+      log.find((o) => o.kind === 'context' && o.ts >= ts && test(o));
+    await until15('measuring starts again after Resume', (log) =>
+      contextAfter(log, lastResume(log), (o) => o.provider === 'xero'),
+    );
+    await sleep(3000);
+    const { observations } = await readLog(page);
+    const back = lastResume(observations);
+    observations.push({ kind: 'checkpoint', ts: Date.now() });
+    const since = buildIntervals(observations).filter((i) => i.end > back);
+    assert(since.length > 0, 'time counts again after Resume');
+    assert(
+      since.every((i) => i.orgKey === null),
+      'time after a pause is never put on the client open before it',
+    );
+    await tabA.goto('https://go.xero.com/app/!AAAA!/homepage');
+    await tabA.goto('https://go.xero.com/BankRec/BankRec.aspx?accountID=2');
+    await until15('the client on the page now open is measured', (log) =>
+      contextAfter(log, back, (o) => o.source === 'page' && o.orgKey === before.clients[0].orgKey),
+    );
     const after = await page.evaluate(
       async () => (await chrome.storage.local.get('paused')).paused,
     );
     assert.equal(after, false, 'Resume ends the pause');
+
+    step('a pause that ran out while the worker was stopped ends when it was set to');
+    assert(await click('Pause'), 'the popup offers Pause again');
+    await sleep(1500);
+    const ended = await page.evaluate(async () => {
+      const paused = Date.now() - 500;
+      await chrome.alarms.clear('mirror-resume');
+      await chrome.storage.local.set({ paused });
+      return paused;
+    });
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    await sleep(1000);
+    await tabA.reload();
+    const { log } = await until15('measuring starts again by itself', (log) =>
+      contextAfter(log, ended + 500, (o) => o.source === 'page'),
+    );
+    assert.equal(lastResume(log), ended, 'the pause ends when it was set to, not when noticed');
     await page.close();
   }
 
@@ -120,6 +217,7 @@ try {
   await sleep(6_000);
 
   step('stopping the background worker');
+  const stoppedAt = Date.now();
   const ext = await browser.newPage();
   const extCdp = await ext.createCDPSession();
   await extCdp.send('ServiceWorker.enable');
@@ -219,7 +317,10 @@ try {
   const starts = stored.observations.filter(
     (o) => o.kind === 'lifecycle' && o.event === 'sw-start',
   );
-  assert(starts.length >= 2, 'the worker restart should be recorded');
+  assert(
+    starts.some((o) => o.ts >= stoppedAt),
+    'the worker restart should be recorded',
+  );
   step(`worker restarted and resumed (${starts.length} starts recorded)`);
 
   const sources = new Set(

@@ -214,6 +214,31 @@ describe('buildIntervals: golden timelines', () => {
     ];
     expect(brief(buildIntervals(log)).map(([a, b]) => [a, b])).toEqual([[0, 10]]);
   });
+
+  it.each([
+    ['a minute', 60],
+    ['an hour', 3600],
+  ])('forgets what was open before a pause of %s, during which nothing is noted', (_, length) => {
+    const end = 10 + length;
+    const log = [
+      ctx(0, 1, 'A'),
+      tab(0, 1),
+      focus(0),
+      life(10, 'pause'),
+      // Tab 1 moved on, unseen, in the meantime.
+      life(end, 'resume'),
+      life(end, 'sw-start'),
+      idle(end, 'active'),
+      focus(end),
+      tab(end, 1),
+      ctx(end + 1, 1, null),
+      tick(end + 10),
+    ];
+    expect(brief(buildIntervals(log))).toEqual([
+      [0, 10, 'A', 'bank_reconciliation', 'observed'],
+      [end + 1, end + 10, null, 'bank_reconciliation', 'unknown'],
+    ]);
+  });
 });
 
 // ---- Property tests against an independent second-by-second model ----
@@ -272,6 +297,8 @@ function oracle(log: Observation[], maxGapSec: number, carrySec = 300) {
     const before = events.filter((e) => e.ts <= t);
     const after = events.find((e) => e.ts > t);
     const prevTs = (before[before.length - 1] as Observation).ts;
+    if (before.some((e) => e.ts === t && e.kind === 'lifecycle' && e.event === 'pause'))
+      carryOrg = null;
     if (!after || after.ts - prevTs > maxGapSec * S) continue;
 
     let idleState = 'active';

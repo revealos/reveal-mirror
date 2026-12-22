@@ -111,7 +111,7 @@ export function HelpMenu({ onDiscuss }: { onDiscuss?: () => void }) {
           </a>
           <a role="menuitem" href={pageUrl('settings')}>
             <span className="mt">Privacy and what Mirror sends</span>
-            <span className="md">Every request Mirror has made</span>
+            <span className="md">Requests from the last 90 days</span>
           </a>
           <a role="menuitem" href={`mailto:${LINKS.email}`}>
             <span className="mt">{LINKS.email}</span>

@@ -12,7 +12,6 @@ import {
   isEmail,
   isPhone,
   loadContact,
-  practiceFromEmail,
   saveContact,
 } from './contact.ts';
 import type { MirrorDB } from './db.ts';
@@ -126,7 +125,7 @@ function sendsLine(kind: SheetKind, mode: RequestMode): string {
     callback: 'Your name, phone number and best time',
     email: 'Your name, email and message',
   }[mode];
-  return `${core}, anything optional you fill in, and that you asked for ${kind === 'review' ? 'a review' : 'setup help'}. Nothing from your dashboard, clients or figures.`;
+  return `${core}, anything optional you fill in, that you asked for ${kind === 'review' ? 'a review' : 'setup help'}, how you would like to talk, whether you ticked the research box, where in Mirror you asked, and Mirror’s version number. Nothing from your dashboard, clients or figures.`;
 }
 
 export function RequestSheet({
@@ -178,7 +177,6 @@ export function RequestSheet({
   const kind = request.kind;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
-  const suggestion = practiceFromEmail(draft.email ?? '');
   const needsEmail = mode !== 'callback';
   const needsPhone = mode === 'callback';
 
@@ -200,7 +198,7 @@ export function RequestSheet({
       return;
     }
     setState('sending');
-    const practice = draft.practice?.trim() || suggestion;
+    const practice = draft.practice?.trim();
     const body: RequestBody = {
       schema: 'mirror-request/1',
       kind,
@@ -301,7 +299,9 @@ export function RequestSheet({
                   <span className="hint">From your last request, kept on this computer</span>
                   <strong>{known.name}</strong>
                   <span>
-                    {[known.email, known.phone, known.practice].filter(Boolean).join(' · ')}
+                    {[known.email, known.phone, known.practice, known.role]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 </div>
                 <div>
@@ -347,7 +347,7 @@ export function RequestSheet({
                   <input
                     id="rq-practice"
                     autoComplete="organization"
-                    placeholder={suggestion || 'Your practice'}
+                    placeholder="Your practice"
                     value={draft.practice ?? ''}
                     onChange={(e) => set('practice', e.target.value)}
                   />

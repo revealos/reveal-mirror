@@ -391,9 +391,9 @@ function ReviewPage() {
           <p>
             From the practice total on this computer: client time, return visits and reasons given,
             added up across {review.contributors} {review.contributors === 1 ? 'Mirror' : 'Mirrors'}
-            , with no figure for any one person. Budgets, client names and actions are this
-            computer’s own. In a small practice, or for a client one person works on, a figure can
-            still say something about that person.
+            , with no figure for any one person. Budgets and actions are kept on this computer.
+            Names you give clients are shared with your practice. In a small practice, or for a
+            client one person works on, a figure can still say something about that person.
           </p>
         </section>
 

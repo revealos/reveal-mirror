@@ -70,6 +70,7 @@ export type Timestamp = number;
 
 export type IdleState = 'active' | 'idle' | 'locked';
 
+/** `sw-start` also follows `resume`: the browser's state is forgotten and stated again after it. */
 export type LifecycleEvent = 'sw-start' | 'install' | 'update' | 'pause' | 'resume';
 
 /**

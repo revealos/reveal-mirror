@@ -11,57 +11,6 @@ export interface ContactDetails {
 
 const KEY = 'contact';
 
-/** Mail services whose domain says nothing about the practice. */
-const PERSONAL_DOMAINS = new Set([
-  'gmail',
-  'googlemail',
-  'outlook',
-  'hotmail',
-  'live',
-  'msn',
-  'yahoo',
-  'ymail',
-  'icloud',
-  'me',
-  'mac',
-  'aol',
-  'btinternet',
-  'btopenworld',
-  'sky',
-  'virginmedia',
-  'talktalk',
-  'tiscali',
-  'ntlworld',
-  'blueyonder',
-  'proton',
-  'protonmail',
-  'pm',
-  'gmx',
-  'mail',
-  'zoho',
-  'fastmail',
-]);
-
-/**
- * A practice name guessed from a work email address, such as "Smith & Co" from
- * jane@smithandco.co.uk. Empty for personal mail services or when the domain is too short to say.
- */
-export function practiceFromEmail(email: string): string {
-  const at = email.lastIndexOf('@');
-  if (at < 1) return '';
-  const stem = email
-    .slice(at + 1)
-    .toLowerCase()
-    .split('.')[0];
-  if (!stem || stem.length < 3 || PERSONAL_DOMAINS.has(stem)) return '';
-  return stem
-    .replace(/and(co|sons|partners)$/, ' & $1')
-    .replace(/[-_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 export function isEmail(text: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text.trim());
 }

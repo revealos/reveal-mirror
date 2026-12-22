@@ -46,6 +46,13 @@ export async function requestLog(db: MirrorDB, now = Date.now()): Promise<LogEnt
   return (value ?? []).filter((e) => e.at >= cutoff).sort((a, b) => b.at - a.at);
 }
 
+/** Removes entries too old to be shown, for a Mirror that makes no further requests. */
+export async function pruneLog(db: MirrorDB, now = Date.now()): Promise<void> {
+  const stored = (await db.get('meta', LOG_KEY)) as LogEntry[] | undefined;
+  const kept = await requestLog(db, now);
+  if (stored && kept.length < stored.length) await db.put('meta', kept, LOG_KEY);
+}
+
 export async function addToLog(db: MirrorDB, entry: LogEntry): Promise<void> {
   await db.put('meta', [entry, ...(await requestLog(db, entry.at))], LOG_KEY);
 }

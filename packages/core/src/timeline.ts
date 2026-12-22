@@ -173,7 +173,7 @@ export function intervalId(start: Timestamp): string {
  *
  * A page that shows no client is suggested as the last observed client: first the one last
  * seen in the same tab, otherwise, within `carryMs`, the one time was last counted against in
- * any tab or application. Suggested time is marked `inferred` and waits for confirmation.
+ * any tab or application, unless Mirror was paused in between. Suggested time is marked `inferred` and waits for confirmation.
  *
  * The result is sorted, non-overlapping, and contiguous runs with the same key are merged.
  */
@@ -201,6 +201,8 @@ export function buildIntervals(
   for (let i = 0; i < events.length; i++) {
     const event = events[i] as Observation;
     state = apply(state, event);
+    // What was open before a pause says nothing about what is open after it.
+    if (event.kind === 'lifecycle' && event.event === 'pause') carry = null;
     const next = events[i + 1];
     if (!next || next.ts === event.ts) continue;
     if (next.ts - event.ts > options.maxGapMs) continue;

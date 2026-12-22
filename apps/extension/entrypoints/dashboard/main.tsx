@@ -1130,10 +1130,10 @@ function Dashboard() {
             : report
               ? 'names and fees stay on this computer.'
               : 'fees stay on this computer.'}{' '}
-          Time counts while the open tab in your browser is an accounting site you enabled, even
-          when you are working in another app beside it. It stops after 10 minutes with no keyboard
-          or mouse use, or when you lock your screen; minutes before that with no input are shown
-          apart, because they may be reading or may be time away. Per hour is the monthly fee
+          Time counts while the open tab in your browser is on an application you allowed in Mirror,
+          even when you are working in another app beside it. It stops after 10 minutes with no
+          keyboard or mouse use, or when you lock your screen; minutes before that with no input are
+          shown apart, because they may be reading or may be time away. Per hour is the monthly fee
           divided by observed time, shown once a client has 15 minutes. Labour uses the staff cost
           per hour you give.
         </p>
@@ -1147,8 +1147,18 @@ function Dashboard() {
           </button>
           {confirming ? (
             <span className="confirm" role="alert">
-              Delete all measured time, names, fees and contact details on this computer? This can’t
-              be undone.
+              <span>
+                Delete all measured time, names, fees and contact details on this computer? This
+                can’t be undone.{' '}
+                {report?.practiceRole === 'owner' && (
+                  <>
+                    This does not close your practice. Close it in{' '}
+                    <a href={pageUrl('settings')}>Settings</a> first, or nobody can.
+                  </>
+                )}
+                {report?.practiceRole === 'member' &&
+                  'Time already added stays in the practice total.'}
+              </span>
               <button type="button" className="small-button" onClick={() => setConfirming(false)}>
                 Cancel
               </button>

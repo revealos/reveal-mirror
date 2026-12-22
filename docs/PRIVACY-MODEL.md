@@ -65,9 +65,9 @@ stops after 10 minutes without keyboard or mouse use, or when you lock your scre
 - where the area of work came from: the address, the page layout, or smart mode (with the version
   of its model); and
 - whether you are active or idle, from the browser's idle detection, and, once a minute, whether
-  there was any keyboard or mouse use in that minute. Only yes or no is kept, never what was
-  typed or where. Minutes without input are shown apart because they may be reading, or time
-  away.
+  there was any keyboard or mouse use in that minute. This is for the computer as a whole,
+  whichever application is in use. Only yes or no is kept, never what was typed or where. Minutes
+  without input are shown apart because they may be reading, or time away.
 
 ### Kinds of record
 
@@ -83,9 +83,16 @@ employee, is ever on it.
 
 Background tabs, audio-playing tabs and unsupported websites are not measured.
 
+While Mirror is paused it notes nothing about your work: no application, client, task, tab or
+keyboard and mouse use, and smart mode reads no page. It keeps only when the pause began and ended
+and when Mirror itself started. The small scripts on Xero, Sage and QuickBooks pages may still look
+for the client's code; what they find is dropped. When the pause ends Mirror starts afresh from what
+is then open.
+
 When a page shows no client, Mirror suggests the client last seen in the same tab or, for up to
 five minutes after you last worked on a client, the client you were working on in any enabled
-application. Suggested time is kept apart until you confirm it on the dashboard.
+application, unless you paused Mirror in between. Suggested time is kept apart until you confirm it
+on the dashboard.
 
 ## What is stored
 
@@ -417,8 +424,9 @@ press Send on the form, and the form says exactly what will be sent.
   cookies or identifiers are attached.
 - **What Reveal keeps.** The request exactly as sent, with the time it arrived, so that Miles can
   reply. Nothing else: the service refuses any field the form does not show, does not log what you
-  sent and does not keep your internet address. Requests are removed after 12 months, or sooner
-  if you ask at hello@revealos.com. The service's code is in `apps/requests`.
+  sent and does not store your internet address. To stop abuse it holds a scrambled form of the
+  address in memory, for about a day after the last request from it. Requests are removed after 12
+  months, or sooner if you ask at hello@revealos.com. The service's code is in `apps/requests`.
 - **What is kept on your device.** The contact details you typed, so you need not type them
   again; you can clear them in Settings or with "Not you?" on the form. A log of each request
   (when, to which address, what it was for and whether it was received), kept for 90 days and
@@ -441,13 +449,16 @@ says so at once. People in the practice cannot turn it down or leave: only the o
 the practice. Nothing changes for anyone until the owner starts a practice.
 
 - **What is added.** Once a day, at a time each Mirror picks at random, each Mirror adds the
-  client time it has measured since joining to one total per month: time per client and
+  client time since joining to one total per month: time per client and
   activity, after your own timesheet corrections; per client, the number of return visits (each
   sitting after your first on the client that month, after a break of over 30 minutes); and how
   many times each reason for going back to the work was given. Reasons are chosen from a fixed
   list; nothing typed is added. It adds only the change since the day before, so a correction
-  can take time away. Paused time was never measured, so it is never added. Time
-  not given to a client, and time from before joining, is not added.
+  can take time away. Time you enter by hand on the timesheet is included, and for the day you
+  joined it counts whatever time of day you give it. Paused time was never measured, so it is
+  never added. Time not given to a client, and time measured before joining, is not added. Time
+  for a client not opened on that computer since joining is added once the client is next opened
+  there, and so is the owner's name for a client.
 - **What the total holds.** Time per client and activity for the practice as a whole, return
   visits and reasons given per client, a count of how many Mirrors have added to that month,
   the owner's names for clients, and a random mark for each addition. A Mirror looks for its last
@@ -491,7 +502,9 @@ the practice. Nothing changes for anyone until the owner starts a practice.
 - **Closing and deleting.** When the owner closes the practice, the server removes its months
   and refuses anything more for that practice, and each Mirror stops adding at its next turn.
   Delete everything on any computer removes what is held there, including the practice key;
-  time that Mirror already added stays in the total until the owner closes the practice.
+  time that Mirror already added stays in the total until the owner closes the practice. Only the
+  owner's Mirror can close it, so the owner should do that before deleting everything: afterwards
+  nobody can, and each month goes only when it has not been added to for 400 days.
 
 ## Sharing the practice's hours with Reveal
 

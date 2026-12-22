@@ -121,7 +121,7 @@ function Settings() {
           <>
             <div className="setting-row">
               <span>
-                {[contact.name, contact.email, contact.practice, contact.phone]
+                {[contact.name, contact.email, contact.practice, contact.role, contact.phone]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -178,7 +178,7 @@ function Settings() {
         <h2 id="requests">Requests Mirror has made</h2>
         {log.length === 0 ? (
           <span style={{ color: 'var(--mute)' }}>
-            None. Mirror has not contacted anyone from this computer.
+            None in the last 90 days, or since you last deleted everything.
           </span>
         ) : (
           <table className="table">

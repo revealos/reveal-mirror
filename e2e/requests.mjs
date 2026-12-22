@@ -59,6 +59,7 @@ try {
   await page.type('#rq-phone', '07700 900123');
   const sends = await page.$eval('.sends .hint', (el) => el.textContent);
   assert.match(sends, /name, phone number and best time/);
+  assert.match(sends, /where in Mirror you asked, and Mirror’s version number/);
   await page.screenshot({ path: join(artifacts, 'request-sheet.png') });
   assert.deepEqual(outside, [], 'filling in the form sent nothing');
   await page.click('dialog.sheet button[type="submit"]');
@@ -101,6 +102,28 @@ try {
   await clear.click();
   await page.waitForFunction(() => document.body.textContent.includes('None stored.'));
   assert.equal(outside.length, 1, 'nothing else was sent');
+
+  step('a work email address with Practice left blank sends no practice name');
+  await page.goto(`chrome-extension://${id}/help.html`);
+  await page.waitForSelector('#setup');
+  await (await page.$('#setup button')).click();
+  await page.waitForSelector('dialog.sheet[open] #rq-name');
+  await page.click('dialog.sheet input[name="mode"][value="video"]');
+  await page.type('#rq-name', 'Test Person');
+  await page.type('#rq-email', 'test@example-accounts.co.uk');
+  assert.equal(
+    await page.$eval('#rq-practice', (el) => el.placeholder),
+    'Your practice',
+    'no practice name is guessed',
+  );
+  await page.click('dialog.sheet button[type="submit"]');
+  await page.waitForFunction(() =>
+    document.querySelector('.done')?.textContent?.includes('Request sent'),
+  );
+  assert.equal(sent.length, 2, 'one more request');
+  const blank = JSON.parse(sent[1]);
+  assert.equal(blank.email, 'test@example-accounts.co.uk');
+  assert(!('practice' in blank), 'a practice left blank is not sent');
   console.log('✓ requests: nothing sent until Send, one request to the approved address');
 } finally {
   await browser.close();

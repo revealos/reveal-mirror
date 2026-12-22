@@ -68,8 +68,7 @@ function Welcome() {
       </section>
 
       <p className="pin">
-        Keep Mirror in reach: click the puzzle piece in Chrome’s toolbar, then the pin beside
-        Mirror.
+        Keep Mirror in reach: open the extensions menu in your browser’s toolbar and pin Mirror.
       </p>
     </main>
   );

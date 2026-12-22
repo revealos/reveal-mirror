@@ -666,8 +666,8 @@ function Week() {
         </div>
         {week.ms === 0 ? (
           <p className="empty">
-            No time this week. Mirror measures time in the accounting software you have switched on,
-            while it is not paused.
+            No time this week. Mirror measures time in the applications you allowed, while it is not
+            paused.
           </p>
         ) : (
           <div className="grid-scroll">
@@ -813,14 +813,14 @@ function Week() {
           {week.excludedMs > 0 && `${minutes(week.excludedMs)} left out by you. `}
           {week.replacedMs > 0 &&
             `${minutes(week.replacedMs)} of measured time replaced by work you entered. `}
-          Mirror sees only the accounting software you switched on, so time elsewhere is not here.
+          Mirror sees only the applications you allowed, so time elsewhere is not here.
         </p>
       </section>
 
       <SiteFooter
         note={
           inPractice
-            ? 'Your timesheet is kept on this device. Once a day, client time after your corrections is added to the practice’s sealed total, with no figure for you alone.'
+            ? 'Your timesheet is kept on this device. Once a day, client time after your corrections is added to the practice’s sealed total, as part of one sum for the practice.'
             : 'Your timesheet is kept on this device. Nothing on this page is sent anywhere.'
         }
       />

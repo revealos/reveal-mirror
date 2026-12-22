@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, openMirrorDB } from '../db.ts';
-import { REQUESTS_URL, type RequestBody, requestLog, sendRequest } from './requests.ts';
+import { pruneLog, REQUESTS_URL, type RequestBody, requestLog, sendRequest } from './requests.ts';
 
 const body: RequestBody = {
   schema: 'mirror-request/1',
@@ -56,5 +56,8 @@ describe('sendRequest', () => {
     const db = await openMirrorDB(`${DB_NAME}-requests-3`);
     await sendRequest(db, body, 'Old request');
     expect(await requestLog(db, Date.now() + 91 * 86_400_000)).toEqual([]);
+    expect(await db.get('meta', 'requestLog')).toHaveLength(1);
+    await pruneLog(db, Date.now() + 91 * 86_400_000);
+    expect(await db.get('meta', 'requestLog')).toEqual([]);
   });
 });
