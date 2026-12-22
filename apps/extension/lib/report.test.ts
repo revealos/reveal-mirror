@@ -142,6 +142,62 @@ describe('buildReport', () => {
     expect(placed.confirmedMs).toBe(20 * MIN);
   });
 
+  it('takes no time from a client worked on between the stretches of a checked item', async () => {
+    const db = await freshDB();
+    const start = new Date(2026, 11, 2, 9).getTime();
+    await ensureClient(db, 'xero.aaa', start);
+    await ensureClient(db, 'xero.ccc', start);
+    const visits = [
+      ['xero', 'xero.aaa', 1],
+      ['dext', null, 3],
+      ['xero', 'xero.ccc', 2],
+      ['xero', 'xero.aaa', 1],
+      ['dext', null, 3],
+    ] as const;
+    const log: Observation[] = session(start, 10, null, 'other').filter(
+      (o) => o.kind !== 'activeTab' && o.kind !== 'context',
+    );
+    let ts = start;
+    visits.forEach(([provider, orgKey, minutes], i) => {
+      const tabId = i + 1;
+      log.push(
+        { kind: 'activeTab', ts, tabId },
+        {
+          kind: 'context',
+          ts,
+          tabId,
+          provider,
+          orgKey,
+          workflow: 'other',
+          source: orgKey ? 'url' : 'none',
+        },
+      );
+      ts += minutes * MIN;
+    });
+    for (const o of log) await record(db, o);
+    const now = start + HOUR;
+    const time = async () => {
+      const r = await buildReport(db, start, now);
+      return { ...Object.fromEntries(r.clients.map((c) => [c.orgKey, c.ms / MIN])), r };
+    };
+
+    const before = await time();
+    expect(before).toMatchObject({ 'xero.aaa': 2, 'xero.ccc': 2 });
+    // Two stretches of three minutes, listed as one item with the other client's time between them.
+    const [item] = before.r.checks;
+    if (!item) throw new Error('expected an item');
+    expect(before.r.checks).toHaveLength(1);
+    expect(item).toMatchObject({ ms: 6 * MIN, suggestion: { orgKey: 'xero.aaa' } });
+    expect(item.end - item.start).toBe(9 * MIN);
+
+    await addResolution(db, { start: item.start, end: item.end, orgKey: 'xero.aaa' });
+    const after = await time();
+    expect(after).toMatchObject({ 'xero.aaa': 8, 'xero.ccc': 2 });
+    expect(after.r.toCheckMs).toBe(0);
+    expect(after.r.activeMs).toBe(before.r.activeMs);
+    expect(after.r.confirmedMs).toBe(6 * MIN);
+  });
+
   it('counts clients below the target the user set', async () => {
     const { db, dec, now } = await seed();
     await setFee(db, 'xero.aaa', 30_000);
