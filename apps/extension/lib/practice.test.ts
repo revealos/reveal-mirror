@@ -465,6 +465,13 @@ describe('syncPractice', () => {
       (await buildReport(db, NOW, NOW)).clients.filter((c) => c.nameShared).map((c) => c.orgKey);
     expect(await shared(owner)).toEqual(['xero.since']);
     expect(await shared(member)).toEqual([]);
+
+    // The panel says the same of the client on screen.
+    const onScreen = async (db: MirrorDB, at: number) =>
+      (await todaySummary(db, at)).current?.nameShared;
+    expect(await onScreen(owner, DEC + 10 * MIN)).toBe(false);
+    expect(await onScreen(owner, DEC + 2 * HOUR + 10 * MIN)).toBe(true);
+    expect(await onScreen(member, DEC + 2 * HOUR + 10 * MIN)).toBe(false);
   });
 
   it('leaves out a client with no time, except a name its owner gave it', async () => {

@@ -18,7 +18,7 @@ import {
   observationsBetween,
   practiceZone,
 } from './db.ts';
-import { practiceRole } from './practice.ts';
+import { practiceKeys, practiceRole } from './practice.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -41,6 +41,8 @@ export interface TodaySummary {
     clientLabel: string | null;
     /** The person's own name alone: the one they can change here. */
     ownLabel: string | null;
+    /** A name given here goes to the others in the practice. */
+    nameShared: boolean;
     workflow: string;
     attribution: Interval['attribution'];
     msOnClientToday: number;
@@ -127,6 +129,7 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
   );
 
   const last = intervals[intervals.length - 1];
+  const role = await practiceRole(db);
   let current: TodaySummary['current'] = null;
   if (last && last.end === now) {
     const client = last.orgKey ? clients.get(last.orgKey) : undefined;
@@ -137,6 +140,11 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
       clientName: placed && client ? clientRef(client.ref) : null,
       clientLabel: placed ? (client?.label ?? client?.sharedLabel ?? null) : null,
       ownLabel: placed ? (client?.label ?? null) : null,
+      nameShared:
+        placed &&
+        last.orgKey !== null &&
+        role === 'owner' &&
+        (await practiceKeys(db)).has(last.orgKey),
       workflow: last.workflow,
       attribution: last.attribution,
       msOnClientToday: placed && last.orgKey ? (r.byClient.get(last.orgKey) ?? 0) : 0,
@@ -160,7 +168,7 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
     toCheckMs: r.toCheckMs,
     clientCount: r.byClient.size,
     weekMs: await weekSoFar(db, now),
-    inPractice: (await practiceRole(db)) !== null,
+    inPractice: role !== null,
     current,
   };
 }

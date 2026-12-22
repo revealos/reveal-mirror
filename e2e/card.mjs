@@ -276,17 +276,57 @@ try {
   const longName = 'HarbourBakeryAndSonsHoldingsInternationalPartnership';
   checkMargins('panel with a long name', await read(page, panelRoot, null, longName));
   checkMargins('popup with a long name', await read(popup, documentRoot, null, longName));
-  const cdp = await page.createCDPSession();
-  await cdp.send('Runtime.callFunctionOn', {
-    objectId: (await panelRoot(cdp)).object.objectId,
-    functionDeclaration: 'function () { this.querySelector(".client-number").click(); }',
-  });
-  await cdp.detach();
+  /** Runs a function on the panel and gives back what it returns. */
+  const inPanel = async (functionDeclaration) => {
+    const cdp = await page.createCDPSession();
+    const { result } = await cdp.send('Runtime.callFunctionOn', {
+      objectId: (await panelRoot(cdp)).object.objectId,
+      functionDeclaration,
+      returnByValue: true,
+    });
+    await cdp.detach();
+    return result.value;
+  };
+  const openBox = () =>
+    inPanel('function () { this.querySelector(".client-number").click(); }').then(() => sleep(300));
+  const label = () =>
+    inPanel('function () { return this.querySelector(".name-box input").ariaLabel; }');
+  await openBox();
+  assert.equal(await label(), 'Name for Client 001');
   const naming = [...always, 'Now · Xero', 'Save', 'Cancel'];
   await measure('panel naming a client', page, panelRoot, [...naming, 'Harbour Bakery']);
   await page.keyboard.press('Backspace');
   for (const _ of 'Harbour Bakery') await page.keyboard.press('Backspace');
   await measure('panel with an empty name', page, panelRoot, [...naming, 'Client name']);
+
+  // The owner of a practice is told that the name goes to the others in it.
+  await page.keyboard.press('Escape');
+  await popup.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const open = indexedDB.open('mirror');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const tx = db.transaction(['clients', 'meta'], 'readwrite');
+    const [client] = await new Promise((resolve) => {
+      const all = tx.objectStore('clients').getAll();
+      all.onsuccess = () => resolve(all.result);
+    });
+    const practice = { id: 'x', key: 'x', salt: 'x', role: 'owner', joinedAt: Date.now() };
+    tx.objectStore('meta').put(practice, 'practice');
+    tx.objectStore('meta').put({ [client.orgKey]: 'x' }, 'practiceOrgs');
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    db.close();
+  });
+  await sleep(2500);
+  await openBox();
+  assert.equal(await label(), 'Name for Client 001, shared with your practice');
+  await measure('panel naming a shared client', page, panelRoot, [
+    ...naming,
+    'Shared with your practice',
+  ]);
+
   // A client that is gone cannot be named, as when Mirror was updated under an open page.
   await popup.evaluate(async () => {
     const db = await new Promise((resolve) => {
@@ -322,15 +362,10 @@ try {
   await page.setViewport({ width: 400, height: 260, deviceScaleFactor: SCALE });
   checkMargins('panel in a short window', await read(page, panelRoot));
   // The panel scrolls; the card inside it is never cut.
-  const short = await page.createCDPSession();
-  const { result: hidden } = await short.send('Runtime.callFunctionOn', {
-    objectId: (await panelRoot(short)).object.objectId,
-    functionDeclaration:
-      'function () { const c = this.querySelector(".strip"); return c.scrollHeight - c.clientHeight; }',
-    returnByValue: true,
-  });
-  await short.detach();
-  if (hidden.value > 0) failures.push(`panel in a short window: ${hidden.value}px cut off`);
+  const hidden = await inPanel(
+    'function () { const c = this.querySelector(".strip"); return c.scrollHeight - c.clientHeight; }',
+  );
+  if (hidden > 0) failures.push(`panel in a short window: ${hidden}px cut off`);
   await page.setViewport({ width: 400, height: 520, deviceScaleFactor: SCALE });
   await page.keyboard.press('Escape');
 

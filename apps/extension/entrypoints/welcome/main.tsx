@@ -61,8 +61,9 @@ function Welcome() {
         <AppList onChange={setAllowed} />
         <SmartModeSetting />
         <p className="note">
-          Allow each one you use; your browser asks first. Everything stays on this computer: never
-          screens or keystrokes, and you add client names yourself.
+          Allow each one you use; your browser asks first. Everything stays on this computer unless
+          you start or join a practice. Never screens or keystrokes, and you add client names
+          yourself.
         </p>
       </section>
 

@@ -176,10 +176,18 @@ body {
   color: #fff;
 }
 
+.name-shared,
 .not-saved {
   flex: 1 0 100%;
   margin: 0;
   text-wrap: balance;
+}
+
+.name-shared {
+  color: var(--dark-mute);
+}
+
+.not-saved {
   color: var(--amber-on-dark);
 }
 

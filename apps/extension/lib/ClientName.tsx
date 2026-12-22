@@ -17,7 +17,7 @@ export function ClientName({
   current: TodaySummary['current'];
   onName: NameClient;
 }) {
-  const [box, setBox] = useState<{ client: number; name: string } | null>(null);
+  const [box, setBox] = useState<{ client: number; name: string; shared: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const number = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -33,11 +33,11 @@ export function ClientName({
     focusNext.current = null;
   });
 
-  const open = (client: number, name: string) => {
+  const open = (client: number, name: string, shared: boolean) => {
     focusNext.current = 'box';
     opened.current++;
     setFailed(false);
-    setBox({ client, name });
+    setBox({ client, name, shared });
   };
   const close = () => {
     focusNext.current = 'number';
@@ -66,7 +66,7 @@ export function ClientName({
       <form className="now-client name-box" onSubmit={save} onKeyDown={onKeyDown}>
         <input
           ref={input}
-          aria-label={`Name for ${clientRef(box.client)}`}
+          aria-label={`Name for ${clientRef(box.client)}${box.shared ? ', shared with your practice' : ''}`}
           placeholder="Client name"
           // Kept from the browser's saved form entries and online spelling check.
           autoComplete="off"
@@ -80,6 +80,7 @@ export function ClientName({
         <button type="button" className="mark" onClick={close}>
           Cancel
         </button>
+        {box.shared && !failed && <p className="name-shared">Shared with your practice</p>}
         {failed && (
           <p className="not-saved" role="alert">
             Not saved. Reload the page and try again.
@@ -100,7 +101,9 @@ export function ClientName({
             ref={number}
             className="client client-number"
             title="Name this client"
-            onClick={() => open(current.clientRef as number, current.ownLabel ?? '')}
+            onClick={() =>
+              open(current.clientRef as number, current.ownLabel ?? '', current.nameShared)
+            }
           >
             {current.clientName}
           </button>
