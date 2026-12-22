@@ -2,8 +2,11 @@ import type { TodaySummary } from './summary.ts';
 
 /** Messages between the popup, Mirror's readers on accounting pages and the background worker. */
 export type Message =
-  /** From a reader on an accounting page: the business the page shows, if it can tell. */
-  | { type: 'page-org'; provider: string; code: string | null }
+  /**
+   * From a reader on an accounting page: the business the page shows, if it can tell, and the
+   * moment since when the page has been for that business.
+   */
+  | { type: 'page-org'; provider: string; code: string | null; since: number }
   | { type: 'report-org' }
   /** To every tab: the sites Mirror's readers may still run on. A reader on any other stops. */
   | { type: 'allowed-sites'; sites: string[] }

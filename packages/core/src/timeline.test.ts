@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildIntervals, canonicalise } from './timeline.ts';
-import type { Interval, Observation, ProviderId, WorkflowId } from './types.ts';
+import type { Interval, Observation, ProviderId, TaskSource, WorkflowId } from './types.ts';
 
 const S = 1000;
 const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
@@ -41,6 +41,18 @@ const ctx = (
   orgKey,
   workflow,
   source: orgKey ? 'url' : 'none',
+});
+/** A context whose client the page itself named, and whose task came from `taskSource`. */
+const said = (
+  sec: number,
+  tabId: number,
+  orgKey: string | null,
+  workflow: WorkflowId = 'bank_reconciliation',
+  taskSource: TaskSource = 'address',
+): Observation => ({
+  ...(ctx(sec, tabId, orgKey, workflow) as Extract<Observation, { kind: 'context' }>),
+  source: orgKey ? 'page' : 'none',
+  taskSource,
 });
 
 const brief = (xs: Interval[]) =>
@@ -241,6 +253,46 @@ describe('buildIntervals: golden timelines', () => {
   });
 });
 
+describe('buildIntervals: restarts and answers', () => {
+  it('takes the answer when a page is recorded without and with its client at one moment', () => {
+    const blank = said(10, 1, null, 'other', 'none');
+    const named = said(10, 1, 'A', 'other', 'none');
+    const known = said(10, 1, 'A', 'sales', 'model');
+    const start = [ctx(0, 1, 'B', 'tax'), tab(0, 1)];
+    for (const log of [
+      [...start, blank, named, known, tick(30)],
+      [...start, known, named, blank, tick(30)],
+    ]) {
+      expect(brief(buildIntervals(log))).toEqual([
+        [0, 10, 'B', 'tax', 'observed'],
+        [10, 30, 'A', 'sales', 'observed'],
+      ]);
+    }
+  });
+
+  it('does not take the answer of another page, tab or application at that moment', () => {
+    const blank = said(10, 1, null, 'tax');
+    for (const other of [said(10, 1, 'A', 'sales'), said(10, 2, 'A', 'tax')]) {
+      expect(canonicalise([blank, other])).toHaveLength(2);
+    }
+    expect(canonicalise([ctx(10, 1, null, 'other', null), said(10, 1, 'A', 'other')])).toHaveLength(
+      2,
+    );
+  });
+
+  it('keeps suggesting what the tab last showed after the worker restarts', () => {
+    const log = [ctx(0, 1, 'A'), tab(0, 1), ctx(10, 1, null), tab(11, 2), ctx(11, 2, 'B')];
+    const back = [tab(40, 1), life(60, 'sw-start'), tab(60, 1), ctx(60, 1, null), tick(90)];
+    expect(brief(buildIntervals([...log, ...back])).at(-1)).toEqual([
+      40,
+      90,
+      'A',
+      'bank_reconciliation',
+      'inferred',
+    ]);
+  });
+});
+
 // ---- Property tests against an independent second-by-second model ----
 
 function rng(seed: number) {
@@ -261,10 +313,20 @@ function randomLog(seed: number): Observation[] {
   const log: Observation[] = [];
   let sec = 0;
   for (let k = 0; k < n; k++) {
-    sec += pick([0, 1, 5, 20, 45, 60, 90, 91, 200, 299, 301]);
+    sec += pick([0, 1, 2, 5, 14, 20, 45, 60, 90, 91, 200, 299, 301]);
     const tabId = pick([1, 2, 3]);
     const roll = r();
-    if (roll < 0.3)
+    if (roll < 0.15)
+      log.push(
+        said(
+          sec,
+          tabId,
+          pick(['A', 'B', null, null]),
+          pick(['sales', 'other', 'other'] as const),
+          pick(['none', 'none', 'model', 'layout', 'address'] as const),
+        ),
+      );
+    else if (roll < 0.3)
       log.push(
         ctx(
           sec,
@@ -280,6 +342,28 @@ function randomLog(seed: number): Observation[] {
       log.push(idle(sec, pick(['active', 'active', 'idle', 'locked'] as const)));
     else if (roll < 0.8) log.push(life(sec, pick(['sw-start', 'pause', 'resume'] as const)));
     else log.push(tick(sec));
+  }
+  return log;
+}
+
+/** Mostly pages opening and then saying what they are, with a restart or a pause now and then. */
+function randomPages(seed: number): Observation[] {
+  const r = rng(seed * 104_729);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
+  const log: Observation[] = [tab(0, 1)];
+  let sec = 0;
+  for (let k = 0; k < 40; k++) {
+    sec += pick([0, 1, 2, 3, 7, 8, 14, 15, 16, 30]);
+    const roll = r();
+    const tabId = pick([1, 1, 2]);
+    if (roll < 0.1) log.push(tab(sec, tabId));
+    else if (roll < 0.14) log.push(life(sec, pick(['sw-start', 'pause', 'resume'] as const)));
+    else if (roll < 0.24) log.push(ctx(sec, tabId, pick(['A', 'B', null]), pick(['other', 'tax'])));
+    else {
+      const task = pick(['none', 'none', 'model', 'layout', 'address'] as const);
+      const workflow = task === 'none' ? 'other' : pick(['sales', 'tax', 'other'] as const);
+      log.push(said(sec, tabId, pick(['A', 'A', 'B', null, null, null]), workflow, task));
+    }
   }
   return log;
 }
@@ -308,19 +392,28 @@ function oracle(log: Observation[], maxGapSec: number, carrySec = 300) {
       number,
       { p: string | null; o: string | null; w: string; seen: string | null }
     >();
-    for (const e of before) {
+    // What each tab showed before the worker restarted, which it may still be suggested.
+    let old: typeof tabs = new Map();
+    for (const [k, e] of before.entries()) {
+      const quiet = k > 0 && e.ts - (before[k - 1] as Observation).ts > maxGapSec * S;
       if (e.kind === 'activeTab') active = e.tabId;
       else if (e.kind === 'idle') idleState = e.state;
       else if (e.kind === 'lifecycle') {
-        if (e.event === 'pause') paused = true;
-        else if (e.event === 'resume') paused = false;
+        if (e.event === 'pause') {
+          paused = true;
+          old = new Map();
+          for (const x of tabs.values()) x.seen = null;
+        } else if (e.event === 'resume') paused = false;
         else {
           idleState = 'active';
           active = null;
+          old = e.event === 'sw-start' ? new Map([...old, ...tabs]) : new Map();
           tabs = new Map();
         }
-      } else if (e.kind === 'context') {
-        const prev = tabs.get(e.tabId);
+      }
+      if (quiet) old = new Map();
+      if (e.kind === 'context') {
+        const prev = tabs.get(e.tabId) ?? old.get(e.tabId);
         let seen = prev && prev.p === e.provider ? prev.seen : null;
         if (e.provider === null) seen = null;
         if (e.provider !== null && e.orgKey !== null) seen = e.orgKey;
@@ -362,6 +455,13 @@ describe('buildIntervals: properties over random logs', () => {
       expect(sampled(buildIntervals(log)), `seed ${seed}`).toEqual(oracle(log, 90));
     }
     // 300 logs checked second by second: slow when the whole suite runs at once.
+  }, 30_000);
+
+  it('matches the model when pages say what they are once loaded', () => {
+    for (const seed of seeds) {
+      const log = randomPages(seed);
+      expect(sampled(buildIntervals(log)), `seed ${seed}`).toEqual(oracle(log, 90));
+    }
   }, 30_000);
 
   it('is sorted, never overlaps, and never exceeds wall time', () => {

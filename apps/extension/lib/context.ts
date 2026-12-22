@@ -88,3 +88,28 @@ export function contextObservation(
     ...(page.record && recordKey ? { record: { type: page.record.type, key: recordKey } } : {}),
   };
 }
+
+/** How far back a page's answer about itself may be dated. A page slower than this has a gap. */
+const MAX_ANSWER_MS = 60_000;
+
+/**
+ * Dates what a page answered about itself. It is asked after its address is known, so the answer
+ * was already true `since` the page opened. It only fills in the `last` record for the tab, when
+ * that left the client or the task open on the same application. A site not allowed until now, or
+ * another client named before it, is not the page's to speak for: then the answer counts from now.
+ */
+export function datedAnswer(
+  answer: ContextObservation,
+  since: number | undefined,
+  last: ContextObservation | undefined,
+  notBefore = 0,
+): ContextObservation {
+  if (since === undefined || !last || !Number.isFinite(since)) return answer;
+  if (last.provider === null || last.provider !== answer.provider) return answer;
+  // Never the same moment as a record that names someone else: only one of them could count.
+  if (last.orgKey !== null && last.orgKey !== answer.orgKey) {
+    return { ...answer, ts: Math.max(answer.ts, last.ts + 1) };
+  }
+  const from = Math.max(Math.round(since), last.ts, notBefore, answer.ts - MAX_ANSWER_MS);
+  return { ...answer, ts: Math.min(answer.ts, from) };
+}

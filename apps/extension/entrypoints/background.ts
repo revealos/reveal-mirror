@@ -13,7 +13,13 @@ import {
   type WorkflowId,
 } from '@mirror/core';
 import { allowedAt, anyAppAllowed } from '../lib/apps.ts';
-import { contextObservation, resolvePage, type TaskOrigin } from '../lib/context.ts';
+import {
+  type ContextObservation,
+  contextObservation,
+  datedAnswer,
+  resolvePage,
+  type TaskOrigin,
+} from '../lib/context.ts';
 import {
   addFact,
   deleteEverything,
@@ -88,6 +94,10 @@ export default defineBackground(() => {
   };
   /** The last context written per tab, so a page that fires several events is stored once. */
   const lastContext = new Map<number, string>();
+  /** What the last record for each tab said, since the worker or the browser started. */
+  const lastRecord = new Map<number, ContextObservation>();
+  /** Tabs whose page has said that it shows no client, until one is known. */
+  const saidNone = new Set<number>();
   /**
    * True from the moment Pause is pressed until measuring is started again below. Read inside the
    * queue, so what happened before the press is still kept and nothing after it is.
@@ -102,6 +112,9 @@ export default defineBackground(() => {
       const key = JSON.stringify(rest);
       if (lastContext.get(observation.tabId) === key) return;
       lastContext.set(observation.tabId, key);
+      lastRecord.set(observation.tabId, observation);
+      if (observation.orgKey !== null || observation.provider === null)
+        saidNone.delete(observation.tabId);
     } else if (
       observation.kind === 'lifecycle' &&
       observation.event !== 'pause' &&
@@ -109,6 +122,8 @@ export default defineBackground(() => {
     ) {
       // The engine forgets browser state at a start, install or update, so it must be stated again.
       lastContext.clear();
+      lastRecord.clear();
+      saidNone.clear();
     }
     await record(await db(), observation);
   };
@@ -153,7 +168,12 @@ export default defineBackground(() => {
   const generation = new Map<number, number>();
   const smartTried = new Map<number, number>();
   const pageGeneration = (tabId: number) => generation.get(tabId) ?? 0;
-  const nextPage = (tabId: number) => generation.set(tabId, pageGeneration(tabId) + 1);
+  /** When the page now in each tab opened, for as long as this worker has seen it. */
+  const openedAt = new Map<number, number>();
+  const nextPage = (tabId: number) => {
+    generation.set(tabId, pageGeneration(tabId) + 1);
+    openedAt.set(tabId, Date.now());
+  };
 
   const smartRead = async (tabId: number, provider: ProviderId, gen: number) => {
     if (pageGeneration(tabId) !== gen || !(await smartModeOn()) || (await isPaused())) return;
@@ -198,7 +218,7 @@ export default defineBackground(() => {
     enqueue(async () => {
       if (pageGeneration(tabId) !== gen || (await isPaused())) return;
       await setPageTask(tabId, guess.task, true);
-      await reportTab(tabId);
+      await reportTab(tabId, undefined, openedAt.get(tabId));
     });
   };
 
@@ -212,7 +232,7 @@ export default defineBackground(() => {
     }, SMART_DELAY_MS);
   };
 
-  const reportTab = async (tabId: number, address?: string) => {
+  const reportTab = async (tabId: number, address?: string, since?: number) => {
     // Before anything is looked at: a client opened during a pause must not become a record.
     if (await isPaused()) return;
     const ts = Date.now();
@@ -253,7 +273,10 @@ export default defineBackground(() => {
           `record\u0000${page.record.type}\u0000${page.record.code}`,
         )
       : null;
-    await put(contextObservation(ts, tabId, page, urlKey, pageKey, task, recordKey));
+    const seenNow = contextObservation(ts, tabId, page, urlKey, pageKey, task, recordKey);
+    // A page without a client may have been followed by this one without a record of its own.
+    const notBefore = saidNone.has(tabId) ? (openedAt.get(tabId) ?? ts) : 0;
+    await put(datedAnswer(seenNow, since, lastRecord.get(tabId), notBefore));
   };
 
   const reportActiveTab = async (windowId: number) => {
@@ -266,10 +289,14 @@ export default defineBackground(() => {
 
   /** Re-reads the whole browser state, after a restart or when permissions change. */
   const snapshot = async () => {
-    // This also asks open accounting pages to report their organisation again. Measuring goes on if
-    // it fails; the next start or change of permission tries again.
+    if (!(await isPaused())) await reportState();
+    // Afterwards, so that measuring does not wait for it. This also asks open accounting pages to
+    // report their organisation again. If it fails, the next start or change of permission tries
+    // again.
     await syncReaders().catch((error: unknown) => console.error('Mirror:', error));
-    if (await isPaused()) return;
+  };
+
+  const reportState = async () => {
     const ts = Date.now();
     // The test build treats the machine as in use: system idle time depends on whoever is at the
     // keyboard while the tests run.
@@ -295,8 +322,8 @@ export default defineBackground(() => {
       // The pause ended while the browser was closed.
       await endPause(now);
     }
-    await pruneLog(await db(), now);
     await snapshot();
+    await pruneLog(await db(), now);
   };
 
   /**
@@ -411,9 +438,14 @@ export default defineBackground(() => {
     if (windowFocused) enqueue(() => reportActiveTab(windowId));
   });
 
-  browser.tabs.onActivated.addListener(({ tabId }) => {
-    write({ kind: 'activeTab', ts: Date.now(), tabId });
-    enqueue(() => reportTab(tabId));
+  browser.tabs.onActivated.addListener(({ tabId, windowId }) => {
+    const ts = Date.now();
+    enqueue(async () => {
+      // A tab can also change in a window behind the one in use, which is not a change of work.
+      const inUse = await browser.windows.getLastFocused().catch(() => null);
+      if (!inUse || inUse.id === windowId) await put({ kind: 'activeTab', ts, tabId });
+      await reportTab(tabId);
+    });
   });
 
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
@@ -525,7 +557,7 @@ export default defineBackground(() => {
         message.type === 'open-dashboard'
           ? '/dashboard.html'
           : message.type === 'open-week'
-            ? '/week.html'
+            ? '/week.html?week=this'
             : '/welcome.html';
       browser.tabs.create({ url: browser.runtime.getURL(page) });
       return;
@@ -550,6 +582,7 @@ export default defineBackground(() => {
       const provider = pageOrgProvider(message.provider);
       const code = provider ? pageOrgCode(provider, message.code) : null;
       if (!provider) return;
+      const { since } = message;
       const from = sender.url;
       enqueue(async () => {
         // A reader may still be running in a tab when its site is removed. Nothing it says is kept.
@@ -559,7 +592,8 @@ export default defineBackground(() => {
             ? await hash(provider, code)
             : null;
         await setPageKey(tabId, known);
-        await reportTab(tabId);
+        if (!known) saidNone.add(tabId);
+        await reportTab(tabId, undefined, known ? since : undefined);
       });
       return;
     }
@@ -572,7 +606,7 @@ export default defineBackground(() => {
       const from = sender.url;
       enqueue(async () => {
         await setPageTask(tabId, !(await isPaused()) && (await allowedAt(from)) ? task : null);
-        await reportTab(tabId);
+        await reportTab(tabId, undefined, task ? openedAt.get(tabId) : undefined);
       });
       return;
     }
