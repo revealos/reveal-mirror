@@ -355,17 +355,17 @@ kept, and the client is not taken from it. Its personal tax account pages are no
 Self Assessment and business tax account pages are measured whoever they belong to, so time on
 your own is counted like a client's once HMRC is allowed.
 
-**Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
-on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
-The panel shows the same figures as the dashboard summary: today's time, the current client and
-its name: yours, or in a practice the owner's where you gave none. It reads nothing from the page
-and stores nothing about it. Its typeface is carried inside the extension, so showing it makes no
+**Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are on.
+Chrome lends Mirror that one tab for the click; nothing is put into a page until you click. The
+panel shows the same figures as the dashboard summary: today's time, the current client and its
+name: yours, or in a practice the owner's where you gave none. It reads nothing from the page and
+stores nothing about it. Its typeface is carried inside the extension, so showing it makes no
 network request. You can name the client in the panel. The name is kept on this computer, as on the
-dashboard; if you own a practice, it is also shared with the practice's other Mirrors, sealed (see
-A practice's shared total). Because the panel is drawn inside the page, that site's own scripts could in principle
-read what it shows, and see what you type in it, while it is open. It is removed when you close it.
-On pages Chrome closes to every extension, such as its own settings, the button opens a small popup
-instead, which web pages cannot read.
+dashboard; if you own a practice, it is also shared with the practice's other Mirrors, sealed (see A
+practice's shared total). Because the panel is drawn inside the page, that site's own scripts could
+in principle read what it shows, and see what you type in it, while it is open. It is removed when
+you close it. On pages Chrome closes to every extension, such as its own settings, the button opens
+a small popup instead, which web pages cannot read.
 
 
 ## Smart mode
