@@ -43,9 +43,9 @@ export function sageBusinessIdFromHref(href: string): string | null {
 }
 
 /**
- * The business a Sage page is for, from its links: the id most of them carry. A page that lists
- * several businesses, such as a switcher, links each of those once, while the open business is
- * linked from every menu. With no clear majority the business is left unknown.
+ * The business a Sage page is for, from its links: the id more of them carry than any other. A
+ * page that lists several businesses, such as a switcher, links each of those once, while the open
+ * business is linked from every menu. If two ids tie for the most, the business is left unknown.
  */
 export function sageBusinessIdFromHrefs(hrefs: Iterable<string>): string | null {
   const counts = new Map<string, number>();

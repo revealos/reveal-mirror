@@ -3,10 +3,10 @@ import { mustStop } from '../lib/readers.ts';
 
 /**
  * Runs only on Sage pages the user has allowed: lib/readers.ts registers it for those sites, and
- * the manifest does not list it. Sage never shows the business name, and some
- * addresses leave out the business id, so this reads the id that most of the page's Sage links
- * carry (`?bid=`) and sends only that id; the background worker hashes it before storing
- * anything. It reads nothing else on the page.
+ * the manifest does not list it. Sage never shows the business name, and some addresses leave out
+ * the business id, so this reads the id that more of the page's Sage links carry than any other
+ * (`?bid=`) and sends only that id; the background worker hashes it before storing anything. It
+ * reads nothing else on the page.
  */
 export default defineContentScript({
   registration: 'runtime',

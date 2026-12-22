@@ -56,8 +56,8 @@ stops after 10 minutes without keyboard or mouse use, or when you lock your scre
   Mirror. The comparison uses only element types, roles and layout class names, never text,
   values or links, and only the matching area of work is kept;
 - an identifier for the organisation or client file, taken from the page address or, where the
-  address has none, from a single identifier on the page. It is immediately replaced by a keyed
-  hash generated on your device, and nothing else on the page is read;
+  address has none, from the page itself (see How each provider is read). It is immediately
+  replaced by a keyed hash generated on your device;
 - for a few published kinds of record only, listed below, the record's identifier from the page
   address, replaced at once by a keyed hash in the same way. It lets Mirror tell when the same
   record is opened again, without keeping which record it was;
@@ -154,24 +154,29 @@ remove an application its script stops, in tabs already open too, and anything i
 sending is dropped. CI fails the build if the manifest lists a script for any site.
 
 **Xero.** Mirror measures on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
-enable Xero. Most Xero addresses contain the organisation's short code. Where an address does not,
-a small script on those three sites reads the address of one Xero navigation link, which contains
-the same code. That script reads nothing else on the page and sends only the code to the
-extension, which hashes it before storing anything. Account pages on `my.xero.com` are not
-measured.
+enable Xero. Most Xero addresses contain the organisation's short code. For those that do not, a
+small script on every page of those three sites reads the address of one Xero navigation link, which
+contains the same code. It is used only where the page's own address has none. To find it, the
+script reads nothing else on the page, and sends only the code to the extension, which hashes it
+before storing anything. The same script is the one that would compare the page's layout with known
+pages, as described above; Mirror ships no known pages yet, so today it does not. Account pages on
+`my.xero.com` are not measured.
 
-**QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you
-allow QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so
-on). QuickBooks addresses do not say which company is open, but QuickBooks keeps the open
-company's number in one value of its own, `qbo.currentcompanyid`. A small script on those sites
-reads that one value, and nothing else, and sends only the number to the extension, which hashes it
-before storing anything. Mirror never reads or keeps any other cookie.
+**QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you allow
+QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so on).
+QuickBooks addresses do not say which company is open, but QuickBooks keeps the open company's
+number in one cookie of its own, `qbo.currentcompanyid`. A small script on those sites looks for
+that cookie. The browser hands a script all the cookies it may see on a page in one piece, so the
+script picks out that one and drops the rest at once. It sends only the number to the extension,
+which hashes it before storing anything. It keeps and sends no other cookie, and reads nothing on
+the page itself.
 
 **Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
 `accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
-business by an id in the address (`bid`). Where an address leaves it out, a small script on those
-sites reads the business id that most of the page's Sage links carry, reads nothing else, and
-sends only that id to the extension, which hashes it before storing anything.
+business by an id in the address (`bid`). For addresses that leave it out, a small script on every
+page of those sites reads the business id that more of the page's Sage links carry than any other.
+It is used only where the page's own address has none. The script reads nothing else, and sends only
+that id to the extension, which hashes it before storing anything.
 
 **FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
 FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
@@ -356,7 +361,7 @@ Self Assessment and business tax account pages are measured whoever they belong 
 your own is counted like a client's once HMRC is allowed.
 
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are on.
-Chrome lends Mirror that one tab for the click; nothing is put into a page until you click. The
+Chrome lends Mirror that one tab for the click; the panel is not in any page until you click. The
 panel shows the same figures as the dashboard summary: today's time, the current client and its
 name: yours, or in a practice the owner's where you gave none. It reads nothing from the page and
 stores nothing about it. Its typeface is carried inside the extension, so showing it makes no
