@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { clientRef, NAME_LENGTH } from './db.ts';
+import { clientRef } from './db.ts';
 import type { TodaySummary } from './summary.ts';
 
 /** Keeps a name for the client with this number. False if it was not kept. */
@@ -7,8 +7,8 @@ export type NameClient = (client: number, name: string) => Promise<boolean>;
 
 /**
  * The client being measured. Its number opens a box to name it. The box belongs to the client it
- * was opened for: it stays while the page is between clients, and closes if another one is shown,
- * so a name is never given to the wrong client.
+ * was opened for: it stays while the page is between clients, and is put away while another one is
+ * shown, so a name is never given to the wrong client. It comes back with its text.
  */
 export function ClientName({
   current,
@@ -19,27 +19,31 @@ export function ClientName({
 }) {
   const [box, setBox] = useState<{ client: number; name: string } | null>(null);
   const number = useRef<HTMLButtonElement>(null);
-  const back = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  /** Where the keyboard goes once the change is drawn. Only a press moves it, never a refresh. */
+  const focusNext = useRef<'box' | 'number' | null>(null);
   const shown = current?.clientRef ?? null;
 
   useEffect(() => {
-    if (box && shown !== null && shown !== box.client) setBox(null);
-    // Back to where the person was, once the box has gone.
-    if (!box && back.current) {
-      back.current = false;
-      number.current?.focus();
-    }
-  }, [box, shown]);
+    if (focusNext.current === 'box') input.current?.focus();
+    if (focusNext.current === 'number') number.current?.focus();
+    focusNext.current = null;
+  });
 
+  const open = (client: number, name: string) => {
+    focusNext.current = 'box';
+    setBox({ client, name });
+  };
   const close = () => {
-    back.current = true;
+    focusNext.current = 'number';
     setBox(null);
   };
 
   if (box && (shown === null || shown === box.client)) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (await onName(box.client, box.name)) close();
+      const kept = await onName(box.client, box.name).catch(() => false);
+      if (kept) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // While an input method is composing a word, Escape belongs to it.
@@ -51,11 +55,9 @@ export function ClientName({
     return (
       <form className="now-client name-box" onSubmit={save} onKeyDown={onKeyDown}>
         <input
-          // biome-ignore lint/a11y/noAutofocus: opened by the person's own click
-          autoFocus
+          ref={input}
           aria-label={`Name for ${clientRef(box.client)}`}
           placeholder="Client name"
-          maxLength={NAME_LENGTH}
           // Kept from the browser's saved form entries and online spelling check.
           autoComplete="off"
           spellCheck={false}
@@ -83,9 +85,7 @@ export function ClientName({
             ref={number}
             className="client client-number"
             title="Name this client"
-            onClick={() =>
-              setBox({ client: current.clientRef as number, name: current.ownLabel ?? '' })
-            }
+            onClick={() => open(current.clientRef as number, current.ownLabel ?? '')}
           >
             {current.clientName}
           </button>

@@ -138,8 +138,9 @@ describe('local database', () => {
     expect((await db.get('clients', 'xero.b'))?.label).toBe('Harbour Bakery');
     expect((await db.get('clients', 'xero.a'))?.label).toBeUndefined();
     expect(await nameClient(db, 3, 'Nobody')).toBe(false);
+    // Kept whole, however long, as on the dashboard.
     await nameClient(db, 2, 'x'.repeat(500));
-    expect((await db.get('clients', 'xero.b'))?.label).toHaveLength(80);
+    expect((await db.get('clients', 'xero.b'))?.label).toHaveLength(500);
     await nameClient(db, 2, ' ');
     expect((await db.get('clients', 'xero.b'))?.label).toBeUndefined();
   });

@@ -128,11 +128,24 @@ try {
       [...this.querySelectorAll('.now-client button')].find((b) => b.textContent === words).click();
     }, words);
   const open = (name) => ({ box: name, hint: 'Client name', rest: ['Save', 'Cancel'] });
-  // Stands in for an application with shortcut keys.
+  // Stands in for an application with shortcut keys, and a dialog that holds on to the keyboard.
   await page.evaluate(() => {
     window.heard = [];
+    const field = document.createElement('input');
+    field.id = 'field';
+    document.body.append(field);
+    const hold = (event) => {
+      const to = event.type === 'focusout' ? event.relatedTarget : event.target;
+      if (to && to !== field) field.focus();
+    };
+    for (const first of [true, false]) {
+      document.addEventListener('focusin', hold, first);
+      document.addEventListener('focusout', hold, first);
+    }
+    field.focus();
     for (const type of ['keydown', 'keypress', 'keyup', 'input']) {
       document.addEventListener(type, () => window.heard.push(type));
+      document.addEventListener(type, () => window.heard.push(`${type} first`), true);
     }
   });
   await click(xero);
@@ -145,7 +158,12 @@ try {
   await lineBecomes(open('Harbour Bakery'));
   await page.keyboard.press('Enter');
   await lineBecomes({ rest: ['Client 001', 'Harbour Bakery'] });
-  assert.deepEqual(await page.evaluate(() => window.heard), [], 'the page acted on what was typed');
+  assert.deepEqual(
+    (await page.evaluate(() => window.heard)).filter((type) => type !== 'input first'),
+    [],
+    'the page acted on what was typed',
+  );
+  assert.equal(await page.$eval('#field', (f) => f.value), '', 'the page took what was typed');
 
   step('Escape and Cancel leave the name as it was, and an empty box takes it away');
   await press('Client 001');
@@ -162,9 +180,25 @@ try {
   await press('Save');
   await lineBecomes({ rest: ['Client 001'] });
 
-  step('the box closes if the page moves to another client');
+  step('the box and its text stay while another tab is looked at');
   await press('Client 001');
   await page.keyboard.type('Harbour');
+  const other = await browser.newPage();
+  await other.goto('https://go.xero.com/app/!BBBB!/homepage');
+  await sleep(5000);
+  await page.bringToFront();
+  await sleep(2500);
+  await lineBecomes(open('Harbour'));
+  await page.keyboard.type(' Bak');
+  await lineBecomes(open('Harbour Bak'));
+  await other.close();
+
+  step('the box is put away while the page shows another client, and comes back with its text');
+  await page.evaluate(() => history.pushState(null, '', '/app/!BBBB!/homepage'));
+  await lineBecomes({ rest: ['Client 002'] });
+  await page.evaluate(() => history.pushState(null, '', '/app/!AAAA!/homepage'));
+  await lineBecomes(open('Harbour Bak'));
+  await press('Cancel');
   await page.evaluate(() => history.pushState(null, '', '/app/!BBBB!/homepage'));
   await lineBecomes({ rest: ['Client 002'] });
   await page.keyboard.press('Escape');
