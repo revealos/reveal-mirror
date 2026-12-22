@@ -9,13 +9,11 @@ ever disagree, that is a bug.
 ## Principles
 
 1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
-   sends nothing unless you ask it to. It can make three kinds of request, each to one address:
-   when you press Send on a form to contact Reveal; only if your practice has chosen to bring its
-   time together, once a day to add to the practice's sealed total, which Reveal cannot open; and
-   only if the practice owner switches it on, once a month to share the practice's hours per
-   activity, with no clients or people in them. CI fails the build if network code appears
-   anywhere else, and the extension's content security policy makes the browser refuse any
-   other connection from Mirror's pages.
+   sends nothing unless you ask it to. It can make two kinds of request, each to one address:
+   when you press Send on a form to contact Reveal; and, only if your practice has chosen to bring
+   its time together, once a day to add to the practice's sealed total, which Reveal cannot open.
+   CI fails the build if network code appears anywhere else, and the extension's content security
+   policy makes the browser refuse any other connection from Mirror's pages.
 2. **Least privilege.** Mirror requests only the browser permissions it needs, and has no access
    to an application until you allow it: one at a time, or a whole kind of accounting application
    at once.
@@ -137,10 +135,8 @@ on the dashboard.
   practice key beside its device key; and, for each month of the last six, the time this
   Mirror has added to the practice total, with its return visits and reasons, so that only the
   difference is added each day. On the
-  owner's Mirror only, the practice's months as last read, for six months, and, if the owner
-  shares hours with Reveal, the random id and token for them and which months have been sent.
-  On other Mirrors, the owner's names for clients, shown where you have not named a client
-  yourself.
+  owner's Mirror only, the practice's months as last read, for six months. On other Mirrors, the
+  owner's names for clients, shown where you have not named a client yourself.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
@@ -409,7 +405,7 @@ and Settings can turn off, recognises them on this computer:
 - **Where it runs.** A small language model (IBM Granite Embedding Small English R2, Apache 2.0)
   ships inside Mirror and runs in a hidden extension page. The page loads the model only from
   Mirror's own files. The content security policy blocks every address except those files and the
-  three Reveal addresses described below, and `scripts/check-network.mjs` checks that only that
+  two Reveal addresses described below, and `scripts/check-network.mjs` checks that only that
   page carries the model's code and that it names no public host for code.
 - **What is kept.** Only the task it recognised, for that tab, until the tab moves to another
   page. The labels and the model's output are not stored. When it is not sure, it leaves the
@@ -516,43 +512,9 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   owner's Mirror can close it, so the owner should do that before deleting everything: afterwards
   nobody can, and each month goes only when it has not been added to for 400 days.
 
-## Sharing the practice's hours with Reveal
-
-A practice owner can choose, in Settings, to share the practice's monthly hours per activity with
-Reveal. It is off until the owner switches it on, only the owner's Mirror can, and nobody else in
-the practice is asked. The notice shown when a Mirror joins a practice says the owner can choose
-this.
-
-- **What is sent.** Once a month, from the 7th, the owner's Mirror sends last month's hours for
-  each activity across the whole practice, to a tenth of an hour, such as "bank reconciliation,
-  41.5". It is sent once per month and not updated afterwards. Nothing else is sent: no clients,
-  client keys or names, no people or how many Mirrors added time, no visits, days or times, and
-  nothing from earlier or later months. Months the owner's Mirror has not read are not sent.
-- **How it is identified.** The figures go to `https://api.revealos.com/mirror/v1/shared` with a
-  random id and token made on the owner's computer when sharing is switched on. They are
-  unrelated to the practice id, key or code, so nothing in the figures ties them to the sealed
-  total. The server keeps the figures per id and month and a hash of the token, and does not save
-  where the request came from with them; the host's connection logs are described below. Reveal can
-  read these figures: they are not sealed.
-- **What Reveal uses them for.** Reveal uses the figures to compare how long accounting tasks
-  take across practices. Anything Reveal publishes from them is combined from at least three
-  practices; figures for any one practice are never published. Nothing built from them is
-  published today.
-- **What Reveal keeps.** The figures are kept for 400 days after they were sent, and Reveal's
-  export of them numbers each sharer afresh rather than by id. In a small practice, hours per
-  activity still say something about the people in it, such as how long one bookkeeper spent
-  on payroll.
-- **Stopping.** Switching sharing off, or closing the practice, asks the server to remove every
-  month shared under that id, and nothing more is sent. If the request does not go through,
-  Mirror sends nothing further and tries the removal again at its next turn. Delete everything
-  asks for the removal first; if that does not go through, the id and token are gone from the
-  computer and the figures stay until they are removed after 400 days.
-- **Requests.** Each month shared and each removal are listed in Settings with the requests to
-  Reveal, for 90 days.
-
 ## Connection records
 
-This applies to all three kinds of request: the form, a practice's shared total and shared hours.
+This applies to both kinds of request: the form and a practice's shared total.
 
 - **At the host.** Railway hosts the service and logs each connection to it: the internet address it
   came from, the time, which of the service's addresses was called, the type of browser and the size.
@@ -561,10 +523,9 @@ This applies to all three kinds of request: the form, a practice's shared total 
 - **In the service.** To stop abuse, the service holds a scrambled form of the internet address in
   memory, with the times of its recent requests, and drops it about a day after the last one. It never
   writes the address to disk.
-- **What this means.** A practice's sealed total and shared hours carry random ids, not names. While
-  the connection logs last, someone with access to them could still use the address and time to work
-  out which connection a request, a sealed total or shared hours came from. They could not open a
-  sealed total.
+- **What this means.** A practice's sealed total carries a random id, not a name. While the connection
+  logs last, someone with access to them could still use the address and time to work out which
+  connection a request or a sealed total came from. They could not open a sealed total.
 
 ## Export and deletion
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MirrorDB } from '../../lib/db.ts';
-import { logged, practiceServer, shareLogged, stopSharingLogged } from '../../lib/net/practice.ts';
+import { logged, practiceServer } from '../../lib/net/practice.ts';
 import {
   closePractice,
   joinPractice,
@@ -13,7 +13,6 @@ import {
   syncStatus,
 } from '../../lib/practice.ts';
 import { inviteCode, newPractice, parseInvite } from '../../lib/practice-crypto.ts';
-import { SEND_FROM_DAY, type Sharing, sharing, startSharing } from '../../lib/sharing.ts';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const WHEN = new Intl.DateTimeFormat('en-GB', {
@@ -27,68 +26,6 @@ const WHAT = 'Practice total, sealed';
 
 const changed = () =>
   browser.runtime.sendMessage({ type: 'practice-changed' }).catch(() => undefined);
-
-const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
-const monthName = (key: string) => MONTH.format(new Date(`${key}-15T12:00:00Z`));
-
-/** The owner's choice to share the practice's monthly hours per activity with Reveal. */
-function ShareSetting({
-  db,
-  onChange,
-}: {
-  db: () => Promise<MirrorDB>;
-  onChange: () => Promise<void>;
-}) {
-  const [share, setShare] = useState<Sharing | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => setShare(await sharing(await db())), [db]);
-  useEffect(() => {
-    load();
-  }, [load]);
-  if (share === undefined) return null;
-  const on = Boolean(share && !share.stopping);
-  return (
-    <div className="practice-share">
-      <label className="check">
-        <input
-          type="checkbox"
-          name="share"
-          checked={on}
-          onChange={async (e) => {
-            // Read before awaiting: React puts a controlled box back until the state changes.
-            const want = e.target.checked;
-            const d = await db();
-            setFailed(false);
-            // A removal that has not gone through is finished before sharing can start again.
-            const removed = want && !share?.stopping ? true : await stopSharingLogged(d);
-            setFailed(!removed);
-            if (want && removed) await startSharing(d, Date.now());
-            await load();
-            await onChange();
-          }}
-        />
-        <span>Share the practice’s monthly hours per activity with Reveal</span>
-      </label>
-      <p className="hint">
-        Off unless you switch it on. Once a month, from the {SEND_FROM_DAY}th, this Mirror sends
-        Reveal last month’s hours for each activity across the whole practice, such as “Bank
-        reconciliation, 41.5 hours”. No clients, names, people, numbers of staff or individual
-        visits are sent, and nothing else from the practice total. The figures carry a random number
-        of their own, unrelated to the practice code, so that they can be removed: switching this
-        off asks Reveal to remove everything shared. Reveal uses these figures to compare how long
-        accounting tasks take across practices, and keeps them for 400 days.
-      </p>
-      {share?.sent.length ? (
-        <p className="hint">Shared so far: {share.sent.map(monthName).join(', ')}.</p>
-      ) : null}
-      {(failed || share?.stopping) && (
-        <p className="practice-wrong" role="alert">
-          Removing what was shared has not gone through yet. Mirror tries again at its next turn.
-        </p>
-      )}
-    </div>
-  );
-}
 
 function JoinForm({ onJoin }: { onJoin: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState('');
@@ -151,7 +88,6 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
     setJoined(null);
     const d = await db();
     await logged(d, WHAT, () => syncPractice(d, practiceServer, Date.now()));
-    await shareLogged(d, Date.now());
     setBusy(false);
     await refresh();
     onLog();
@@ -232,9 +168,7 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             returned to and any reasons you gave for going back to it. The total holds no figure for
             you alone, only the sum, and only the owner sees it. In a practice of two, or for a
             client only you work on, the owner can work out your time from it. Your day-by-day
-            timesheet and the names you give clients stay on this computer. The owner can choose to
-            share the practice’s monthly hours per activity with Reveal, with no clients or people
-            in them.
+            timesheet and the names you give clients stay on this computer.
           </p>
           <p>
             Pause still stops measuring, and paused time is not added. Delete everything still
@@ -295,7 +229,6 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             hiding small numbers. The names you give clients, including ones you have already given,
             are shared with everyone in the practice, sealed, once you next open the client.
           </p>
-          <ShareSetting db={db} onChange={async () => onLog()} />
           {confirming === 'renew' && (
             <div className="confirm">
               <span>
@@ -333,14 +266,13 @@ export function PracticeSetting({ db, onLog }: { db: () => Promise<MirrorDB>; on
             <div className="confirm">
               <span>
                 Close the practice? The total is removed from Reveal’s server and the other Mirrors
-                stop adding. Each keeps its own time. Any hours shared with Reveal are removed too.
+                stop adding. Each keeps its own time.
               </span>
               <button
                 type="button"
                 className="small-button dark"
                 onClick={async () => {
                   const d = await db();
-                  await stopSharingLogged(d);
                   await logged(d, 'Close the practice', () => closePractice(d, practiceServer));
                   setConfirming(null);
                   await changed();

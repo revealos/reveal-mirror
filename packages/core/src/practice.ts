@@ -176,22 +176,3 @@ export function parseMonth(value: unknown, month: string): PracticeMonth | null 
     return null;
   return m as PracticeMonth;
 }
-
-/**
- * Hours per activity for the practice as a whole, to a tenth of an hour, with clients left out.
- * This is all a practice owner can choose to share with Reveal.
- */
-export function activityHours(month: PracticeMonth): Record<string, number> {
-  const ms: Record<string, number> = {};
-  for (const byActivity of Object.values(month.clients)) {
-    for (const [activity, value] of Object.entries(byActivity)) {
-      ms[activity] = (ms[activity] ?? 0) + value;
-    }
-  }
-  const hours: Record<string, number> = {};
-  for (const [activity, value] of Object.entries(ms).sort(([a], [b]) => a.localeCompare(b))) {
-    const rounded = Math.round(value / 360_000) / 10;
-    if (rounded > 0) hours[activity] = rounded;
-  }
-  return hours;
-}

@@ -17,8 +17,6 @@ The host in front of the service logs connections itself, including the sender's
 | `GET /mirror/v1/requests.csv` | all kept requests as CSV, with `Authorization: Bearer <EXPORT_TOKEN>` |
 | `GET /mirror/v1/health` | `200` when running |
 | `POST /mirror/v1/practice` | read, write or close a practice's sealed month (see below) |
-| `POST /mirror/v1/shared` | a practice owner's shared monthly hours per activity (see below) |
-| `GET /mirror/v1/shared.csv` | all shared months as CSV, with the export token |
 
 ## Practice totals
 
@@ -29,15 +27,6 @@ version number, overwritten in place with no past versions (`src/practice.ts`). 
 the version it read, or it is refused with `409` and the Mirror reads again. Closing a practice
 removes its months and refuses anything after with `410`. Months not written for 400 days are
 removed.
-
-## Shared hours
-
-A practice owner can choose to share the practice's hours per activity for each finished month,
-such as `{"sales": 41.5}`. Only the activities Mirror measures are accepted, to a tenth of an
-hour; anything else, including any client or person, is refused (`src/shared.ts`). Each sharer is
-known only by a random id and a hash of a random token made on the owner's computer, unrelated to
-the practice code. A month is replaced in place; a remove call deletes everything for that id.
-Months not replaced for 400 days are removed. The CSV export numbers sharers afresh each time.
 
 Settings are environment variables, listed at the top of `src/main.ts`. Run it with
 `node src/main.ts` (Node 24 or later), or build the `Dockerfile`. Keep `DATA_DIR` on persistent

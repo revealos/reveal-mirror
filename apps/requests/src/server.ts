@@ -4,8 +4,6 @@
 //   GET  /mirror/v1/requests.csv   every kept request, for the person who replies; needs the token
 //   GET  /mirror/v1/health         200 when running
 //   POST /mirror/v1/practice       read, write or close a practice's sealed month (see practice.ts)
-//   POST /mirror/v1/shared         a practice owner's shared hours per activity (see shared.ts)
-//   GET  /mirror/v1/shared.csv     every shared month, with sharers numbered; needs the token
 //
 // Request bodies are never written to the log. Sender addresses are used only to limit how often
 // one address can send, are held in memory as a salted hash, and are forgotten about a day after
@@ -14,7 +12,6 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { type Limits, limiter } from './limiter.ts';
 import { checkPracticeCall, type PracticeStore } from './practice.ts';
-import { checkSharedCall, type SharedStore, sharedCsv } from './shared.ts';
 import { type Store, toCsv } from './store.ts';
 import { checkRequest } from './validate.ts';
 
@@ -22,8 +19,6 @@ export interface Options {
   store: Store;
   /** Sealed practice totals. With none, the practice route is switched off. */
   practices?: PracticeStore;
-  /** Hours per activity owners chose to share. With none, the shared route is switched off. */
-  shared?: SharedStore;
   /** Bearer token for the CSV export. With none, the export is switched off. */
   exportToken?: string;
   /** Origins allowed to read responses, such as chrome-extension://<id>. Empty: any extension. */
@@ -40,7 +35,7 @@ const MAX_PRACTICE_BODY = 256 * 1024;
 const EXTENSION_ORIGIN = /^(chrome-extension|extension):\/\/[a-z]{32}$/;
 
 export function requestsServer(options: Options): Server {
-  const { store, practices, shared, exportToken, allowedOrigins = [], onReceived } = options;
+  const { store, practices, exportToken, allowedOrigins = [], onReceived } = options;
   const now = options.now ?? Date.now;
 
   const originAllowed = (origin: string | undefined): origin is string =>
@@ -182,45 +177,6 @@ export function requestsServer(options: Options): Server {
         }
         const answer = await practices.handle(call);
         return send(res, answer.status, JSON.stringify(answer.body), cors);
-      }
-
-      if (path === '/mirror/v1/shared' && shared) {
-        if (req.method === 'OPTIONS') {
-          return send(res, 204, '', {
-            ...cors,
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Headers': 'Content-Type',
-            'Access-Control-Max-Age': '86400',
-          });
-        }
-        if (req.method !== 'POST') return send(res, 405, '{"error":"method"}', { Allow: 'POST' });
-        if (!originAllowed(origin)) return send(res, 403, '{"error":"origin"}', cors);
-        const text = await readBody(req);
-        if (text === null) {
-          return send(res, 413, '{"error":"too large"}', { ...cors, Connection: 'close' });
-        }
-        let call: ReturnType<typeof checkSharedCall> = null;
-        try {
-          call = checkSharedCall(JSON.parse(text));
-        } catch {
-          call = null;
-        }
-        if (!call) return send(res, 400, '{"error":"invalid"}', cors);
-        if (tooManyPractice(req)) {
-          return send(res, 429, '{"error":"too many"}', { ...cors, 'Retry-After': '600' });
-        }
-        const answer = await shared.handle(call);
-        return send(res, answer.status, JSON.stringify(answer.body), cors);
-      }
-
-      if (path === '/mirror/v1/shared.csv' && shared && req.method === 'GET') {
-        if (!tokenMatches(req.headers.authorization)) return send(res, 401, '{"error":"token"}');
-        res.writeHead(200, {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': 'attachment; filename="mirror-shared-hours.csv"',
-          'Cache-Control': 'no-store',
-        });
-        return res.end(sharedCsv(await shared.all()));
       }
 
       if (path === '/mirror/v1/requests.csv' && req.method === 'GET') {
