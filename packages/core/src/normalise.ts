@@ -62,21 +62,27 @@ export function normalise(intervals: readonly Interval[]): Interval[] {
 }
 
 /**
- * Applies the user's decisions. Any time inside a resolution becomes `confirmed` for the chosen
- * organisation, whatever it was before; time outside is unchanged. Later resolutions win.
+ * Applies the user's decisions. Time inside a resolution that has no organisation yet, or only a
+ * suggested one, becomes `confirmed` for the chosen one. Time already placed stays where it is: a
+ * resolution can cover several stretches of unplaced time with another client's work in between,
+ * and the decision was not about that. A later decision about exactly the same time replaces the
+ * earlier one. Time outside is unchanged.
  */
 export function applyResolutions(
   intervals: readonly Interval[],
   resolutions: readonly Resolution[],
 ): Interval[] {
   let current = normalise(intervals);
+  const latest = new Map(resolutions.map((r) => [`${r.start}:${r.end}`, r]));
   for (const r of resolutions) {
-    if (r.end <= r.start) continue;
+    if (r.end <= r.start || latest.get(`${r.start}:${r.end}`) !== r) continue;
     const next: Interval[] = [];
     for (const i of current) {
       const from = Math.max(i.start, r.start);
       const to = Math.min(i.end, r.end);
-      if (from >= to) {
+      const placed =
+        i.orgKey !== null && (i.attribution === 'observed' || i.attribution === 'confirmed');
+      if (placed || from >= to) {
         next.push(i);
         continue;
       }

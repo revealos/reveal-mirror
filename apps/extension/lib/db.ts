@@ -157,7 +157,7 @@ export async function feesByClient(db: MirrorDB): Promise<Map<string, number>> {
   return new Map((await db.getAll('fees')).map((f) => [f.orgKey, f.feePence]));
 }
 
-/** Places a stretch of time with a client the user chose. Later choices win. */
+/** Places the time in a span that has no client with the one the user chose. */
 export async function addResolution(db: MirrorDB, resolution: Resolution): Promise<void> {
   await db.add('resolutions', resolution);
 }

@@ -128,7 +128,7 @@ export interface Interval {
   taskSource: TaskSource;
 }
 
-/** A user's decision to assign a span of time to an organisation. */
+/** A user's decision to assign the unplaced time in a span to an organisation. */
 export interface Resolution {
   start: Timestamp;
   end: Timestamp;
