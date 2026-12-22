@@ -25,12 +25,13 @@ const { browser, id } = await launch([
 
 /**
  * Runs in the page: each piece of text on the card, where it is, and how far it is from the
- * card's edges. Given a time, it is put in the week's line first.
+ * card's edges. Given a time, it is put in the week's line first; given a name, it is the client's.
  */
-function textOnCard(time) {
+function textOnCard(time, name) {
   const card = this.querySelector('.strip');
   if (!card) return [];
   if (time) card.querySelector('.week-line strong').firstChild.nodeValue = time;
+  if (name) card.querySelector('.client-label').firstChild.nodeValue = name;
   const edge = card.getBoundingClientRect();
   /** The space from the text to the lines above and below its section. */
   const ends = (element, line) => {
@@ -151,14 +152,14 @@ try {
   };
   const documentRoot = (cdp) => cdp.send('Runtime.evaluate', { expression: 'document' });
 
-  /** The text on the card in a tab, with a time put in the week's line if one is given. */
-  const read = async (tab, rootOf, time = null) => {
+  /** The text on the card in a tab, with a time in the week's line or a client's name if given. */
+  const read = async (tab, rootOf, time = null, name = null) => {
     const cdp = await tab.createCDPSession();
     const found = await rootOf(cdp);
     const { result } = await cdp.send('Runtime.callFunctionOn', {
       objectId: (found.object ?? found.result).objectId,
       functionDeclaration: textOnCard.toString(),
-      arguments: [{ value: time }],
+      arguments: [{ value: time }, { value: name }],
       returnByValue: true,
     });
     await cdp.detach();
@@ -272,6 +273,9 @@ try {
   ]);
 
   await openPanel();
+  const longName = 'HarbourBakeryAndSonsHoldingsInternationalPartnership';
+  checkMargins('panel with a long name', await read(page, panelRoot, null, longName));
+  checkMargins('popup with a long name', await read(popup, documentRoot, null, longName));
   const cdp = await page.createCDPSession();
   await cdp.send('Runtime.callFunctionOn', {
     objectId: (await panelRoot(cdp)).object.objectId,
