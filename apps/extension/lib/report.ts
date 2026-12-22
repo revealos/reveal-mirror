@@ -35,6 +35,7 @@ import {
   type MirrorDB,
   observationsBetween,
   practiceZone,
+  type ReadObservations,
   soleClients,
   targetPence,
   weeklyHours,
@@ -255,7 +256,12 @@ function feesFor(
 }
 
 /** Everything the dashboard shows for the month containing `month`, as of `now`. */
-export async function buildReport(db: MirrorDB, month: number, now: number): Promise<Report> {
+export async function buildReport(
+  db: MirrorDB,
+  month: number,
+  now: number,
+  read: ReadObservations = observationsBetween,
+): Promise<Report> {
   const zone = await practiceZone(db);
   const from = monthStart(month, 0, zone);
   const monthEnd = monthStart(month, 1, zone);
@@ -263,7 +269,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   const to = current ? now : monthEnd;
   const earliest = monthStart(from, 1 - MONTHS_SHOWN, zone);
 
-  const observations = await observationsBetween(
+  const observations = await read(
     db,
     earliest - LOOKBACK_MS,
     current ? now : Math.min(now, monthEnd + LOOKAHEAD_MS),

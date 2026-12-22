@@ -73,6 +73,55 @@ export async function observationsBetween(
   return db.getAllFromIndex('observations', 'ts', IDBKeyRange.bound(from, to, false, true));
 }
 
+/** Reads observations with `from <= ts < to`, oldest first. */
+export type ReadObservations = (db: MirrorDB, from: number, to: number) => Promise<Observation[]>;
+
+/**
+ * `observationsBetween` for a page that asks again and again. It keeps what it has read and reads
+ * only what was added since: observations are only ever added, or all deleted together.
+ */
+export function observationReader(): ReadObservations {
+  let kept: { since: number; lastKey: number; observations: Observation[] } | null = null;
+  let turn: Promise<unknown> = Promise.resolve();
+
+  const read = async (db: MirrorDB, from: number, to: number) => {
+    const tx = db.transaction('observations');
+    const byTime = tx.store.index('ts');
+    // The newest one kept is missing only after everything was deleted.
+    if (kept && (await tx.store.getKey(kept.lastKey)) === undefined) kept = null;
+    const lastKey = (await tx.store.openKeyCursor(null, 'prev'))?.key;
+    if (lastKey === undefined) return [];
+
+    let { since, observations } = kept ?? { since: from, observations: [] as Observation[] };
+    if (!kept) {
+      observations = await byTime.getAll(IDBKeyRange.lowerBound(from));
+    } else {
+      if (lastKey !== kept.lastKey) {
+        const start = since;
+        const added = await tx.store.getAll(IDBKeyRange.lowerBound(kept.lastKey, true));
+        // Sorting keeps the order of those at the same moment, so this is the order of the index.
+        observations = [...observations, ...added.filter((o) => o.ts >= start)].sort(
+          (a, b) => a.ts - b.ts,
+        );
+      }
+      if (from < since) {
+        const earlier = await byTime.getAll(IDBKeyRange.bound(from, since, false, true));
+        observations = [...earlier, ...observations];
+        since = from;
+      }
+    }
+    kept = { since, lastKey, observations };
+    return observations.filter((o) => o.ts >= from && o.ts < to);
+  };
+
+  // One at a time, so that two askers never read the same thing twice.
+  return (db, from, to) => {
+    const next = turn.then(() => read(db, from, to));
+    turn = next.catch(() => {});
+    return next;
+  };
+}
+
 /** When Mirror first measured anything, or null before it has. */
 export async function firstRecordedAt(db: MirrorDB): Promise<number | null> {
   const cursor = await db.transaction('observations').store.index('ts').openCursor();

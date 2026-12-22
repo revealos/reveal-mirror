@@ -12,7 +12,7 @@ export const REPLIER = { name: 'Miles', fullName: 'Miles Udemezue', role: 'found
 
 /** A page inside the extension. */
 export function pageUrl(
-  page: 'dashboard' | 'help' | 'reveal' | 'review' | 'settings' | 'week',
+  page: 'dashboard' | 'help' | 'reveal' | 'review' | 'settings' | 'week' | 'welcome',
 ): string {
   return browser.runtime.getURL(`/${page}.html`);
 }

@@ -38,6 +38,7 @@ a:hover,
 
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -45,8 +46,12 @@ a:hover,
 
 .top-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  justify-content: flex-end;
+  gap: 10px 16px;
+  /* Stays on the right on a line of its own too, where the Help menu has room to open. */
+  margin-left: auto;
 }
 
 .status {
@@ -174,6 +179,7 @@ a:hover,
 
 .kpi .sub input {
   width: 64px;
+  margin: 0 2px;
   height: 24px;
   padding: 0 6px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -181,6 +187,11 @@ a:hover,
   background: transparent;
   color: #fff;
   font: inherit;
+}
+
+/* Words stand on both sides of the box, so the outline stays close to it. */
+.kpi .sub input:focus-visible {
+  outline-offset: 0;
 }
 
 .amber {
@@ -491,6 +502,7 @@ a:hover,
   flex-wrap: wrap;
   gap: 8px;
   flex: none;
+  max-width: 100%;
 }
 
 .check-actions select {
