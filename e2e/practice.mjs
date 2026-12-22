@@ -196,6 +196,29 @@ try {
   assert.equal(meta, '2h 15m from 2 Mirrors, added up');
   await ownerPage.screenshot({ path: join(artifacts, 'practice-dashboard.png'), fullPage: true });
 
+  step('each Mirror says what it shares with the practice');
+  const says = async ({ browser, id }, name) => {
+    const page = await browser.newPage();
+    await serve(page, id);
+    await page.goto(`chrome-extension://${id}/${name}.html`);
+    await page.waitForSelector(name === 'popup' ? '.footnote' : '.site-foot');
+    await page.waitForFunction(() => document.body.textContent.includes('shared with your'));
+    const text = await page.evaluate(() => document.body.textContent.replaceAll(/\s+/g, ' '));
+    await page.close();
+    return text;
+  };
+  for (const mirror of [owner, member]) {
+    const popup = await says(mirror, 'popup');
+    assert.match(popup, /Client time is shared with your practice/);
+    assert.doesNotMatch(popup, /this device only/);
+    const dashboard = await says(mirror, 'dashboard');
+    assert.match(dashboard, /measured on this computer; client time is shared with your practice/);
+    // Only the owner's names for clients go to the others.
+    const [shared, kept] = [/Names you give clients are shared/, /names and fees stay on this/];
+    assert.match(dashboard, mirror === owner ? shared : kept);
+    assert.doesNotMatch(dashboard, mirror === owner ? kept : shared);
+  }
+
   step('owner reviews the month and writes down an action');
   await ownerPage.evaluate(
     () =>

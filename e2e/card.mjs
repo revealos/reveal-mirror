@@ -10,9 +10,9 @@ import { startFakeXero, TRUST_STAND_IN } from './fake-xero.mjs';
 
 /** The least contrast WCAG 2 AA allows for text of this size. */
 const LEAST = 4.5;
-/** The card's side margin, and the least space above its first line and below its last. */
-const SIDE = 12;
-const ENDS = 8;
+/** The card's side margin, and the least space above a section's first line and below its last. */
+const SIDE = 14;
+const ENDS = 11;
 /** Drawn large, so thin strokes reach their full colour. */
 const SCALE = 4;
 
@@ -25,13 +25,19 @@ const { browser, id } = await launch([
 
 /**
  * Runs in the page: each piece of text on the card, where it is, and how far it is from the
- * card's edges. Given a time, it is put in the week's line first.
+ * card's edges. Given a time, it is put in the week's line first; given a name, it is the client's.
  */
-function textOnCard(time) {
+function textOnCard(time, name) {
   const card = this.querySelector('.strip');
   if (!card) return [];
   if (time) card.querySelector('.week-line strong').firstChild.nodeValue = time;
+  if (name) card.querySelector('.client-label').firstChild.nodeValue = name;
   const edge = card.getBoundingClientRect();
+  /** The space from the text to the lines above and below its section. */
+  const ends = (element, line) => {
+    const section = element.closest('.now, .mark-line, .stat, .week-line').getBoundingClientRect();
+    return Math.min(line.top - section.top, section.bottom - line.bottom);
+  };
   const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
   const found = [];
   while (walker.nextNode()) {
@@ -52,7 +58,7 @@ function textOnCard(time) {
           width: right - left,
           height: bottom - top,
           side: Math.min(line.left - edge.left, edge.right - line.right),
-          ends: Math.min(line.top - edge.top, edge.bottom - line.bottom),
+          ends: ends(walker.currentNode.parentElement, line),
         });
       }
     }
@@ -68,7 +74,7 @@ function textOnCard(time) {
       width: right - 8 - x,
       height: bottom - 6 - y,
       side: Math.min(left - edge.left, edge.right - right),
-      ends: Math.min(top - edge.top, edge.bottom - bottom),
+      ends: ends(box, { top, bottom }),
     });
   }
   return found;
@@ -127,11 +133,11 @@ try {
     return (await browser.waitForTarget((t) => t._targetId === targetId)).page();
   };
   const page = (await browser.pages())[0] ?? (await browser.newPage());
-  await page.setViewport({ width: 400, height: 460, deviceScaleFactor: SCALE });
+  await page.setViewport({ width: 400, height: 520, deviceScaleFactor: SCALE });
   await page.bringToFront();
   const reader = await behind('about:blank');
   const popup = await behind(`chrome-extension://${id}/popup.html`);
-  await popup.setViewport({ width: 272, height: 460, deviceScaleFactor: SCALE });
+  await popup.setViewport({ width: 272, height: 520, deviceScaleFactor: SCALE });
 
   /** Mirror's panel is closed to the page's scripts, so it is reached the way developer tools do. */
   const panelRoot = async (cdp) => {
@@ -146,14 +152,14 @@ try {
   };
   const documentRoot = (cdp) => cdp.send('Runtime.evaluate', { expression: 'document' });
 
-  /** The text on the card in a tab, with a time put in the week's line if one is given. */
-  const read = async (tab, rootOf, time = null) => {
+  /** The text on the card in a tab, with a time in the week's line or a client's name if given. */
+  const read = async (tab, rootOf, time = null, name = null) => {
     const cdp = await tab.createCDPSession();
     const found = await rootOf(cdp);
     const { result } = await cdp.send('Runtime.callFunctionOn', {
       objectId: (found.object ?? found.result).objectId,
       functionDeclaration: textOnCard.toString(),
-      arguments: [{ value: time }],
+      arguments: [{ value: time }, { value: name }],
       returnByValue: true,
     });
     await cdp.detach();
@@ -164,7 +170,8 @@ try {
   const checkMargins = (name, areas) => {
     for (const { text, side, ends } of areas) {
       if (side < SIDE) failures.push(`${name}: "${text}" is ${side.toFixed(1)}px from the side`);
-      if (ends < ENDS) failures.push(`${name}: "${text}" is ${ends.toFixed(1)}px from an end`);
+      if (ends < ENDS)
+        failures.push(`${name}: "${text}" is ${ends.toFixed(1)}px from the end of its section`);
     }
   };
   const measure = async (name, tab, rootOf, expected) => {
@@ -266,6 +273,9 @@ try {
   ]);
 
   await openPanel();
+  const longName = 'HarbourBakeryAndSonsHoldingsInternationalPartnership';
+  checkMargins('panel with a long name', await read(page, panelRoot, null, longName));
+  checkMargins('popup with a long name', await read(popup, documentRoot, null, longName));
   const cdp = await page.createCDPSession();
   await cdp.send('Runtime.callFunctionOn', {
     objectId: (await panelRoot(cdp)).object.objectId,
@@ -277,6 +287,27 @@ try {
   await page.keyboard.press('Backspace');
   for (const _ of 'Harbour Bakery') await page.keyboard.press('Backspace');
   await measure('panel with an empty name', page, panelRoot, [...naming, 'Client name']);
+  // A client that is gone cannot be named, as when Mirror was updated under an open page.
+  await popup.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const open = indexedDB.open('mirror');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const tx = db.transaction('clients', 'readwrite');
+    tx.objectStore('clients').clear();
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    db.close();
+  });
+  await page.keyboard.type('Harbour');
+  await page.keyboard.press('Enter');
+  await sleep(500);
+  await measure('panel with a name not kept', page, panelRoot, [
+    'Harbour',
+    'Not saved. Reload the',
+    'Today',
+  ]);
   // Once for the box, once for the panel.
   await page.keyboard.press('Escape');
   await sleep(300);
@@ -290,7 +321,17 @@ try {
   }
   await page.setViewport({ width: 400, height: 260, deviceScaleFactor: SCALE });
   checkMargins('panel in a short window', await read(page, panelRoot));
-  await page.setViewport({ width: 400, height: 460, deviceScaleFactor: SCALE });
+  // The panel scrolls; the card inside it is never cut.
+  const short = await page.createCDPSession();
+  const { result: hidden } = await short.send('Runtime.callFunctionOn', {
+    objectId: (await panelRoot(short)).object.objectId,
+    functionDeclaration:
+      'function () { const c = this.querySelector(".strip"); return c.scrollHeight - c.clientHeight; }',
+    returnByValue: true,
+  });
+  await short.detach();
+  if (hidden.value > 0) failures.push(`panel in a short window: ${hidden.value}px cut off`);
+  await page.setViewport({ width: 400, height: 520, deviceScaleFactor: SCALE });
   await page.keyboard.press('Escape');
 
   await page.goto('https://app.dext.com/costs/inbox');

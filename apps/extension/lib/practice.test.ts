@@ -1,7 +1,15 @@
 import 'fake-indexeddb/auto';
 import { emptyMonth, type Observation, parseMonth, type WorkflowId } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
-import { addFact, DB_NAME, ensureClient, openMirrorDB, record, setLabel } from './db.ts';
+import {
+  addFact,
+  DB_NAME,
+  ensureClient,
+  type MirrorDB,
+  openMirrorDB,
+  record,
+  setLabel,
+} from './db.ts';
 import {
   closePractice,
   joinPractice,
@@ -14,6 +22,8 @@ import {
   syncStatus,
 } from './practice.ts';
 import { newPractice, openMonth, sealMonth } from './practice-crypto.ts';
+import { buildReport } from './report.ts';
+import { todaySummary } from './summary.ts';
 
 let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-practice-${++n}`);
@@ -412,6 +422,49 @@ describe('syncPractice', () => {
     for (const o of session(DEC + 3 * HOUR, 20, 'xero.k', 'sales')) await record(db, o);
     await syncPractice(db, fakeServer().transport, NOW);
     expect((await total(db))?.clients).toEqual([{ sales: 20 * MIN }]);
+  });
+
+  it('tells the panel and the dashboard who is in a practice, until it closes', async () => {
+    const shown = async (db: MirrorDB) => [
+      (await todaySummary(db, NOW)).inPractice,
+      (await buildReport(db, NOW, NOW)).practiceRole,
+    ];
+    const secret = newPractice();
+    const [alone, owner, member] = [await freshDB(), await freshDB(), await freshDB()];
+    await joinPractice(owner, secret, 'owner', DEC - HOUR);
+    await joinPractice(member, secret, 'member', DEC - HOUR);
+    expect(await shown(alone)).toEqual([false, null]);
+    expect(await shown(owner)).toEqual([true, 'owner']);
+    expect(await shown(member)).toEqual([true, 'member']);
+
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    expect(await closePractice(owner, server.transport)).toBe(true);
+    expect(await shown(owner)).toEqual([false, null]);
+    // A member's Mirror finds out at its next turn, and keeps a note that it was closed.
+    await syncPractice(member, server.transport, NOW + HOUR);
+    expect((await membership(member))?.closed).toBe(true);
+    expect(await shown(member)).toEqual([false, null]);
+  });
+
+  it("says a name is shared only for the owner's clients opened since the practice started", async () => {
+    const secret = newPractice();
+    const [owner, member] = [await freshDB(), await freshDB()];
+    for (const db of [owner, member]) {
+      for (const [orgKey, start] of [
+        ['xero.before', DEC],
+        ['xero.since', DEC + 2 * HOUR],
+      ] as const) {
+        await ensureClient(db, orgKey, start);
+        for (const o of session(start, 30, orgKey, 'sales')) await record(db, o);
+      }
+      await joinPractice(db, secret, db === owner ? 'owner' : 'member', DEC + HOUR);
+      await notePracticeClient(db, 'xero.since', 'xero', '!since');
+    }
+    const shared = async (db: MirrorDB) =>
+      (await buildReport(db, NOW, NOW)).clients.filter((c) => c.nameShared).map((c) => c.orgKey);
+    expect(await shared(owner)).toEqual(['xero.since']);
+    expect(await shared(member)).toEqual([]);
   });
 
   it('leaves out a client with no time, except a name its owner gave it', async () => {

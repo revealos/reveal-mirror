@@ -67,7 +67,8 @@ function Popup() {
         const kept = await browser.runtime
           .sendMessage({ type: 'name-client', client, name } satisfies Message)
           .catch(() => false);
-        await refresh();
+        // The name is kept or not by now, whether or not the popup can be drawn again.
+        await refresh().catch(() => {});
         return kept === true;
       }}
       onOpenDashboard={openDashboard}

@@ -41,7 +41,7 @@ body {
   padding: 12px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .popup > * {
@@ -82,12 +82,17 @@ body {
  * ---- Now: dark glass ----
  * The card is dark in light and dark mode alike, so it sets its own text colours. Without them it
  * would take the page's, which change with the mode and are made for a pale background.
+ *
+ * Its sections are the client, its task's marks, today's totals and the week. Each has the same
+ * margin on every side and a line above it, and the totals sit on a paler band.
  */
 
 .popup .strip {
   --ink: #f3f3f5;
   --mute: #b9b9c3;
   --dark-mute: #b9b9c3;
+  --margin: 14px;
+  --section-line: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 16px;
   background: rgba(10, 10, 16, 0.9);
   backdrop-filter: blur(20px);
@@ -98,7 +103,7 @@ body {
 }
 
 .now {
-  padding: 11px 12px 10px;
+  padding: var(--margin);
 }
 
 .now-line {
@@ -109,7 +114,7 @@ body {
 }
 
 .now-client {
-  margin-top: 9px;
+  margin-top: 10px;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -141,17 +146,14 @@ body {
 }
 
 .name-box {
-  margin-top: 10px;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 12px;
+  gap: 12px 16px;
   font: 500 12px / 1.3 var(--sans);
 }
 
 .name-box input {
-  flex: 1;
+  flex: 1 0 100%;
   min-width: 0;
-  height: 28px;
+  height: 32px;
   padding: 0 9px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 8px;
@@ -174,6 +176,13 @@ body {
   color: #fff;
 }
 
+.not-saved {
+  flex: 1 0 100%;
+  margin: 0;
+  text-wrap: balance;
+  color: var(--amber-on-dark);
+}
+
 .client.unplaced {
   color: var(--amber-on-dark);
 }
@@ -183,19 +192,21 @@ body {
 }
 
 .client-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   color: var(--dark-mute);
 }
 
 .now-time {
-  margin-top: 6px;
+  margin-top: 10px;
   display: flex;
   align-items: baseline;
   gap: 7px;
 }
 
 .name-box + .now-time {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .now-time .big {
@@ -204,8 +215,8 @@ body {
 }
 
 .popup .hairlines {
-  background: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.08);
+  border-top: var(--section-line);
 }
 
 .popup .hairlines > * {
@@ -213,7 +224,7 @@ body {
 }
 
 .popup .hairlines > * + * {
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: var(--section-line);
 }
 
 .hairlines.three {
@@ -221,10 +232,10 @@ body {
 }
 
 .stat {
-  padding: 8px 12px 9px;
+  padding: var(--margin) 0 var(--margin) var(--margin);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .stat .quiet {
@@ -279,12 +290,12 @@ body {
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .actions .row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .actions .button {
@@ -324,10 +335,10 @@ body {
 .week-line {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 5px;
   margin: 0;
-  padding: 11px 12px 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: var(--margin);
+  border-top: var(--section-line);
   font: 400 11px / 1.3 var(--sans);
   white-space: nowrap;
   color: var(--mute);
@@ -362,14 +373,15 @@ body {
 
 /* Marking the work in front of the person: plain words, never required. */
 .mark-line {
-  margin: 10px 0 0;
-  padding: 0;
+  margin: 0;
+  padding: var(--margin);
   border: 0;
+  border-top: var(--section-line);
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
+  gap: 4px 16px;
   font: 500 12px / 1.3 var(--sans);
 }
 

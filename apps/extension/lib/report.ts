@@ -40,6 +40,7 @@ import {
   weeklyHours,
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
+import { type Membership, practiceKeys, practiceRole } from './practice.ts';
 import { PROVIDER_LABELS } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
@@ -69,6 +70,8 @@ export interface ClientRow extends ClientName {
   perHourPence: number | null;
   /** The person said only they work on this client this month. */
   sole: boolean;
+  /** A name given here goes to the others in the practice. */
+  nameShared: boolean;
   /** What took the time, what it cost, and what the fee left. */
   economics: ClientEconomics;
 }
@@ -123,6 +126,8 @@ export interface Report {
   /** "1–18 Dec". */
   range: string;
   current: boolean;
+  /** This Mirror's part in a practice, whose shared total its client time is added to. */
+  practiceRole: Membership['role'] | null;
   activeMs: number;
   placedMs: number;
   toCheckMs: number;
@@ -292,6 +297,9 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
   const rates = clientRates(byClient, feesUsed);
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
 
+  const role = await practiceRole(db);
+  // Only the owner's names are shared, and only for clients opened since the practice started.
+  const inPractice = role === 'owner' ? await practiceKeys(db) : new Map<string, string>();
   const rows: ClientRow[] = [...byClient].map(([orgKey, ms]) => {
     const used = feesUsed.get(orgKey);
     const isSole = sole.has(`${orgKey}|${monthKey}`);
@@ -303,6 +311,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
       feeUsedPence: used === undefined ? null : Math.round(used),
       perHourPence: perHour.get(orgKey) ?? null,
       sole: isSole,
+      nameShared: inPractice.has(orgKey),
       economics: clientEconomics(linesBy.get(orgKey) ?? [], used ?? null, labour, isSole),
     };
   });
@@ -364,6 +373,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     title: zoneFormat(zone, { month: 'long', year: 'numeric' }).format(from),
     range: lastDay === 1 ? `1 ${shortMonth(from, zone)}` : `1–${lastDay} ${shortMonth(from, zone)}`,
     current,
+    practiceRole: role,
     activeMs: r.activeMs,
     placedMs: r.placedMs,
     toCheckMs: r.toCheckMs,

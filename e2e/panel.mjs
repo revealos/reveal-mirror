@@ -220,6 +220,34 @@ try {
     patiently,
   );
 
+  step('a slow save leaves a box opened after it alone');
+  // Keeps the client records busy for a while, so the save has to wait its turn.
+  await popup.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const open = indexedDB.open('mirror');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const store = db.transaction('clients', 'readwrite').objectStore('clients');
+    const until = Date.now() + 2500;
+    window.held = new Promise((resolve) => {
+      const hold = () => {
+        store.count().onsuccess = () => (Date.now() < until ? hold() : resolve(db.close()));
+      };
+      hold();
+    });
+  });
+  const pressIn = (selector) => popup.evaluate((s) => document.querySelector(s).click(), selector);
+  await pressIn('.client-number');
+  await popup.type('.name-box input', ' Ltd');
+  await pressIn('.name-box .save');
+  await pressIn('.name-box .mark:not(.save)');
+  await popup.waitForFunction(() => document.querySelector('.client-number'), patiently);
+  await pressIn('.client-number');
+  await popup.type('.name-box input', '?');
+  await popup.evaluate(() => window.held.then(() => {}));
+  await sleep(1500);
+  assert.match(await popup.$eval('.name-box input', (box) => box.value), /\?/);
+
   console.log('PASS');
 } finally {
   await browser.close();

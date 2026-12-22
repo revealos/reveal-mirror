@@ -80,6 +80,12 @@ export async function membership(db: MirrorDB): Promise<Membership | null> {
   return ((await db.get('meta', 'practice')) as Membership | undefined) ?? null;
 }
 
+/** This Mirror's part in a practice, or null when it adds nothing to one. */
+export async function practiceRole(db: MirrorDB): Promise<Membership['role'] | null> {
+  const member = await membership(db);
+  return member && !member.closed ? member.role : null;
+}
+
 async function setMembership(db: MirrorDB, value: Membership): Promise<void> {
   await db.put('meta', value, 'practice');
 }

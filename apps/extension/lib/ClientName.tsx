@@ -18,10 +18,13 @@ export function ClientName({
   onName: NameClient;
 }) {
   const [box, setBox] = useState<{ client: number; name: string } | null>(null);
+  const [failed, setFailed] = useState(false);
   const number = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   /** Where the keyboard goes once the change is drawn. Only a press moves it, never a refresh. */
   const focusNext = useRef<'box' | 'number' | null>(null);
+  /** Which opening of the box this is, so a slow save acts only on the one it was made in. */
+  const opened = useRef(0);
   const shown = current?.clientRef ?? null;
 
   useEffect(() => {
@@ -32,18 +35,25 @@ export function ClientName({
 
   const open = (client: number, name: string) => {
     focusNext.current = 'box';
+    opened.current++;
+    setFailed(false);
     setBox({ client, name });
   };
   const close = () => {
     focusNext.current = 'number';
+    opened.current++;
     setBox(null);
   };
 
   if (box && (shown === null || shown === box.client)) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
+      setFailed(false);
+      const mine = opened.current;
       const kept = await onName(box.client, box.name).catch(() => false);
+      if (mine !== opened.current) return;
       if (kept) close();
+      else setFailed(true);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // While an input method is composing a word, Escape belongs to it.
@@ -70,6 +80,11 @@ export function ClientName({
         <button type="button" className="mark" onClick={close}>
           Cancel
         </button>
+        {failed && (
+          <p className="not-saved" role="alert">
+            Not saved. Reload the page and try again.
+          </p>
+        )}
       </form>
     );
   }
