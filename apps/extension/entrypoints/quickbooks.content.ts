@@ -5,8 +5,9 @@ import { mustStop } from '../lib/readers.ts';
  * Runs only on QuickBooks pages the user has allowed: lib/readers.ts registers it for those sites,
  * and the manifest does not list it. QuickBooks addresses never say which company
  * is open, but QuickBooks keeps the open company's number in one value of its own,
- * `qbo.currentcompanyid`. This reads that one value and sends only the number; the background
- * worker hashes it before storing anything. No other value is kept, and nothing on the page is read.
+ * `qbo.currentcompanyid`, a cookie. The browser gives a script the page's readable cookies in one
+ * piece; this picks out that one, drops the rest and sends only the number. The background worker
+ * hashes it before storing anything. Nothing on the page is read.
  */
 export default defineContentScript({
   registration: 'runtime',
