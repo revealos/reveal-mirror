@@ -44,9 +44,12 @@ permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`
 
 ## What is observed
 
-While measuring is on, Mirror considers only the open tab in your browser, and only when it is on
-an application you have enabled. Time keeps counting while you work in another app beside it, and
-stops after 10 minutes without keyboard or mouse use, or when you lock your screen. From that tab it derives:
+While measuring is on, Mirror counts time only for the open tab in your browser, and only when it is
+on an application you have enabled. Time keeps counting while you work in another app beside it, and
+stops after 10 minutes without keyboard or mouse use, or when you lock your screen.
+
+When a page of an enabled application loads in any tab, including one in the background, Mirror
+derives and notes:
 
 - which supported application is in use;
 - the broad area of work, such as bank reconciliation or reporting, derived from the page address.
@@ -81,7 +84,7 @@ A kind is added to this list, and to `RECORD_TYPES` in the code, only after its 
 seen in a demo account. Nothing that identifies a person, such as a member of staff or an
 employee, is ever on it.
 
-Background tabs, audio-playing tabs and unsupported websites are not measured.
+No time is counted for background tabs, audio-playing tabs or unsupported websites.
 
 While Mirror is paused it notes nothing about your work: no application, client, task, tab or
 keyboard and mouse use, and smart mode reads no page. It keeps only when the pause began and ended
@@ -418,8 +421,8 @@ press Send on the form, and the form says exactly what will be sent.
   `scripts/check-network.mjs` checks that network code appears only in
   `apps/extension/lib/net/requests.ts` and, for a practice, `net/practice.ts`.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
-  optional practice name, role, team size, topics or message), which kind of help you asked for,
-  where in Mirror you asked, whether you ticked the separate box for research emails, and
+  optional practice name, role, team size, topics or message), which kind of help you asked for, how you would like to
+  talk and, for a callback, the best time to call, where in Mirror you asked, whether you ticked the separate box for research emails, and
   Mirror's version number. No measurement data, client references, names, fees or figures. No
   cookies or identifiers are attached.
 - **What Reveal keeps.** The request exactly as sent, with the time it arrived, so that Miles can

@@ -312,8 +312,9 @@ export default defineBackground(() => {
    */
   const endPause = async (now: number) => {
     const ts = pauseEnded((await browser.storage.local.get(PAUSED))[PAUSED], now);
-    await put({ kind: 'lifecycle', ts, event: 'resume' });
+    // The start goes first, so a stop between the two cannot leave the earlier tab counting.
     await put({ kind: 'lifecycle', ts, event: 'sw-start' });
+    await put({ kind: 'lifecycle', ts, event: 'resume' });
     await browser.storage.local.set({ [PAUSED]: false });
     await browser.alarms.clear(RESUME_ALARM);
     smartTried.clear();
