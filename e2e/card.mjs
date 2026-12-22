@@ -321,6 +321,16 @@ try {
   }
   await page.setViewport({ width: 400, height: 260, deviceScaleFactor: SCALE });
   checkMargins('panel in a short window', await read(page, panelRoot));
+  // The panel scrolls; the card inside it is never cut.
+  const short = await page.createCDPSession();
+  const { result: hidden } = await short.send('Runtime.callFunctionOn', {
+    objectId: (await panelRoot(short)).object.objectId,
+    functionDeclaration:
+      'function () { const c = this.querySelector(".strip"); return c.scrollHeight - c.clientHeight; }',
+    returnByValue: true,
+  });
+  await short.detach();
+  if (hidden.value > 0) failures.push(`panel in a short window: ${hidden.value}px cut off`);
   await page.setViewport({ width: 400, height: 520, deviceScaleFactor: SCALE });
   await page.keyboard.press('Escape');
 
