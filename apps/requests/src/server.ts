@@ -8,9 +8,11 @@
 //   GET  /mirror/v1/shared.csv     every shared month, with sharers numbered; needs the token
 //
 // Request bodies are never written to the log. Sender addresses are used only to limit how often
-// one address can send, are held in memory as a salted hash, and are forgotten within a day.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+// one address can send, are held in memory as a salted hash, and are forgotten about a day after
+// the last request from them (see limiter.ts).
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { type Limits, limiter } from './limiter.ts';
 import { checkPracticeCall, type PracticeStore } from './practice.ts';
 import { checkSharedCall, type SharedStore, sharedCsv } from './shared.ts';
 import { type Store, toCsv } from './store.ts';
@@ -28,8 +30,8 @@ export interface Options {
   allowedOrigins?: string[];
   /** Called after a request is kept, with no personal details, such as to post a notice. */
   onReceived?: (summary: { kind: string; mode: string }) => void;
-  limits?: { perWindow: number; windowMs: number; perDay: number };
-  practiceLimits?: { perWindow: number; windowMs: number; perDay: number };
+  limits?: Limits;
+  practiceLimits?: Limits;
   now?: () => number;
 }
 
@@ -40,37 +42,33 @@ const EXTENSION_ORIGIN = /^(chrome-extension|extension):\/\/[a-z]{32}$/;
 export function requestsServer(options: Options): Server {
   const { store, practices, shared, exportToken, allowedOrigins = [], onReceived } = options;
   const now = options.now ?? Date.now;
-  const salt = randomBytes(16);
 
   const originAllowed = (origin: string | undefined): origin is string =>
     origin !== undefined &&
     (allowedOrigins.length ? allowedOrigins.includes(origin) : EXTENSION_ORIGIN.test(origin));
 
-  const limiter = (limits: { perWindow: number; windowMs: number; perDay: number }) => {
-    const seen = new Map<string, number[]>();
-    return (req: IncomingMessage): boolean => {
-      const forwarded = req.headers['x-forwarded-for'];
-      const address =
-        (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) ||
-        req.socket.remoteAddress ||
-        'unknown';
-      const key = createHash('sha256').update(salt).update(address).digest('base64url');
-      const t = now();
-      const recent = (seen.get(key) ?? []).filter((at) => t - at < 86_400_000);
-      if (seen.size > 50_000) seen.clear();
-      const inWindow = recent.filter((at) => t - at < limits.windowMs).length;
-      if (inWindow >= limits.perWindow || recent.length >= limits.perDay) {
-        seen.set(key, recent);
-        return true;
-      }
-      seen.set(key, [...recent, t]);
-      return false;
-    };
+  const address = (req: IncomingMessage): string => {
+    const forwarded = req.headers['x-forwarded-for'];
+    return (
+      (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) ||
+      req.socket.remoteAddress ||
+      'unknown'
+    );
   };
-  const tooMany = limiter(options.limits ?? { perWindow: 5, windowMs: 10 * 60_000, perDay: 20 });
-  const tooManyPractice = limiter(
-    options.practiceLimits ?? { perWindow: 120, windowMs: 10 * 60_000, perDay: 2_000 },
+  const requestLimit = limiter(
+    options.limits ?? { perWindow: 5, windowMs: 10 * 60_000, perDay: 20 },
+    now,
   );
+  const practiceLimit = limiter(
+    options.practiceLimits ?? { perWindow: 120, windowMs: 10 * 60_000, perDay: 2_000 },
+    now,
+  );
+  setInterval(() => {
+    requestLimit.sweep();
+    practiceLimit.sweep();
+  }, 3_600_000).unref();
+  const tooMany = (req: IncomingMessage) => requestLimit.tooMany(address(req));
+  const tooManyPractice = (req: IncomingMessage) => practiceLimit.tooMany(address(req));
 
   const send = (
     res: ServerResponse,

@@ -162,8 +162,9 @@ export function PracticePanel({ report, db }: { report: Report; db: () => Promis
       )}
       <p className="table-note">
         Every Mirror in the practice adds its client time once a day, so this can be up to a day
-        behind. It holds the sum only, never one person’s figure; in a practice of two, taking away
-        your own time leaves the other person’s. Fees are the ones set on this computer.
+        behind. It holds the sum only. In a practice of two, or for a client only one other person
+        works on, taking away your own time leaves that person’s. Fees are the ones set on this
+        computer.
       </p>
     </section>
   );

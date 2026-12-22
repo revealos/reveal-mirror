@@ -132,7 +132,7 @@ function lead(week: Omit<WeekReport, 'lead'>): WeekReport['lead'] {
   const over = week.clients.filter((c) => (c.overMs ?? 0) > 0);
   if (week.ms === 0) {
     text = week.current ? 'Nothing recorded yet this week.' : 'Mirror recorded no work this week.';
-    basis = ['Mirror measures time only in the accounting software you have switched on.'];
+    basis = ['Mirror measures time only in the applications you allowed.'];
   } else if (over.length > 0) {
     const n = over.length;
     text = `${n === 1 ? 'One client' : `${n} clients`} went over ${n === 1 ? 'its' : 'their'} weekly budget, by ${minutes(week.overBudget.ms)} in all. Worth a look at what the extra time went on.`;

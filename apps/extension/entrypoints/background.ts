@@ -32,7 +32,8 @@ import {
   shareLogged,
   stopSharingLogged,
 } from '../lib/net/practice.ts';
-import { PAUSE_MS, PAUSED, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
+import { pruneLog } from '../lib/net/requests.ts';
+import { PAUSE_MS, PAUSED, pauseEnded, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
 import { membership, notePracticeClient, syncPractice } from '../lib/practice.ts';
 import { checkReader, syncReaders } from '../lib/readers.ts';
 import { sharing } from '../lib/sharing.ts';
@@ -93,7 +94,15 @@ export default defineBackground(() => {
   };
   /** The last context written per tab, so a page that fires several events is stored once. */
   const lastContext = new Map<number, string>();
+  /**
+   * True from the moment Pause is pressed until measuring is started again below. Read inside the
+   * queue, so what happened before the press is still kept and nothing after it is.
+   */
+  const isPaused = async () => Boolean((await browser.storage.local.get(PAUSED))[PAUSED]);
   const put = async (observation: Obs) => {
+    // While paused only the pause itself and starts of the worker are noted: nothing about tabs,
+    // applications, clients or input.
+    if (observation.kind !== 'lifecycle' && (await isPaused())) return;
     if (observation.kind === 'context') {
       const { ts: _ts, ...rest } = observation;
       const key = JSON.stringify(rest);
@@ -153,7 +162,7 @@ export default defineBackground(() => {
   const nextPage = (tabId: number) => generation.set(tabId, pageGeneration(tabId) + 1);
 
   const smartRead = async (tabId: number, provider: ProviderId, gen: number) => {
-    if (pageGeneration(tabId) !== gen || !(await smartModeOn())) return;
+    if (pageGeneration(tabId) !== gen || !(await smartModeOn()) || (await isPaused())) return;
     let features: PageFeatures | null | undefined;
     try {
       // The tab may have moved on while this waited. Look at where it is now, read only if that
@@ -193,7 +202,7 @@ export default defineBackground(() => {
     const guess = guessTask(vector as number[], CENTROIDS);
     if (!guess || guess.task === 'other') return;
     enqueue(async () => {
-      if (pageGeneration(tabId) !== gen) return;
+      if (pageGeneration(tabId) !== gen || (await isPaused())) return;
       await setPageTask(tabId, guess.task, true);
       await reportTab(tabId);
     });
@@ -210,6 +219,8 @@ export default defineBackground(() => {
   };
 
   const reportTab = async (tabId: number, address?: string) => {
+    // Before anything is looked at: a client opened during a pause must not become a record.
+    if (await isPaused()) return;
     const ts = Date.now();
     let url = address;
     if (url === undefined) {
@@ -252,6 +263,7 @@ export default defineBackground(() => {
   };
 
   const reportActiveTab = async (windowId: number) => {
+    if (await isPaused()) return;
     const [tab] = await browser.tabs.query({ active: true, windowId });
     if (tab?.id === undefined) return;
     await put({ kind: 'activeTab', ts: Date.now(), tabId: tab.id });
@@ -263,6 +275,7 @@ export default defineBackground(() => {
     // This also asks open accounting pages to report their organisation again. Measuring goes on if
     // it fails; the next start or change of permission tries again.
     await syncReaders().catch((error: unknown) => console.error('Mirror:', error));
+    if (await isPaused()) return;
     const ts = Date.now();
     // The test build treats the machine as in use: system idle time depends on whoever is at the
     // keyboard while the tests run.
@@ -286,22 +299,38 @@ export default defineBackground(() => {
       await put({ kind: 'lifecycle', ts: now, event: 'pause' });
     } else if (stored) {
       // The pause ended while the browser was closed.
-      await browser.storage.local.set({ [PAUSED]: false });
+      await endPause(now);
     }
+    await pruneLog(await db(), now);
     await snapshot();
+  };
+
+  /**
+   * Notes the end of a pause and lets observations through again. Nothing was noted during it, so
+   * what was open before says nothing about now: a start makes the engine forget it. The end is
+   * noted before the flag is cleared, so a stop in between leaves the pause to be ended again.
+   */
+  const endPause = async (now: number) => {
+    const ts = pauseEnded((await browser.storage.local.get(PAUSED))[PAUSED], now);
+    // The start goes first, so a stop between the two cannot leave the earlier tab counting.
+    await put({ kind: 'lifecycle', ts, event: 'sw-start' });
+    await put({ kind: 'lifecycle', ts, event: 'resume' });
+    await browser.storage.local.set({ [PAUSED]: false });
+    await browser.alarms.clear(RESUME_ALARM);
+    smartTried.clear();
   };
 
   const setPaused = async (paused: boolean) => {
     const now = Date.now();
-    if (paused) {
-      const until = now + PAUSE_MS;
-      await browser.storage.local.set({ [PAUSED]: until });
-      browser.alarms.create(RESUME_ALARM, { when: until });
-    } else {
-      await browser.storage.local.set({ [PAUSED]: false });
-      await browser.alarms.clear(RESUME_ALARM);
+    if (!paused) {
+      await endPause(now);
+      await snapshot();
+      return;
     }
-    await put({ kind: 'lifecycle', ts: now, event: paused ? 'pause' : 'resume' });
+    const until = now + PAUSE_MS;
+    await browser.storage.local.set({ [PAUSED]: until });
+    browser.alarms.create(RESUME_ALARM, { when: until });
+    await put({ kind: 'lifecycle', ts: now, event: 'pause' });
   };
 
   /** Sets the daily turn for a Mirror in a practice, and clears it for one that is not. */
@@ -367,6 +396,12 @@ export default defineBackground(() => {
     if (alarm.name !== CHECKPOINT_ALARM) return;
     enqueue(async () => {
       const ts = Date.now();
+      const stored = (await browser.storage.local.get(PAUSED))[PAUSED];
+      if (stored) {
+        // The alarm that ends a pause can be lost with the browser's own state.
+        if (resumesAt(stored, ts) === null) await setPaused(false);
+        return;
+      }
       const input = __MIRROR_E2E__
         ? true
         : (await browser.idle.queryState(INPUT_SECONDS)) === 'active';
@@ -529,7 +564,11 @@ export default defineBackground(() => {
       const from = sender.url;
       enqueue(async () => {
         // A reader may still be running in a tab when its site is removed. Nothing it says is kept.
-        const known = code && (await allowedAt(from)) ? await hash(provider, code) : null;
+        // While paused it is dropped too, and asked for again when measuring starts.
+        const known =
+          code && !(await isPaused()) && (await allowedAt(from))
+            ? await hash(provider, code)
+            : null;
         await setPageKey(tabId, known);
         await reportTab(tabId);
       });
@@ -543,7 +582,7 @@ export default defineBackground(() => {
           : null;
       const from = sender.url;
       enqueue(async () => {
-        await setPageTask(tabId, (await allowedAt(from)) ? task : null);
+        await setPageTask(tabId, !(await isPaused()) && (await allowedAt(from)) ? task : null);
         await reportTab(tabId);
       });
       return;

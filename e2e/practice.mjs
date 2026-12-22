@@ -154,7 +154,7 @@ try {
   await memberPage.waitForSelector('.practice-notice');
   assert.match(
     await memberPage.$eval('.practice-notice', (e) => e.textContent),
-    /holds no figure for you alone/,
+    /holds no figure for you alone.*the owner can work out your time from it/,
   );
   await memberPage.screenshot({ path: join(artifacts, 'practice-joined.png'), fullPage: true });
   await seed(memberPage, 'xero.memberDevice', 45, 'sales');
@@ -195,6 +195,22 @@ try {
   const meta = await ownerPage.$eval('.practice-panel .meta', (e) => e.textContent);
   assert.equal(meta, '2h 15m from 2 Mirrors, added up');
   await ownerPage.screenshot({ path: join(artifacts, 'practice-dashboard.png'), fullPage: true });
+
+  step('deleting everything says what it leaves behind in the practice');
+  const deleteWarning = async ({ browser, id }, words) => {
+    const page = await browser.newPage();
+    await serve(page, id);
+    await page.goto(`chrome-extension://${id}/dashboard.html`);
+    const open = await page.waitForSelector('xpath/.//button[contains(., "Delete all data")]');
+    // The practice's part of the warning needs the report, which is still loading at first.
+    await page.waitForFunction(() => document.body.textContent.includes('shared with your'));
+    await open.click();
+    const warning = await page.waitForSelector('.foot-links .confirm');
+    assert.match(await warning.evaluate((e) => e.textContent), words);
+    await page.close();
+  };
+  await deleteWarning(owner, /This does not close your practice\. Close it in Settings first/);
+  await deleteWarning(member, /Time already added stays in the practice total/);
 
   step('each Mirror says what it shares with the practice');
   const says = async ({ browser, id }, name) => {

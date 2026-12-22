@@ -18,6 +18,11 @@ export function resumesAt(stored: unknown, now: number): number | null {
   return null;
 }
 
+/** When a pause that is over ended: at the time it was set to, or now if it was ended sooner. */
+export function pauseEnded(stored: unknown, now: number): number {
+  return typeof stored === 'number' ? Math.min(stored, now) : now;
+}
+
 const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** "Paused until 11:20". */

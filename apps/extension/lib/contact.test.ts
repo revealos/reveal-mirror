@@ -1,28 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import {
-  clearContact,
-  isEmail,
-  isPhone,
-  loadContact,
-  practiceFromEmail,
-  saveContact,
-} from './contact.ts';
+import { clearContact, isEmail, isPhone, loadContact, saveContact } from './contact.ts';
 import { DB_NAME, openMirrorDB } from './db.ts';
-
-describe('practiceFromEmail', () => {
-  it('suggests a name from a work domain', () => {
-    expect(practiceFromEmail('jane@smithandco.co.uk')).toBe('Smith & Co');
-    expect(practiceFromEmail('a@northgate-accounts.com')).toBe('Northgate Accounts');
-  });
-
-  it('suggests nothing for personal mail services or short domains', () => {
-    expect(practiceFromEmail('jane@gmail.com')).toBe('');
-    expect(practiceFromEmail('jane@btinternet.com')).toBe('');
-    expect(practiceFromEmail('jane@ab.com')).toBe('');
-    expect(practiceFromEmail('not an email')).toBe('');
-  });
-});
 
 describe('validation', () => {
   it('accepts plausible emails and phone numbers', () => {
