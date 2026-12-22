@@ -112,6 +112,10 @@ async function seed(page, orgKey, minutes, workflow) {
   );
 }
 
+// Both computers are in a time zone where it is about midday, so that the morning's time below is
+// already past and in this month, whatever hour the test is run.
+const ahead = 12 - new Date().getUTCHours();
+process.env.TZ = `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`;
 const owner = await launch();
 const member = await launch();
 try {

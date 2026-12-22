@@ -124,6 +124,17 @@ export async function setLabel(db: MirrorDB, orgKey: string, label: string): Pro
   await tx.done;
 }
 
+/**
+ * Names the client with this number, or takes the person's own name away when `name` is blank.
+ * False when there is no such client.
+ */
+export async function nameClient(db: MirrorDB, ref: number, name: string): Promise<boolean> {
+  const client = await db.getFromIndex('clients', 'ref', ref);
+  if (!client) return false;
+  await setLabel(db, client.orgKey, name);
+  return true;
+}
+
 /** "Client 007". */
 export function clientRef(ref: number): string {
   return `Client ${String(ref).padStart(3, '0')}`;

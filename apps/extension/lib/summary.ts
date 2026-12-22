@@ -31,8 +31,13 @@ export interface TodaySummary {
   weekMs: number;
   current: {
     provider: string;
+    /** The client's number, when the time is placed. */
+    clientRef: number | null;
     clientName: string | null;
+    /** The person's own name for the client, or the practice owner's where they gave none. */
     clientLabel: string | null;
+    /** The person's own name alone: the one they can change here. */
+    ownLabel: string | null;
     workflow: string;
     attribution: Interval['attribution'];
     msOnClientToday: number;
@@ -125,8 +130,10 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
     const placed = last.attribution === 'observed' || last.attribution === 'confirmed';
     current = {
       provider: last.provider,
+      clientRef: placed && client ? client.ref : null,
       clientName: placed && client ? clientRef(client.ref) : null,
-      clientLabel: placed ? (client?.label ?? null) : null,
+      clientLabel: placed ? (client?.label ?? client?.sharedLabel ?? null) : null,
+      ownLabel: placed ? (client?.label ?? null) : null,
       workflow: last.workflow,
       attribution: last.attribution,
       msOnClientToday: placed && last.orgKey ? (r.byClient.get(last.orgKey) ?? 0) : 0,

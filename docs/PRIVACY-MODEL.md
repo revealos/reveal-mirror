@@ -206,7 +206,7 @@ against the wrong client:
 - Ignition, on `go.ignitionapp.com`: the client from `/clients/<number>`.
 
 Each identifier is hashed like any other client identifier, so the same client in a practice tool
-and in a ledger is shown as two clients until you name them. Pages that show no client, such as a
+and in a ledger is shown as two clients, even if you give both the same name. Pages that show no client, such as a
 list of jobs, have none.
 
 **Other applications read by their address.** These are measured from the application's address
@@ -355,14 +355,17 @@ kept, and the client is not taken from it. Its personal tax account pages are no
 Self Assessment and business tax account pages are measured whoever they belong to, so time on
 your own is counted like a client's once HMRC is allowed.
 
-**Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are
-on. Chrome lends Mirror that one tab for the click; nothing is put into a page until you click.
-The panel shows the same figures as the dashboard summary: today's time, the current client and
-any name you gave that client. It reads nothing from the page and stores nothing about it. Its
-typeface is carried inside the extension, so showing it makes no network request. Because the
-panel is drawn inside the page, that site's own scripts could in principle read what it shows
-while it is open. It is removed when you close it. On pages Chrome closes to every extension, such
-as its own settings, the button opens a small popup instead, which web pages cannot read.
+**Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are on.
+Chrome lends Mirror that one tab for the click; nothing is put into a page until you click. The
+panel shows the same figures as the dashboard summary: today's time, the current client and its
+name: yours, or in a practice the owner's where you gave none. It reads nothing from the page and
+stores nothing about it. Its typeface is carried inside the extension, so showing it makes no
+network request. You can name the client in the panel. The name is kept on this computer, as on the
+dashboard; if you own a practice, it is also shared with the practice's other Mirrors, sealed (see A
+practice's shared total). Because the panel is drawn inside the page, that site's own scripts could
+in principle read what it shows, and see what you type in it, while it is open. It is removed when
+you close it. On pages Chrome closes to every extension, such as its own settings, the button opens
+a small popup instead, which web pages cannot read.
 
 
 ## Smart mode
@@ -453,9 +456,9 @@ the practice. Nothing changes for anyone until the owner starts a practice.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
   adds to it, but only the owner's dashboard and practice review show the total; other Mirrors
   keep only the owner's names for clients from it. While an addition waits for the server's
-  answer, the Mirror that sent it also keeps a sealed copy, to send again if it did not arrive. Anyone given the code could read the total, so it should
-  stay inside the practice. In a practice of two, or for a client only one other person
-  works on, the owner can work out that person's time by taking away their own; Mirror shows
+  answer, the Mirror that sent it also keeps a sealed copy, to send again if it did not arrive.
+  Anyone given the code could read the total, so it should stay inside the practice. In a practice
+  of two, or for a client only one other person works on, the owner can work out that person's time by taking away their own; Mirror shows
   the total as it is rather than hiding small numbers. Adding once a day at a random time, with
   no past versions kept, makes it harder, but not impossible, to work out who added what by
   watching the total change.

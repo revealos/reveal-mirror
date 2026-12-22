@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { type Observation, parseMonth, type WorkflowId } from '@mirror/core';
+import { emptyMonth, type Observation, parseMonth, type WorkflowId } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import { addFact, DB_NAME, ensureClient, openMirrorDB, record, setLabel } from './db.ts';
 import {
@@ -412,6 +412,36 @@ describe('syncPractice', () => {
     for (const o of session(DEC + 3 * HOUR, 20, 'xero.k', 'sales')) await record(db, o);
     await syncPractice(db, fakeServer().transport, NOW);
     expect((await total(db))?.clients).toEqual([{ sales: 20 * MIN }]);
+  });
+
+  it('leaves out a client with no time, except a name its owner gave it', async () => {
+    const { secret, owner } = await practice();
+    await ensureClient(owner, 'xero.noTime', DEC);
+    await notePracticeClient(owner, 'xero.noTime', 'xero', '!quay');
+    const server = fakeServer();
+    /** Everything in the sealed month but its marks, opened with the practice's key. */
+    const sealed = async () => {
+      const ciphertext = server.months.get(`${secret.id}/2026-12`)?.ciphertext ?? '';
+      const month = parseMonth(await openMonth(secret, '2026-12', ciphertext), '2026-12');
+      if (!month) throw new Error('no month');
+      const { marks: _, ...rest } = month;
+      return rest;
+    };
+    await syncPractice(owner, server.transport, NOW);
+    const [key] = Object.keys((await sealed()).clients);
+    if (!key) throw new Error('no client');
+    expect(await sealed()).toEqual({
+      ...emptyMonth('2026-12'),
+      clients: { [key]: { bank_reconciliation: 90 * MIN } },
+      contributors: 1,
+    });
+
+    // Names are sent for the clients the owner has named, whether or not there is time yet.
+    await setLabel(owner, 'xero.noTime', 'Quay Street Dental');
+    await syncPractice(owner, server.transport, NOW + HOUR);
+    const named = await sealed();
+    expect(Object.keys(named.clients)).toEqual([key]);
+    expect(Object.values(named.labels)).toEqual(['Quay Street Dental']);
   });
 
   it("shows the owner's client names on other Mirrors, after their own", async () => {

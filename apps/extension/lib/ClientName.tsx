@@ -1,0 +1,99 @@
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { clientRef } from './db.ts';
+import type { TodaySummary } from './summary.ts';
+
+/** Keeps a name for the client with this number. False if it was not kept. */
+export type NameClient = (client: number, name: string) => Promise<boolean>;
+
+/**
+ * The client being measured. Its number opens a box to name it. The box belongs to the client it
+ * was opened for: it stays while the page is between clients, and is put away while another one is
+ * shown, so a name is never given to the wrong client. It comes back with its text.
+ */
+export function ClientName({
+  current,
+  onName,
+}: {
+  current: TodaySummary['current'];
+  onName: NameClient;
+}) {
+  const [box, setBox] = useState<{ client: number; name: string } | null>(null);
+  const number = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  /** Where the keyboard goes once the change is drawn. Only a press moves it, never a refresh. */
+  const focusNext = useRef<'box' | 'number' | null>(null);
+  const shown = current?.clientRef ?? null;
+
+  useEffect(() => {
+    if (focusNext.current === 'box') input.current?.focus();
+    if (focusNext.current === 'number') number.current?.focus();
+    focusNext.current = null;
+  });
+
+  const open = (client: number, name: string) => {
+    focusNext.current = 'box';
+    setBox({ client, name });
+  };
+  const close = () => {
+    focusNext.current = 'number';
+    setBox(null);
+  };
+
+  if (box && (shown === null || shown === box.client)) {
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      const kept = await onName(box.client, box.name).catch(() => false);
+      if (kept) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      // While an input method is composing a word, Escape belongs to it.
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+      // Closes the box only, not the popup around it.
+      event.preventDefault();
+      close();
+    };
+    return (
+      <form className="now-client name-box" onSubmit={save} onKeyDown={onKeyDown}>
+        <input
+          ref={input}
+          aria-label={`Name for ${clientRef(box.client)}`}
+          placeholder="Client name"
+          // Kept from the browser's saved form entries and online spelling check.
+          autoComplete="off"
+          spellCheck={false}
+          value={box.name}
+          onChange={(event) => setBox({ ...box, name: event.target.value })}
+        />
+        <button type="submit" className="mark save">
+          Save
+        </button>
+        <button type="button" className="mark" onClick={close}>
+          Cancel
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <div className="now-client">
+      {!current ? (
+        <span className="client idle">—</span>
+      ) : current.clientName && current.clientRef !== null ? (
+        <>
+          <button
+            type="button"
+            ref={number}
+            className="client client-number"
+            title="Name this client"
+            onClick={() => open(current.clientRef as number, current.ownLabel ?? '')}
+          >
+            {current.clientName}
+          </button>
+          {current.clientLabel && <span className="client-label">{current.clientLabel}</span>}
+        </>
+      ) : (
+        <span className="client unplaced">Not placed · to check</span>
+      )}
+    </div>
+  );
+}

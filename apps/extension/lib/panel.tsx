@@ -11,6 +11,19 @@ import panelCss from './panel.css?inline';
 import themeCss from './theme.css?inline';
 
 const REFRESH_MS = 2000;
+/** Events made by typing, which the browser would pass on to the page around the panel. */
+const TYPING = [
+  'beforeinput',
+  'input',
+  'copy',
+  'cut',
+  'paste',
+  'compositionstart',
+  'compositionupdate',
+  'compositionend',
+];
+/** Events kept from the page before it can act: its shortcut keys, and dialogs that hold the keyboard. */
+const KEYS_AND_FOCUS = ['keydown', 'keypress', 'keyup', 'focusin', 'focusout'];
 
 /**
  * The typeface travels inside the script, so showing the panel loads nothing from the network and
@@ -51,6 +64,8 @@ function Panel({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<PanelState | null>(null);
 
   const refresh = useCallback(async () => {
+    // In a tab nobody is looking at, the client measured is another tab's.
+    if (document.hidden) return;
     const next = (await browser.runtime
       .sendMessage({ type: 'panel-state' } satisfies Message)
       .catch(() => null)) as PanelState | null;
@@ -84,6 +99,14 @@ function Panel({ onClose }: { onClose: () => void }) {
       }}
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
       onMark={(mark) => send({ type: 'mark-state', state: mark })}
+      onName={async (client, name) => {
+        const kept = await browser.runtime
+          .sendMessage({ type: 'name-client', client, name } satisfies Message)
+          .catch(() => false);
+        // Shown before the box closes, so the old name does not appear for a moment.
+        await refresh();
+        return kept === true;
+      }}
       onOpenDashboard={() => {
         send({ type: 'open-dashboard' });
         onClose();
@@ -108,12 +131,26 @@ function Panel({ onClose }: { onClose: () => void }) {
 export function createPanel() {
   let host: HTMLElement | null = null;
   let root: Root | null = null;
+  let inside: ShadowRoot | null = null;
 
   const outside = (event: Event) => {
     if (host && !event.composedPath().includes(host)) close();
   };
+  /**
+   * Keeps what is typed in the panel from the page. The page sees only that something happened in
+   * Mirror's element, not that it was a box to type in, so its shortcut keys would act on it and a
+   * dialog could take the keyboard back. A listener the page put on the window itself still hears.
+   */
+  const guard = (event: Event) => {
+    const other = event instanceof FocusEvent ? event.relatedTarget : null;
+    if (!host || (event.target !== host && other !== host)) return;
+    // Escape goes on, to close the box or the panel.
+    if (event instanceof KeyboardEvent && event.key === 'Escape') return;
+    event.stopImmediatePropagation();
+  };
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') close();
+    // In the box that names a client, Escape closes the box and leaves the panel.
+    if (event.key === 'Escape' && !inside?.activeElement?.closest('.name-box')) close();
   };
 
   function close() {
@@ -122,6 +159,8 @@ export function createPanel() {
     host.remove();
     host = null;
     root = null;
+    inside = null;
+    for (const type of KEYS_AND_FOCUS) window.removeEventListener(type, guard, true);
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   }
@@ -131,6 +170,12 @@ export function createPanel() {
     host = document.createElement('mirror-panel');
     host.style.all = 'initial';
     const shadow = host.attachShadow({ mode: 'closed' });
+    inside = shadow;
+    for (const type of KEYS_AND_FOCUS) window.addEventListener(type, guard, true);
+    // These reach the panel first, which needs them, and go no further. So does Escape in the box.
+    for (const type of [...TYPING, 'keydown']) {
+      host.addEventListener(type, (event) => event.stopPropagation());
+    }
     // A constructed stylesheet, which pages that forbid inline styles still allow.
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`${themeCss}\n${popupCss}\n${panelCss}`);

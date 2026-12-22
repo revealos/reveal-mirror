@@ -9,6 +9,7 @@ import {
   deleteEverything,
   deviceKey,
   ensureClient,
+  nameClient,
   observationsBetween,
   openMirrorDB,
   record,
@@ -129,6 +130,21 @@ describe('local database', () => {
     expect(clientRef(7)).toBe('Client 007');
   });
 
+  it('names a client by its number, and a blank name takes the name away', async () => {
+    const db = await freshDB();
+    await ensureClient(db, 'xero.a', 1);
+    await ensureClient(db, 'xero.b', 2);
+    expect(await nameClient(db, 2, ' Harbour Bakery ')).toBe(true);
+    expect((await db.get('clients', 'xero.b'))?.label).toBe('Harbour Bakery');
+    expect((await db.get('clients', 'xero.a'))?.label).toBeUndefined();
+    expect(await nameClient(db, 3, 'Nobody')).toBe(false);
+    // Kept whole, however long, as on the dashboard.
+    await nameClient(db, 2, 'x'.repeat(500));
+    expect((await db.get('clients', 'xero.b'))?.label).toHaveLength(500);
+    await nameClient(db, 2, ' ');
+    expect((await db.get('clients', 'xero.b'))?.label).toBeUndefined();
+  });
+
   it('deletes everything, including the device key', async () => {
     const db = await freshDB();
     await deviceKey(db);
@@ -201,8 +217,20 @@ describe('todaySummary', () => {
     const earlier = await todaySummary(db, s(590));
     expect(earlier.current).toMatchObject({
       clientName: 'Client 001',
+      clientRef: 1,
       clientLabel: 'Harbour Bakery',
+      ownLabel: 'Harbour Bakery',
       msOnClientToday: 590_000,
+    });
+    // The practice owner's name shows where the person gave none, and their own comes first.
+    const stored = await db.get('clients', client.orgKey);
+    if (!stored) throw new Error('no client');
+    await db.put('clients', { ...stored, sharedLabel: 'Harbour Bakery Ltd' });
+    expect((await todaySummary(db, s(590))).current?.clientLabel).toBe('Harbour Bakery');
+    await nameClient(db, 1, '');
+    expect((await todaySummary(db, s(590))).current).toMatchObject({
+      clientLabel: 'Harbour Bakery Ltd',
+      ownLabel: null,
     });
   });
 

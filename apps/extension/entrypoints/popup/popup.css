@@ -121,6 +121,59 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Opens the box that names the client, so it is underlined like the card's other actions. */
+.client-number {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.client-number:focus-visible {
+  border-radius: 4px;
+  outline: 1px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.name-box {
+  margin-top: 10px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  font: 500 12px / 1.3 var(--sans);
+}
+
+.name-box input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: 500 13px / 1 var(--sans);
+}
+
+.name-box input::placeholder {
+  color: var(--dark-mute);
+  opacity: 1;
+}
+
+.name-box input:focus {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 1px;
+}
+
+.name-box .save {
+  color: #fff;
+}
+
 .client.unplaced {
   color: var(--amber-on-dark);
 }
@@ -139,6 +192,10 @@ body {
   display: flex;
   align-items: baseline;
   gap: 7px;
+}
+
+.name-box + .now-time {
+  margin-top: 12px;
 }
 
 .now-time .big {
