@@ -6,6 +6,7 @@ import '../../lib/pages.css';
 import { zoneFormat, zoneParts } from '@mirror/core';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { anyAppAllowed } from '../../lib/apps.ts';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addFact,
@@ -13,6 +14,7 @@ import {
   dismiss,
   firstRecordedAt,
   type MirrorDB,
+  observationReader,
   openMirrorDB,
   setFee,
   setLabel,
@@ -53,6 +55,7 @@ import {
   type Report,
   reportCsv,
 } from '../../lib/report.ts';
+import { selectAll } from '../../lib/select-all.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
 import { Costs } from './Costs.tsx';
 import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
@@ -150,6 +153,7 @@ function KpiStrip({
                 <input
                   // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
                   autoFocus
+                  onFocus={selectAll}
                   inputMode="decimal"
                   aria-label="Hours you usually work in a week"
                   value={hours.draft}
@@ -214,6 +218,7 @@ function KpiStrip({
                 <input
                   // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
                   autoFocus
+                  onFocus={selectAll}
                   inputMode="decimal"
                   aria-label="Target per hour in pounds"
                   value={target.draft}
@@ -390,6 +395,7 @@ function ClientCell({
         <input
           // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
           autoFocus
+          onFocus={selectAll}
           className="cell-input"
           aria-label={`Name for ${row.name}, ${row.nameShared ? 'shared with your practice' : 'kept on this computer'}`}
           placeholder="Your name for this client"
@@ -436,6 +442,7 @@ function FeeCell({
         <input
           // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
           autoFocus
+          onFocus={selectAll}
           className="cell-input money"
           inputMode="decimal"
           aria-label={`Monthly fee for ${row.name} in pounds`}
@@ -710,6 +717,9 @@ function Dashboard() {
   const [report, setReport] = useState<Report | null>(null);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const paused = pausedUntil !== null;
+  // Whether any application is allowed; null until known.
+  const [setUp, setSetUp] = useState<boolean | null>(null);
+  const measuring = !paused && setUp === true;
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportNames, setExportNames] = useState(false);
@@ -720,29 +730,40 @@ function Dashboard() {
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const [read] = useState(observationReader);
   const db = useCallback(async () => {
     dbRef.current ??= await openMirrorDB();
     return dbRef.current;
   }, []);
 
+  // Counts refreshes, so that one overtaken by a later one does not put its month back.
+  const turn = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    const [stored, allowed] = await Promise.all([
+      browser.storage.local.get(PAUSED),
+      anyAppAllowed(),
+    ]);
+    setPausedUntil(resumesAt(stored[PAUSED], Date.now()));
+    setSetUp(allowed);
     const d = await db();
     const now = Date.now();
-    const shown = await buildReport(d, month, now);
+    const shown = await buildReport(d, month, now, read);
+    if (mine !== turn.current) return;
     setReport(shown);
-    setPrevious(
-      shown.current ? null : await buildReport(d, monthStart(month, -1, shown.zone), now),
-    );
-    setPausedUntil(resumesAt((await browser.storage.local.get(PAUSED))[PAUSED], Date.now()));
-  }, [db, month]);
+    const before = shown.current
+      ? null
+      : await buildReport(d, monthStart(month, -1, shown.zone), now, read);
+    if (mine === turn.current) setPrevious(before);
+  }, [db, month, read]);
 
   // Decide once per visit which invitation, if any, to show, and remember that it was shown.
   useEffect(() => {
     (async () => {
       const d = await db();
       const now = Date.now();
-      const thisMonth = await buildReport(d, now, now);
-      const lastMonth = await buildReport(d, monthStart(now, -1, thisMonth.zone), now);
+      const thisMonth = await buildReport(d, now, now, read);
+      const lastMonth = await buildReport(d, monthStart(now, -1, thisMonth.zone), now, read);
       const ready = findingsReady(thisMonth) || findingsReady(lastMonth);
       const first = await firstRecordedAt(d);
       const facts: VisitFacts = {
@@ -766,7 +787,7 @@ function Dashboard() {
         bandJustHidden: false,
       });
     })();
-  }, [db]);
+  }, [db, read]);
 
   const updateVisit = (change: (v: Visit) => Visit) =>
     setVisit((current) => {
@@ -781,8 +802,15 @@ function Dashboard() {
     const timer = setInterval(refresh, REFRESH_MS);
     const onVisible = () => document.visibilityState === 'visible' && refresh();
     document.addEventListener('visibilitychange', onVisible);
+    // A pause may start or end anywhere, and takes a moment when the worker has to wake first.
+    const onStored = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      const change = changes[PAUSED];
+      if (area === 'local' && change) setPausedUntil(resumesAt(change.newValue, Date.now()));
+    };
+    browser.storage.onChanged.addListener(onStored);
     return () => {
       clearInterval(timer);
+      browser.storage.onChanged.removeListener(onStored);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refresh]);
@@ -811,24 +839,34 @@ function Dashboard() {
       >
         <span
           className="label status"
-          style={{ color: paused ? 'var(--mute)' : 'var(--green-dark)' }}
+          style={{ color: measuring ? 'var(--green-dark)' : 'var(--mute)' }}
         >
-          <LiveMark on={!paused} colour={paused ? 'var(--mute-2)' : 'var(--green)'} />
-          {pausedUntil !== null ? pausedLine(pausedUntil) : 'Measuring'}
+          <LiveMark on={measuring} colour={measuring ? 'var(--green)' : 'var(--mute-2)'} />
+          {pausedUntil !== null
+            ? pausedLine(pausedUntil)
+            : setUp === false
+              ? 'Not set up'
+              : measuring && 'Measuring'}
         </span>
         <a className="small-button" href={pageUrl('week')}>
           Your week
         </a>
-        <button
-          type="button"
-          className="small-button"
-          onClick={async () => {
-            await send({ type: paused ? 'resume' : 'pause' });
-            setTimeout(refresh, 300);
-          }}
-        >
-          {paused ? 'Resume' : 'Pause'}
-        </button>
+        {setUp === false ? (
+          <a className="small-button" href={pageUrl('welcome')}>
+            Set up Mirror
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="small-button"
+            onClick={async () => {
+              await send({ type: paused ? 'resume' : 'pause' });
+              setTimeout(refresh, 300);
+            }}
+          >
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+        )}
       </PageHeader>
 
       {report && (

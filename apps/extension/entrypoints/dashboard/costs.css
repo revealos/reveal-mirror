@@ -2,6 +2,14 @@
   margin-top: 24px;
 }
 
+/* In a narrow window the table scrolls by itself, not the whole page. The padding leaves room for
+   the outline of what has the focus. */
+.cost-scroll {
+  overflow-x: auto;
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+}
+
 .cost-panel .row-toggle {
   padding: 0;
   border: 0;
@@ -39,7 +47,18 @@
 
 .cost-panel .labour-edit input {
   width: 72px;
+  margin-left: 2px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #c8c7c0;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
   font: inherit;
+}
+
+.cost-panel .labour-edit input:focus-visible {
+  outline-offset: 0;
 }
 
 .cost-panel .cost-detail-row > td {

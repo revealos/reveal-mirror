@@ -54,14 +54,12 @@ Mirror runs in Chrome and Microsoft Edge, version 120 or later.
 - Smart mode's model ships inside Mirror and runs on your computer.
 - You can pause, correct, export and delete.
 
-Mirror sends something in three cases only:
+Mirror sends something in two cases only:
 
 - **You press Send** on a form to contact Reveal. The form has none of your figures in it.
 - **Your practice's owner starts a practice total.** Once a day each Mirror in the practice adds its
   client time to a total, with the owner's names for clients. It is encrypted so that Reveal cannot
   open it.
-- **The owner also chooses to share hours with Reveal.** Once a month the practice's hours per
-  activity are sent, with no clients or people in them. This is off unless the owner switches it on.
 
 The [privacy model](docs/PRIVACY-MODEL.md) sets out exactly what is read, stored and sent. Checks on
 every change compare the permissions Mirror asks for, and the addresses it can contact, with an
@@ -73,7 +71,7 @@ approved list.
 | --- | --- |
 | `apps/extension` | The extension: what it observes, stores and shows. |
 | `packages/core` | Measurement, classification and calculation, with no browser code. |
-| `apps/requests` | The server that receives forms, practice totals and shared hours. |
+| `apps/requests` | The server that receives forms and practice totals. |
 
 ```
 Supported accounting applications

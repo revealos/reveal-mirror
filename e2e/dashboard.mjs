@@ -171,6 +171,20 @@ try {
 
   step('empty dashboard');
   assert.match(await page.$eval('.panel .empty', (e) => e.textContent), /Months appear here/);
+  await page.waitForFunction(() => document.querySelector('.status')?.textContent === 'Measuring');
+
+  step('pausing and resuming');
+  const press = (label) =>
+    page.evaluate(
+      (l) => [...document.querySelectorAll('.top button')].find((b) => b.textContent === l).click(),
+      label,
+    );
+  await press('Pause');
+  await page.waitForFunction(() =>
+    /^Paused/.test(document.querySelector('.status')?.textContent ?? ''),
+  );
+  await press('Resume');
+  await page.waitForFunction(() => document.querySelector('.status')?.textContent === 'Measuring');
 
   step('loading six months of sample activity');
   const data = sample(Date.now());
@@ -221,6 +235,14 @@ try {
   await page.keyboard.type('350');
   await page.keyboard.press('Enter');
   await page.waitForFunction((n) => document.querySelectorAll('.add-fee').length < n, {}, before);
+
+  step('changing a fee: typing replaces the old one');
+  await page.click('[aria-label^="Change monthly fee"]');
+  await page.waitForSelector('.cell-input.money');
+  await page.keyboard.type('265');
+  assert.equal(await page.$eval('.cell-input.money', (e) => e.value), '265');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.cell-input.money'));
 
   step('placing time to check');
   const toCheck = await text('.kpi:nth-child(4) .value');
@@ -294,6 +316,21 @@ try {
     costed,
   );
   step(`margin ${await margin()}`);
+
+  step('a narrow window');
+  for (const width of [700, 520, 390]) {
+    await page.setViewport({ width, height: 860, deviceScaleFactor: 1 });
+    const wide = await page.evaluate(() =>
+      document.documentElement.scrollWidth <= innerWidth
+        ? []
+        : [...document.querySelectorAll('.page *')]
+            .filter((e) => !e.closest('.cost-scroll'))
+            .filter((e) => e.getBoundingClientRect().right > innerWidth)
+            .map((e) => `${e.tagName}.${e.className} "${e.textContent.slice(0, 30)}"`),
+    );
+    assert.deepEqual(wide, [], `the page scrolls sideways at ${width}px`);
+  }
+  await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await page.screenshot({ path: join(artifacts, 'costs.png'), fullPage: true });
 
   step('choosing whether the spreadsheet carries names');

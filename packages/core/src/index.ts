@@ -51,7 +51,6 @@ export {
   shapeTokens,
 } from './pagemap.ts';
 export {
-  activityHours,
   addDifference,
   addMark,
   type ClientTotals,

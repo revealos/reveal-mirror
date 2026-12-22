@@ -2,6 +2,7 @@ import { Fragment, type KeyboardEvent, useState } from 'react';
 import { activityLabel, SOURCE_LABELS } from '../../lib/activities.ts';
 import { percent } from '../../lib/economics.ts';
 import { type ClientRow, pounds, type Report } from '../../lib/report.ts';
+import { selectAll } from '../../lib/select-all.ts';
 import { minutes } from '../../lib/summary.ts';
 
 /** "£100" or "−£50". */
@@ -32,11 +33,12 @@ function LabourSetting({
   };
   if (editing) {
     return (
-      <label className="labour-edit">
+      <label className="end labour-edit">
         An hour of staff time costs £{' '}
         <input
           // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
           autoFocus
+          onFocus={selectAll}
           inputMode="decimal"
           aria-label="Staff cost per hour in pounds"
           value={draft}
@@ -158,88 +160,90 @@ export function Costs({
         <span className="meta">open a client to see what took the time</span>
         <LabourSetting report={report} onLabour={onLabour} />
       </div>
-      <table className="table cost-table">
-        <thead>
-          <tr>
-            <th scope="col">Client</th>
-            <th scope="col" className="num">
-              Fee used
-            </th>
-            <th scope="col" className="num">
-              Hours
-            </th>
-            <th scope="col" className="num">
-              Per hour
-            </th>
-            <th scope="col" className="num">
-              Labour
-            </th>
-            <th scope="col" className="num">
-              Fee less labour
-            </th>
-            <th scope="col" className="num">
-              Margin
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const e = row.economics;
-            const gap = marginGap(row, report);
-            const expanded = open === row.orgKey;
-            const negative = (e.feeLessLabourPence ?? 0) < 0;
-            return (
-              <Fragment key={row.orgKey}>
-                <tr>
-                  <th scope="row">
-                    <button
-                      type="button"
-                      className="row-toggle"
-                      aria-expanded={expanded}
-                      onClick={() => setOpen(expanded ? null : row.orgKey)}
-                    >
-                      {row.label ? `${row.name} · ${row.label}` : row.name}
-                    </button>
-                    <div className="client-sub">
-                      {row.sole ? 'Only you work on it' : 'Recorded on this device'}
-                    </div>
-                  </th>
-                  <td className="num">
-                    {row.feeUsedPence === null ? '—' : pounds(row.feeUsedPence)}
-                  </td>
-                  <td className="num">{minutes(row.ms)}</td>
-                  <td className="num">
-                    {row.perHourPence === null ? '—' : pounds(row.perHourPence)}
-                  </td>
-                  <td className="num">{e.labourPence === null ? '—' : pounds(e.labourPence)}</td>
-                  <td className={`num${negative ? ' negative' : ''}`}>
-                    {e.feeLessLabourPence === null ? '—' : signed(e.feeLessLabourPence)}
-                  </td>
-                  <td className={`num${negative ? ' negative' : ''}`}>
-                    {gap === null && e.margin !== null ? (
-                      percent(e.margin)
-                    ) : (
-                      <span className="unavailable">{gap ?? '—'}</span>
-                    )}
-                  </td>
-                </tr>
-                {expanded && (
-                  <tr className="cost-detail-row">
-                    <td colSpan={7}>
-                      <Detail
-                        row={row}
-                        report={report}
-                        month={month}
-                        onSole={(sole) => onSole(row.orgKey, sole)}
-                      />
+      <div className="cost-scroll">
+        <table className="table cost-table">
+          <thead>
+            <tr>
+              <th scope="col">Client</th>
+              <th scope="col" className="num">
+                Fee used
+              </th>
+              <th scope="col" className="num">
+                Hours
+              </th>
+              <th scope="col" className="num">
+                Per hour
+              </th>
+              <th scope="col" className="num">
+                Labour
+              </th>
+              <th scope="col" className="num">
+                Fee less labour
+              </th>
+              <th scope="col" className="num">
+                Margin
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const e = row.economics;
+              const gap = marginGap(row, report);
+              const expanded = open === row.orgKey;
+              const negative = (e.feeLessLabourPence ?? 0) < 0;
+              return (
+                <Fragment key={row.orgKey}>
+                  <tr>
+                    <th scope="row">
+                      <button
+                        type="button"
+                        className="row-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => setOpen(expanded ? null : row.orgKey)}
+                      >
+                        {row.label ? `${row.name} · ${row.label}` : row.name}
+                      </button>
+                      <div className="client-sub">
+                        {row.sole ? 'Only you work on it' : 'Recorded on this device'}
+                      </div>
+                    </th>
+                    <td className="num">
+                      {row.feeUsedPence === null ? '—' : pounds(row.feeUsedPence)}
+                    </td>
+                    <td className="num">{minutes(row.ms)}</td>
+                    <td className="num">
+                      {row.perHourPence === null ? '—' : pounds(row.perHourPence)}
+                    </td>
+                    <td className="num">{e.labourPence === null ? '—' : pounds(e.labourPence)}</td>
+                    <td className={`num${negative ? ' negative' : ''}`}>
+                      {e.feeLessLabourPence === null ? '—' : signed(e.feeLessLabourPence)}
+                    </td>
+                    <td className={`num${negative ? ' negative' : ''}`}>
+                      {gap === null && e.margin !== null ? (
+                        percent(e.margin)
+                      ) : (
+                        <span className="unavailable">{gap ?? '—'}</span>
+                      )}
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                  {expanded && (
+                    <tr className="cost-detail-row">
+                      <td colSpan={7}>
+                        <Detail
+                          row={row}
+                          report={report}
+                          month={month}
+                          onSole={(sole) => onSole(row.orgKey, sole)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <p className="table-note">
         Labour is hours × the cost of an hour of staff time. Fee less labour and margin show only
         for clients you say only you work on, since time on other devices is not here.

@@ -54,9 +54,9 @@ function AboutReveal() {
             Mirror is free, open source and stays useful whether or not you ever use Reveal.
           </div>
           <div>
-            <strong>Reveal can’t read your clients’ figures</strong>A practice’s owner can choose to
-            share total hours per activity, with no clients or people. Starting with Reveal starts
-            from nothing.
+            <strong>Reveal can’t read your clients’ figures</strong>
+            If your practice keeps a total, it is sealed before it is sent, and only the practice
+            can open it. Starting with Reveal starts from nothing.
           </div>
           <div>
             <strong>Made by the same team</strong>

@@ -121,6 +121,17 @@ step('as installed, with nothing allowed');
     await own.goto(`chrome-extension://${id}/help.html`);
     const held = await own.evaluate(async () => (await chrome.permissions.getAll()).origins);
     check(held.length === 0, `installed with access to ${held.length} sites`);
+    const dashboard = await browser.newPage();
+    await dashboard.goto(`chrome-extension://${id}/dashboard.html`);
+    const says = await dashboard
+      .waitForFunction(() => document.querySelector('.status')?.textContent, { timeout: 8000 })
+      .then((h) => h.jsonValue());
+    check(says === 'Not set up', `with nothing allowed the dashboard says "${says}"`);
+    check(
+      await dashboard.$('.top a[href$="/welcome.html"]'),
+      'with nothing allowed the dashboard does not offer to set Mirror up',
+    );
+    await dashboard.close();
     for (const app of APPS) {
       const before = await clients(own);
       const tab = await browser.newPage();
