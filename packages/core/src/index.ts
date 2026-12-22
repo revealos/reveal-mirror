@@ -33,7 +33,9 @@ export type {
   WorkLine,
 } from './corrections.ts';
 export {
+  correctedIntervals,
   correctedWork,
+  correctionsIn,
   isCorrection,
   liveCorrections,
   NAMED_ACTIVITIES,
@@ -144,7 +146,7 @@ export type {
   WorkflowId,
 } from './types.ts';
 export { RECORD_VERSION } from './types.ts';
-export { VISIT_GAP_MS, visitsIn } from './visits.ts';
+export { VISIT_GAP_MS, VISIT_MIN_MS, visitsIn } from './visits.ts';
 export type {
   DismissFact,
   Episode,

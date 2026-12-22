@@ -2,9 +2,10 @@ import {
   applyResolutions,
   buildIntervals,
   type Correction,
+  correctedIntervals,
   correctedWork,
+  correctionsIn,
   daysIn,
-  isCorrection,
   type Observation,
   type ReasonFact,
   VISIT_GAP_MS,
@@ -175,7 +176,7 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
     (await db.getAll('clients')).map((c) => [c.orgKey, c]),
   );
   const allBudgets = new Map((await budgets(db)).map((b) => [b.orgKey, b]));
-  const visits = visitsIn(intervals, from, to);
+  const visits = visitsIn(correctedIntervals(intervals, facts, zone, { sittings: true }), from, to);
 
   const empty = () => days.map(() => 0);
   const clients = new Map<string, WeekClient>();
@@ -238,12 +239,7 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
   }
 
   const firstDay = from;
-  const withdrawn = new Set(
-    facts.filter(isCorrection).flatMap((f) => (f.kind === 'withdraw' ? [f.target] : [])),
-  );
-  const changes = facts
-    .filter(isCorrection)
-    .filter((f) => f.kind !== 'withdraw' && !withdrawn.has(f.id))
+  const changes = correctionsIn(facts, zone)
     .filter((f) => {
       const day =
         f.kind === 'split' || f.kind === 'reassign' || f.kind === 'exclude'
@@ -292,10 +288,28 @@ export function isoDay(day: number, zone: string): string {
   return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
 
+/**
+ * Whole minutes for each line that add up to the whole minutes of all of them: the lines closest to
+ * the next minute are the ones rounded up.
+ */
+function wholeMinutes(lines: readonly WorkLine[]): Map<WorkLine, number> {
+  const out = new Map(lines.map((l) => [l, Math.floor(l.ms / MIN)]));
+  const total = Math.round(lines.reduce((s, l) => s + l.ms, 0) / MIN);
+  const short = total - [...out.values()].reduce((s, m) => s + m, 0);
+  const nearest = [...lines].sort((a, b) => (b.ms % MIN) - (a.ms % MIN));
+  for (const l of nearest.slice(0, short)) out.set(l, (out.get(l) ?? 0) + 1);
+  return out;
+}
+
 /** One row per day, client, task and activity, for a timesheet. Names only when asked for. */
 export function timesheetCsv(week: WeekReport, withNames: boolean): string {
   const header = ['Date', 'Client', ...(withNames ? ['Name'] : []), 'Task', 'Activity'];
   const rows: (string | number | null)[][] = [[...header, 'Hours', 'Minutes', 'Source']];
+  const whole = wholeMinutes([
+    ...week.clients.flatMap((c) => c.lines),
+    ...week.internal.lines,
+    ...week.toCheck.lines,
+  ]);
   const add = (who: string, label: string | null, lines: WorkLine[]) => {
     for (const l of [...lines].sort((a, b) => a.day - b.day)) {
       rows.push([
@@ -304,8 +318,8 @@ export function timesheetCsv(week: WeekReport, withNames: boolean): string {
         ...(withNames ? [label] : []),
         WORKFLOW_LABELS[l.workflow] ?? l.workflow,
         activityLabel(l.activity),
-        (Math.round(l.ms / MIN) / 60).toFixed(2),
-        Math.round(l.ms / MIN),
+        ((whole.get(l) ?? 0) / 60).toFixed(2),
+        whole.get(l) ?? 0,
         SOURCE_LABELS[l.source],
       ]);
     }
@@ -319,4 +333,10 @@ export function timesheetCsv(week: WeekReport, withNames: boolean): string {
 /** Monday of the last complete week before `now`. */
 export function lastCompleteWeek(now: number, zone: string): number {
   return weekStart(now, zone, -1);
+}
+
+/** The week to open on: the last complete one, or this one when nothing was recorded in that. */
+export async function weekToShow(db: MirrorDB, now: number, zone: string): Promise<number> {
+  const last = lastCompleteWeek(now, zone);
+  return (await buildWeek(db, last, now)).ms > 0 ? last : weekStart(now, zone);
 }

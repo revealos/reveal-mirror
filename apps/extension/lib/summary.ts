@@ -6,8 +6,8 @@ import {
   type Interval,
   type JobState,
   PROVIDERS,
-  rollup,
   type StateFact,
+  type WorkLine,
   weekStart,
 } from '@mirror/core';
 import {
@@ -49,6 +49,25 @@ export interface TodaySummary {
     /** The state the person last gave this client's task, while it still applies. */
     state: JobState | null;
   } | null;
+}
+
+/** Totals of corrected lines: the one sum behind the panel, the dashboard and the report. */
+export function totalsOf(lines: readonly WorkLine[]) {
+  const sum = (of: (l: WorkLine) => boolean) =>
+    lines.reduce((ms, l) => (of(l) ? ms + l.ms : ms), 0);
+  const internal = (l: WorkLine) => l.orgKey === null && l.source === 'manual';
+  const byClient = new Map<string, number>();
+  for (const l of lines) {
+    if (l.orgKey !== null) byClient.set(l.orgKey, (byClient.get(l.orgKey) ?? 0) + l.ms);
+  }
+  return {
+    activeMs: sum(() => true),
+    placedMs: sum((l) => l.orgKey !== null),
+    toCheckMs: sum((l) => l.orgKey === null && !internal(l)),
+    manualMs: sum((l) => l.source === 'manual'),
+    internalMs: sum(internal),
+    byClient,
+  };
 }
 
 /** Time from Monday until now, with corrections applied. */
@@ -123,7 +142,8 @@ export async function currentWork(
 export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySummary> {
   const from = await startOfDay(db, now);
   const intervals = await intervalsFor(db, from, now);
-  const r = rollup(intervals, from, now);
+  const { lines } = correctedWork(intervals, await allFacts(db), from, now, await practiceZone(db));
+  const r = totalsOf(lines);
   const clients = new Map<string, ClientRecord>(
     (await db.getAll('clients')).map((c) => [c.orgKey, c]),
   );
@@ -203,8 +223,9 @@ export function durationParts(ms: number): DurationPart[] {
   ];
 }
 
-/** "2h 30m", "45m", "0m": whole minutes, for figures where seconds mean nothing. */
+/** "2h 30m", "45m", "<1m", "0m": whole minutes, for figures where seconds mean nothing. */
 export function minutes(ms: number): string {
+  if (ms > 0 && ms < 30_000) return '<1m';
   const m = Math.round(Math.max(0, ms) / 60_000);
   if (m < 60) return `${m}m`;
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;

@@ -11,7 +11,7 @@ import {
   setBudget,
   setLabel,
 } from './db.ts';
-import { buildWeek, lastCompleteWeek, minutes, timesheetCsv } from './week.ts';
+import { buildWeek, lastCompleteWeek, minutes, timesheetCsv, weekToShow } from './week.ts';
 
 let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-week-${++n}`);
@@ -54,7 +54,7 @@ async function log(db: MirrorDB, ...sessions: Observation[][]) {
 let id = 0;
 type Without<T> = T extends Correction ? Omit<T, 'id' | 'ts'> : never;
 const correction = (c: Without<Correction>): Correction =>
-  ({ ...c, id: `c${++id}`, ts: 1_000 + id }) as Correction;
+  ({ ...c, id: `c${++id}`, ts: at(7, 0) + id }) as Correction;
 
 /** The worked example: Alder 165 minutes against 120, Birch 75 against 90, Cedar 35 with none. */
 async function fixture() {
@@ -201,7 +201,33 @@ describe('buildWeek', () => {
     );
   });
 
+  it('gives a timesheet whose minutes add up to the week', async () => {
+    const db = await freshDB();
+    for (const key of ['alder', 'birch', 'cedar']) await ensureClient(db, key, MON);
+    // Three pieces of 10 minutes 25 seconds: 31 minutes in all, not 30.
+    for (const [k, key] of ['alder', 'birch', 'cedar'].entries()) {
+      const start = at(0, 9 + k);
+      await log(db, session(start, 10, key).slice(0, -1), [
+        { kind: 'checkpoint', ts: start + 10 * MIN + 25_000 },
+        { kind: 'lifecycle', ts: start + 10 * MIN + 25_000, event: 'sw-start' },
+      ]);
+    }
+    const w = await buildWeek(db, MON, LATER);
+    const rows = timesheetCsv(w, false).trim().split('\r\n').slice(1);
+    const total = rows.reduce((sum, row) => sum + Number(row.split(',').at(-2)), 0);
+    expect(total).toBe(Math.round(w.ms / MIN));
+    expect(total).toBe(31);
+  });
+
+  it('opens on the last complete week, or this one when that has nothing in it', async () => {
+    const zone = LONDON;
+    const inWeek = at(2, 12);
+    expect(await weekToShow(await fixture(), at(9, 12), zone)).toBe(MON);
+    expect(await weekToShow(await fixture(), inWeek, zone)).toBe(MON);
+  });
+
   it('formats whole minutes', () => {
+    expect(minutes(12_000)).toBe('<1m');
     expect(minutes(0)).toBe('0m');
     expect(minutes(45 * MIN)).toBe('45m');
     expect(minutes(150 * MIN)).toBe('2h 30m');

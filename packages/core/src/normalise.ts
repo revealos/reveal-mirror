@@ -12,6 +12,7 @@ function body(i: Interval): Body {
     workflow: i.workflow,
     attribution: i.attribution,
     taskSource: i.taskSource,
+    ...(i.placedAt === undefined ? {} : { placedAt: i.placedAt }),
   };
 }
 
@@ -21,7 +22,8 @@ function sameBody(a: Body, b: Body): boolean {
     a.orgKey === b.orgKey &&
     a.workflow === b.workflow &&
     a.attribution === b.attribution &&
-    a.taskSource === b.taskSource
+    a.taskSource === b.taskSource &&
+    a.placedAt === b.placedAt
   );
 }
 
@@ -42,6 +44,16 @@ function tieBreak(a: Interval, b: Interval): number {
  */
 export function normalise(intervals: readonly Interval[]): Interval[] {
   const valid = intervals.filter((i) => i.end > i.start);
+  // Already in order without overlaps, as every timeline is: only touching pieces need joining.
+  if (valid.every((i, k) => k === 0 || i.start >= (valid[k - 1] as Interval).end)) {
+    const joined: Interval[] = [];
+    for (const i of valid) {
+      const last = joined[joined.length - 1];
+      if (last && last.end === i.start && sameBody(last, i)) last.end = i.end;
+      else joined.push({ id: intervalId(i.start), start: i.start, end: i.end, ...body(i) });
+    }
+    return joined;
+  }
   const bounds = [...new Set(valid.flatMap((i) => [i.start, i.end]))].sort((a, b) => a - b);
   const out: Interval[] = [];
 
@@ -87,7 +99,14 @@ export function applyResolutions(
         continue;
       }
       if (i.start < from) next.push({ ...i, end: from });
-      next.push({ ...i, start: from, end: to, orgKey: r.orgKey, attribution: 'confirmed' });
+      next.push({
+        ...i,
+        start: from,
+        end: to,
+        orgKey: r.orgKey,
+        attribution: 'confirmed',
+        ...(r.ts === undefined ? {} : { placedAt: r.ts }),
+      });
       if (to < i.end) next.push({ ...i, start: to });
     }
     current = next;

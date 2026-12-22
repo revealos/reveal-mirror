@@ -9,6 +9,7 @@ import {
   applyResolutions,
   buildIntervals,
   type ClientTotals,
+  correctedIntervals,
   correctedWork,
   difference,
   emptyMonth,
@@ -219,10 +220,11 @@ async function work(db: MirrorDB, from: number, to: number, now: number, zone: s
   );
   if (now < to) observations.push({ kind: 'checkpoint', ts: now });
   const intervals = applyResolutions(buildIntervals(observations), await db.getAll('resolutions'));
-  const corrected = correctedWork(intervals, await allFacts(db), from, end, zone);
+  const facts = await allFacts(db);
+  const corrected = correctedWork(intervals, facts, from, end, zone);
   return {
     lines: corrected.lines,
-    visits: visitsIn(intervals, from, end),
+    visits: visitsIn(correctedIntervals(intervals, facts, zone, { sittings: true }), from, end),
     reasons: corrected.reasons,
   };
 }

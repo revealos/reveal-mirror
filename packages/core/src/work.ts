@@ -126,9 +126,12 @@ export interface Episode {
 const placed = (i: Interval): i is Interval & { orgKey: string } =>
   (i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey !== null;
 
+/** Time on a task this soon after it was marked done is finishing it, not starting again. */
+export const DONE_GRACE_MS = 60_000;
+
 /**
  * Groups placed time into episodes per client and task. An episode ends at a long pause, or when
- * the person marked it done: the next activity on that task starts a new one. Gaps inside an
+ * the person marked it done: activity on that task beyond DONE_GRACE_MS starts a new one. Gaps inside an
  * episode are not waiting time; Mirror does not know why work paused unless the person says.
  */
 export function episodes(
@@ -167,7 +170,13 @@ export function episodes(
       const open = current as (Episode & { providerSet: Set<ProviderId> }) | null;
       const doneBetween =
         open !== null &&
-        states.some((s) => s.state === 'done' && s.ts >= open.start && s.ts <= i.start);
+        states.some(
+          (s) =>
+            s.state === 'done' &&
+            s.ts >= open.start &&
+            s.ts <= i.start &&
+            i.end > s.ts + DONE_GRACE_MS,
+        );
       if (open && (i.start - open.end > options.episodeGapMs || doneBetween)) close();
       const cur = current as (Episode & { providerSet: Set<ProviderId> }) | null;
       if (!cur) {

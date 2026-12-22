@@ -1,4 +1,4 @@
-import { dayStart } from './calendar.ts';
+import { addDays, dayStart, zoneTime } from './calendar.ts';
 import { workCells } from './ledger.ts';
 import { normalise } from './normalise.ts';
 import type { Interval, Timestamp, WorkflowId } from './types.ts';
@@ -58,7 +58,7 @@ export interface SplitFact extends Base {
   ms: number;
 }
 
-/** Moves a whole cell to another client or task. */
+/** Moves a whole cell, as it stood when the correction was made, to another client or task. */
 export interface ReassignFact extends Base {
   kind: 'reassign';
   cell: CellRef;
@@ -66,7 +66,7 @@ export interface ReassignFact extends Base {
   workflow: WorkflowId;
 }
 
-/** Leaves time out of every figure: the whole cell, or `ms` of it. */
+/** Leaves time out of every figure: the whole cell as it stood, or `ms` of it. */
 export interface ExcludeFact extends Base {
   kind: 'exclude';
   cell: CellRef;
@@ -119,6 +119,48 @@ export function liveCorrections(facts: readonly { kind: string }[]): Correction[
     .sort((a, b) => a.ts - b.ts);
 }
 
+/**
+ * The day a correction is about, in `zone`. Days are kept as their first moment, which is another
+ * moment, but the same date, once the practice's time zone is changed.
+ */
+function correctionDay(day: Timestamp, zone: string): Timestamp {
+  if (dayStart(day, zone) === day) return day;
+  // Midnight falls up to 14 hours before midnight UTC of the same date, or up to 10 after it. The
+  // few zones further west share their midnights with the date before in zones far to the east.
+  const date = new Date(day + 14 * 3_600_000 - 60_000);
+  return zoneTime(zone, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+/** Corrections still in force, oldest first, with their days in `zone`. */
+export function correctionsIn(facts: readonly { kind: string }[], zone: string): Correction[] {
+  return liveCorrections(facts).map((c) => dated(c, zone));
+}
+
+function dated(c: Correction, zone: string): Correction {
+  if ('cell' in c) return { ...c, cell: { ...c.cell, day: correctionDay(c.cell.day, zone) } };
+  return 'day' in c ? { ...c, day: correctionDay(c.day, zone) } : c;
+}
+
+/** A correction, with when it was undone if it was. */
+interface Step {
+  c: Correction;
+  undone: Timestamp | undefined;
+}
+
+/** Every correction made, oldest first, those since undone included. */
+function steps(facts: readonly { kind: string }[], zone: string): Step[] {
+  const undone = new Map<string, Timestamp>();
+  for (const f of facts.filter(isCorrection)) {
+    if (f.kind !== 'withdraw') continue;
+    undone.set(f.target, Math.min(f.ts, undone.get(f.target) ?? f.ts));
+  }
+  return facts
+    .filter(isCorrection)
+    .filter((c) => c.kind !== 'withdraw')
+    .sort((a, b) => a.ts - b.ts)
+    .map((c) => ({ c: dated(c, zone), undone: undone.get(c.id) }));
+}
+
 /** Where a line of time came from. */
 export type LineSource = 'recorded' | 'allocated' | 'manual';
 
@@ -159,14 +201,219 @@ function cut(intervals: readonly Interval[], spans: readonly [number, number][])
   return current;
 }
 
-const sameCell = (line: CellRef, cell: CellRef) =>
-  line.day === cell.day && line.orgKey === cell.orgKey && line.workflow === cell.workflow;
+/** Offline work given a start time, which takes the place of anything recorded in its span. */
+const timedSpans = (live: readonly Correction[]) =>
+  live.flatMap((c): [number, number][] =>
+    c.kind === 'manual' && c.start !== null && c.ms > 0 ? [[c.start, c.start + c.ms]] : [],
+  );
+
+const placedWith = (i: Interval) =>
+  i.attribution === 'observed' || i.attribution === 'confirmed' ? i.orgKey : null;
+
+type CellStep = Step & { c: SplitFact | ReassignFact | ExcludeFact };
+
+/** A stretch of recorded time within one day, and the corrections that covered it when made. */
+interface Piece {
+  i: Interval;
+  day: Timestamp;
+  by: CellStep[];
+  /** When it was replaced by offline work since undone: from when that was made until then. */
+  replaced: [made: Timestamp, undone: Timestamp][];
+}
+
+/** Where corrections put a stretch of time. */
+interface Place {
+  orgKey: string | null;
+  workflow: WorkflowId;
+  activity: Activity;
+  source: LineSource;
+  moved: boolean;
+}
+
+/** Where a stretch is now, or was at `ts`. Null when it is left out or replaced. */
+function placeOf(p: Piece, ts?: Timestamp): Place | null {
+  if (ts !== undefined && p.replaced.some(([made, undone]) => ts >= made && ts < undone))
+    return null;
+  const { workflow } = p.i;
+  let at: Place = {
+    orgKey: placedWith(p.i),
+    workflow,
+    activity: workflow,
+    source: 'recorded',
+    moved: false,
+  };
+  for (const { c, undone } of p.by) {
+    if (undone !== undefined && (ts === undefined || undone <= ts)) continue;
+    if (at.orgKey !== c.cell.orgKey || at.workflow !== c.cell.workflow) continue;
+    if (c.kind === 'exclude') return null;
+    if (c.kind === 'reassign') {
+      const activity = at.activity === at.workflow ? c.workflow : at.activity;
+      at = { ...at, orgKey: c.orgKey, workflow: c.workflow, activity, moved: true };
+    } else if (at.activity === at.workflow && at.source === 'recorded') {
+      at = { ...at, activity: c.activity, source: 'allocated' };
+    }
+  }
+  return at;
+}
+
+/**
+ * Works out which recorded time each correction covers: what was in its day, client and task when
+ * it was made, with the corrections then in force. Undoing one so puts its own time back and
+ * leaves the others as they were. Days without corrections are returned as they are.
+ */
+function settle(
+  intervals: readonly Interval[],
+  made: readonly Step[],
+  zone: string,
+): { untouched: Interval[]; pieces: Piece[] } {
+  const live = made.flatMap((s) => (s.undone === undefined ? [s.c] : []));
+  let untouched = cut(intervals, timedSpans(live));
+  const isCellStep = (s: Step): s is CellStep => 'cell' in s.c;
+  const byDay = new Map<Timestamp, CellStep[]>();
+  for (const s of made.filter(isCellStep)) {
+    const list = byDay.get(s.c.cell.day);
+    if (list) list.push(s);
+    else byDay.set(s.c.cell.day, [s]);
+  }
+
+  const pieces: Piece[] = [];
+  for (const [day, list] of byDay) {
+    const next = addDays(day, 1, zone);
+    let own: Piece[] = [];
+    const rest: Interval[] = [];
+    for (const i of untouched) {
+      if (i.end <= day || i.start >= next) rest.push(i);
+      else {
+        if (i.start < day) rest.push({ ...i, end: day });
+        const [start, end] = [Math.max(i.start, day), Math.min(i.end, next)];
+        own.push({ i: { ...i, start, end }, day, by: [], replaced: [] });
+        if (i.end > next) rest.push({ ...i, start: next });
+      }
+    }
+    untouched = rest;
+    /** Divides stretches at a moment. */
+    const divide = (ts: Timestamp) => {
+      own = own.flatMap((p) =>
+        p.i.start < ts && p.i.end > ts
+          ? [
+              { ...p, i: { ...p.i, end: ts }, by: [...p.by], replaced: [...p.replaced] },
+              { ...p, i: { ...p.i, start: ts }, by: [...p.by], replaced: [...p.replaced] },
+            ]
+          : [p],
+      );
+    };
+
+    for (const { c, undone } of made) {
+      if (undone === undefined || c.kind !== 'manual' || c.start === null) continue;
+      const [from, to] = [c.start, c.start + c.ms];
+      divide(from);
+      divide(to);
+      for (const p of own) if (p.i.start >= from && p.i.end <= to) p.replaced.push([c.ts, undone]);
+    }
+
+    for (const step of list) {
+      const { c } = step;
+      divide(c.ts);
+      const inCell = (at: Place | null) =>
+        at?.orgKey === c.cell.orgKey && at.workflow === c.cell.workflow;
+      const found = own.flatMap((p) => {
+        if (p.i.start >= c.ts || (p.i.placedAt ?? 0) > c.ts) return [];
+        const then = placeOf(p, c.ts);
+        if (!then || !inCell(then)) return [];
+        const named = then.activity !== then.workflow;
+        if (c.kind === 'split') {
+          const taken = named || then.source !== 'recorded';
+          if (taken || c.activity === c.cell.workflow) return [];
+        }
+        // Some minutes of a cell are taken from time that is still in it before any that was only
+        // passing through, so that undoing what brought that time in leaves the number as it was.
+        return [{ p, named, passing: p.replaced.length > 0 || !inCell(placeOf(p)) }];
+      });
+      if (c.kind === 'reassign' || (c.kind === 'exclude' && c.ms === null)) {
+        for (const { p } of found) p.by.push(step);
+        continue;
+      }
+      // Time with a named activity is left out last, and otherwise the latest goes first. Splits
+      // take the earliest, as which minutes they were is not known.
+      const order = c.kind === 'split' ? 1 : -1;
+      found.sort(
+        (a, b) =>
+          Number(a.named) - Number(b.named) ||
+          Number(a.passing) - Number(b.passing) ||
+          order * (a.p.i.start - b.p.i.start),
+      );
+      let left = c.ms ?? 0;
+      for (const { p } of found) {
+        const ms = p.i.end - p.i.start;
+        if (left <= 0) break;
+        if (ms > left) {
+          const edge = c.kind === 'split' ? p.i.start + left : p.i.end - left;
+          const other = { ...p, by: [...p.by], replaced: [...p.replaced] };
+          if (c.kind === 'split') {
+            other.i = { ...p.i, start: edge };
+            p.i = { ...p.i, end: edge };
+          } else {
+            other.i = { ...p.i, end: edge };
+            p.i = { ...p.i, start: edge };
+          }
+          own.push(other);
+        }
+        p.by.push(step);
+        left -= ms;
+      }
+    }
+    pieces.push(...own);
+  }
+  return { untouched, pieces };
+}
+
+/**
+ * Intervals with corrections applied, for figures that need to know when work happened. They add
+ * up to the recorded time in `correctedWork`. Time moved by hand is `confirmed`. A number of
+ * minutes left out does not say which minutes: the latest are taken. Splits change what work was,
+ * not when, so they are not here, and neither is offline work.
+ *
+ * With `sittings`, offline work entered over measured time on the same client leaves that time in
+ * place: the person was with one client throughout, not away and back.
+ */
+export function correctedIntervals(
+  intervals: readonly Interval[],
+  facts: readonly { kind: string }[],
+  zone: string,
+  { sittings = false }: { sittings?: boolean } = {},
+): Interval[] {
+  const made = steps(facts, zone);
+  const live = made.flatMap((s) => (s.undone === undefined ? [s.c] : []));
+  const { untouched, pieces } = settle(intervals, made, zone);
+  // Set aside until the end: a correction of the client's recorded time is not about these.
+  const underCalls = !sittings
+    ? []
+    : live.flatMap((c) =>
+        c.kind !== 'manual' || c.start === null || c.orgKey === null
+          ? []
+          : intervals.flatMap((i): Interval[] => {
+              const start = Math.max(i.start, c.start ?? 0);
+              const end = Math.min(i.end, (c.start ?? 0) + c.ms);
+              return placedWith(i) === c.orgKey && end > start ? [{ ...i, start, end }] : [];
+            }),
+      );
+  const corrected = pieces.flatMap((p): Interval[] => {
+    const at = placeOf(p);
+    if (!at) return [];
+    if (!at.moved) return [p.i];
+    return [{ ...p.i, orgKey: at.orgKey, workflow: at.workflow, attribution: 'confirmed' }];
+  });
+  const inOrder = [...untouched, ...corrected].sort((a, b) => a.start - b.start);
+  return normalise([...inOrder, ...underCalls]);
+}
 
 /**
  * Recorded time for [from, to), with a person's corrections applied in the order they were made.
  * Corrections that were withdrawn are ignored, and corrections for days outside the period
- * belong to other periods. Recorded time stays recorded, split-off time is marked as an
- * allocation, and offline work is marked as manual.
+ * belong to other periods. A correction covers the time that was there when it was made: work that
+ * carries on afterwards, or time placed with the client later, is not moved or left out with it.
+ * Recorded time stays recorded, split-off time is marked as an allocation, and offline work is
+ * marked as manual.
  */
 export function correctedWork(
   intervals: readonly Interval[],
@@ -175,68 +422,37 @@ export function correctedWork(
   to: Timestamp,
   zone: string,
 ): CorrectedWork {
-  const live = liveCorrections(facts);
+  const made = steps(facts, zone);
+  const live = made.flatMap((s) => (s.undone === undefined ? [s.c] : []));
   const firstDay = dayStart(from, zone);
   const inPeriod = (day: Timestamp) => day >= firstDay && day < to;
 
-  const timed = live.filter(
-    (c): c is ManualFact & { start: number } => c.kind === 'manual' && c.start !== null && c.ms > 0,
-  );
-  const spans = timed.map((c): [number, number] => [c.start, c.start + c.ms]);
-  const before = workCells(intervals, from, to, zone);
-  const after = workCells(cut(intervals, spans), from, to, zone);
-  const total = (cells: typeof before) => cells.reduce((s, c) => s + c.ms, 0);
-
-  let lines: WorkLine[] = after.map((c) => ({
+  const total = (cells: readonly { ms: number }[]) => cells.reduce((s, c) => s + c.ms, 0);
+  const recorded = cut(intervals, [
+    [Number.NEGATIVE_INFINITY, from],
+    [to, Number.POSITIVE_INFINITY],
+  ]);
+  const { untouched, pieces } = settle(recorded, made, zone);
+  const lines: WorkLine[] = workCells(untouched, from, to, zone).map((c) => ({
     ...c,
     activity: c.workflow,
     source: 'recorded',
   }));
   let excludedMs = 0;
+  for (const p of pieces) {
+    const ms = p.i.end - p.i.start;
+    const at = placeOf(p);
+    if (!at) excludedMs += ms;
+    else {
+      const { orgKey, workflow, activity, source } = at;
+      lines.push({ day: p.day, orgKey, workflow, activity, source, ms });
+    }
+  }
+  const replacedMs = total(workCells(recorded, from, to, zone)) - total(lines) - excludedMs;
   const reasons: ReasonFact[] = [];
 
   for (const c of live) {
     switch (c.kind) {
-      case 'reassign': {
-        if (!inPeriod(c.cell.day)) break;
-        lines = lines.map((l) =>
-          sameCell(l, c.cell) && l.source !== 'manual'
-            ? {
-                ...l,
-                orgKey: c.orgKey,
-                workflow: c.workflow,
-                activity: l.activity === l.workflow ? c.workflow : l.activity,
-              }
-            : l,
-        );
-        break;
-      }
-      case 'split': {
-        if (!inPeriod(c.cell.day) || !(c.ms > 0)) break;
-        const base = lines.find(
-          (l) => sameCell(l, c.cell) && l.source === 'recorded' && l.activity === l.workflow,
-        );
-        if (!base || base.activity === c.activity) break;
-        const ms = Math.min(c.ms, base.ms);
-        base.ms -= ms;
-        lines.push({ ...c.cell, activity: c.activity, source: 'allocated', ms });
-        break;
-      }
-      case 'exclude': {
-        if (!inPeriod(c.cell.day)) break;
-        let left = c.ms === null ? Number.POSITIVE_INFINITY : Math.max(0, c.ms);
-        // The time not yet given to a named activity goes first.
-        const order = lines
-          .filter((l) => sameCell(l, c.cell) && l.source !== 'manual')
-          .sort((a, b) => Number(b.activity === b.workflow) - Number(a.activity === a.workflow));
-        for (const l of order) {
-          const ms = Math.min(left, l.ms);
-          l.ms -= ms;
-          left -= ms;
-          excludedMs += ms;
-        }
-        break;
-      }
       case 'manual': {
         const day = c.start === null ? c.day : dayStart(c.start, zone);
         if (!inPeriod(day) || !(c.ms > 0)) break;
@@ -276,7 +492,7 @@ export function correctedWork(
         a.source.localeCompare(b.source),
     ),
     excludedMs,
-    replacedMs: total(before) - total(after),
+    replacedMs,
     reasons,
   };
 }

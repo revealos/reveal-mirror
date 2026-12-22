@@ -10,12 +10,12 @@ import { anyAppAllowed } from '../../lib/apps.ts';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addFact,
-  addResolution,
   dismiss,
   firstRecordedAt,
   type MirrorDB,
   observationReader,
   openMirrorDB,
+  placeItem,
   setFee,
   setLabel,
   setLabourPence,
@@ -143,6 +143,9 @@ function KpiStrip({
           <dd className="sub">
             <span className="green">{formatDuration(report.placedMs)}</span> placed with a client
           </dd>
+          {report.manualMs >= 60_000 && (
+            <dd className="sub">{formatDuration(report.manualMs)} entered by you</dd>
+          )}
           {report.quietMs >= 60_000 && (
             <dd className="sub">{formatDuration(report.quietMs)} without keyboard or mouse</dd>
           )}
@@ -629,6 +632,8 @@ function Checks({
 }) {
   const [all, setAll] = useState(false);
   const items = all ? report.checks : report.checks.slice(0, CHECKS_SHOWN);
+  // Time in the total above that is not in the list, so that the two always add up.
+  const unlisted = report.toCheckMs - report.checks.reduce((ms, item) => ms + item.ms, 0);
   return (
     <section className="card panel" style={{ paddingBottom: 10 }}>
       <div className="panel-head">
@@ -642,8 +647,9 @@ function Checks({
       </div>
       {items.length === 0 ? (
         <p className="empty" style={{ marginBottom: 14 }}>
-          Nothing to check. When a page doesn’t show which client it belongs to, the time waits here
-          for you instead of being guessed.
+          {unlisted >= 1_000
+            ? `Nothing to place. The ${formatDuration(unlisted)} with no client is in stretches under a minute, or time you left unplaced.`
+            : 'Nothing to check. When a page doesn’t show which client it belongs to, the time waits here for you instead of being guessed.'}
         </p>
       ) : (
         <ul className="checks">
@@ -658,6 +664,11 @@ function Checks({
             />
           ))}
         </ul>
+      )}
+      {items.length > 0 && unlisted >= 1_000 && (
+        <p className="empty" style={{ marginBottom: 14 }}>
+          {formatDuration(unlisted)} more is in stretches under a minute, or time you left unplaced.
+        </p>
       )}
     </section>
   );
@@ -1120,10 +1131,8 @@ function Dashboard() {
           <div className="grid">
             <Checks
               report={report}
-              onAssign={(item, orgKey) =>
-                after((d) => addResolution(d, { start: item.start, end: item.end, orgKey }))()
-              }
-              onLeave={(item) => after((d) => dismiss(d, item.id))()}
+              onAssign={(item, orgKey) => after((d) => placeItem(d, item, orgKey, Date.now()))()}
+              onLeave={(item) => after((d) => dismiss(d, item))()}
             />
             <Tasks report={report} />
           </div>

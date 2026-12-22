@@ -2,16 +2,9 @@ import { JOB_STATES, type JobState, zoneFormat, zoneParts } from '@mirror/core';
 import { useState } from 'react';
 import type { Report, WorkRow } from '../../lib/report.ts';
 import { formatDays, STATE_LABELS } from '../../lib/states.ts';
-import { formatDuration, WORKFLOW_LABELS } from '../../lib/summary.ts';
+import { minutes, WORKFLOW_LABELS } from '../../lib/summary.ts';
 
 const ROWS_SHOWN = 8;
-
-/** Whole minutes: seconds mean nothing over a run of work. */
-function hours(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes}m`;
-  return formatDuration(minutes * 60_000);
-}
 
 /** "21 Dec", "9 – 21 Dec" or "28 Nov – 4 Dec". */
 function span(row: WorkRow, zone: string): string {
@@ -111,7 +104,7 @@ export function Work({
                 <td className="dates">{span(row, report.zone)}</td>
                 <td className="num">{row.sittings}</td>
                 <td className="num">
-                  {hours(row.ms)}
+                  {minutes(row.ms)}
                   {row.waitingMs > 0 && (
                     <div className="client-sub">{formatDays(row.waitingMs)} waiting</div>
                   )}

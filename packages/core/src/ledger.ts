@@ -30,6 +30,15 @@ export function workCells(
   zone: string,
 ): WorkCell[] {
   const cells = new Map<string, WorkCell>();
+  // Most intervals fall on the same day as the one before, and finding a day's start is slow.
+  let known = { day: 0, next: 0 };
+  const dayOf = (ts: Timestamp) => {
+    if (ts < known.day || ts >= known.next) {
+      const day = dayStart(ts, zone);
+      known = { day, next: addDays(day, 1, zone) };
+    }
+    return known;
+  };
   for (const i of normalise(intervals)) {
     const start = Math.max(i.start, from);
     const end = Math.min(i.end, to);
@@ -37,9 +46,9 @@ export function workCells(
     const placed =
       (i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey !== null;
     const orgKey = placed ? i.orgKey : null;
-    for (let day = dayStart(start, zone); day < end; day = addDays(day, 1, zone)) {
-      const ms = Math.min(end, addDays(day, 1, zone)) - Math.max(start, day);
-      if (ms <= 0) continue;
+    for (let at = start; at < end; at = dayOf(at).next) {
+      const { day, next } = dayOf(at);
+      const ms = Math.min(end, next) - at;
       const key = `${day}\0${orgKey ?? ''}\0${i.workflow}`;
       const cell = cells.get(key);
       if (cell) cell.ms += ms;

@@ -127,6 +127,8 @@ export interface Interval {
   workflow: WorkflowId;
   attribution: Attribution;
   taskSource: TaskSource;
+  /** When the person placed this time with its client, where they did and it is known. */
+  placedAt?: Timestamp;
 }
 
 /** A user's decision to assign the unplaced time in a span to an organisation. */
@@ -134,4 +136,6 @@ export interface Resolution {
   start: Timestamp;
   end: Timestamp;
   orgKey: string;
+  /** When it was decided. Absent on decisions kept before this was. */
+  ts?: Timestamp;
 }
