@@ -27,6 +27,25 @@ const TEST_HOSTS = [
 const EXTENSION_PAGES_CSP =
   "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice https://api.revealos.com/mirror/v1/shared";
 
+// Transformers.js points its WebAssembly runtime at a public CDN until told otherwise. Mirror ships
+// the runtime and sets both paths itself (entrypoints/offscreen), so that branch is taken out of
+// the build: nothing in the package refers to code from anywhere else.
+const RUNTIME_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@';
+const withoutRuntimeCdn = {
+  name: 'mirror:without-runtime-cdn',
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    if (!/@huggingface\/transformers\/dist\/transformers\.web\.js/.test(id)) return;
+    const address = code.indexOf(RUNTIME_CDN);
+    const start = code.lastIndexOf('if (', address);
+    const end = code.indexOf('ONNX_ENV.wasm.proxy = false', address);
+    if (address < 0 || start < 0 || end < 0 || end - start > 2000) {
+      throw new Error('Transformers.js has changed: check how it finds its WebAssembly runtime');
+    }
+    return { code: code.slice(0, start) + code.slice(end), map: null };
+  },
+};
+
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   hooks: {
@@ -39,6 +58,7 @@ export default defineConfig({
   ...(e2e ? { outDir: '.output-e2e' } : {}),
   // Chromium 120+ supports modulepreload natively; Vite's polyfill would add a fetch() call.
   vite: () => ({
+    plugins: [withoutRuntimeCdn],
     build: { modulePreload: { polyfill: false } },
     define: { __MIRROR_E2E__: JSON.stringify(e2e) },
   }),

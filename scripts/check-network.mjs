@@ -6,6 +6,7 @@
 // 3. Smart mode's model page loads its model with the library's own network code. Those scripts
 //    are allowed because they are loaded by that page alone and the policy lets Mirror's pages
 //    connect only to the extension itself and the approved addresses; this check confirms both.
+// 4. No script, the model's included, names a public host that serves code, even in unused code.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,7 @@ const apis = [
   'RTCPeerConnection',
   'importScripts',
 ];
+const codeHosts = ['jsdelivr.net', 'unpkg.com', 'cdnjs.cloudflare.com', 'esm.sh', 'skypack.dev'];
 const skip = new Set(['node_modules', '.output', '.output-e2e', '.wxt']);
 
 const walk = (dir) =>
@@ -88,6 +90,8 @@ for (const target of targets) {
   for (const file of scripts) {
     const source = readFileSync(file, 'utf8');
     const path = relative(dir, file);
+    for (const host of codeHosts)
+      if (source.includes(host)) fail(`${target}: ${path} names ${host}`);
     if (isLocalOnly(path)) {
       local += 1;
       continue;

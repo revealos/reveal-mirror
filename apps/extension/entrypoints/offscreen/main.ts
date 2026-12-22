@@ -15,8 +15,8 @@ env.allowRemoteModels = false;
 env.allowLocalModels = true;
 env.localModelPath = new URL('/models/', location.href).href;
 env.useBrowserCache = false;
-// The WebAssembly runtime ships inside Mirror too. Without these paths the library would load it
-// from a public CDN, which the content security policy blocks.
+// The WebAssembly runtime ships inside Mirror too. The library's own default, a public CDN, is
+// taken out of the build (wxt.config.ts), and the content security policy would block it.
 const wasm = env.backends.onnx.wasm;
 if (wasm) {
   wasm.wasmPaths = { mjs: runtimeScript, wasm: runtimeBinary };

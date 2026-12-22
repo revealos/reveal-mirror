@@ -100,4 +100,55 @@ describe('sharing with Reveal', () => {
     expect(await sharing(db)).toBeNull();
     expect(reveal.kept.size).toBe(0);
   });
+
+  it('cannot start again until a removal has gone through, so nothing is left behind', async () => {
+    const reveal = fakeReveal();
+    const db = await owner();
+    await startSharing(db, DEC_3);
+    await shareTurn(db, reveal.transport, DEC_18);
+    const before = await sharing(db);
+    reveal.setDown(true);
+    await stopSharing(db, reveal.transport);
+    expect(await startSharing(db, DEC_18)).toBe(false);
+    expect((await sharing(db))?.token).toBe(before?.token);
+    reveal.setDown(false);
+    expect(await stopSharing(db, reveal.transport)).toBe(true);
+    expect(reveal.kept.size).toBe(0);
+    expect(await startSharing(db, DEC_18)).toBe(true);
+    expect((await sharing(db))?.share).not.toBe(before?.share);
+  });
+
+  it('removes a month whose answer was lost', async () => {
+    const reveal = fakeReveal();
+    const db = await owner();
+    await startSharing(db, DEC_3);
+    const lost: SharedTransport = {
+      ...reveal.transport,
+      async put(...args) {
+        await reveal.transport.put(...args);
+        throw new Error('no answer');
+      },
+    };
+    await expect(shareTurn(db, lost, DEC_18)).rejects.toThrow('no answer');
+    expect(reveal.kept.size).toBe(1);
+    expect((await sharing(db))?.sent).toEqual([]);
+    expect(await stopSharing(db, reveal.transport)).toBe(true);
+    expect(reveal.kept.size).toBe(0);
+  });
+
+  it('stays off when it is switched off while a month is on its way', async () => {
+    const reveal = fakeReveal();
+    const db = await owner();
+    await startSharing(db, DEC_3);
+    const slow: SharedTransport = {
+      ...reveal.transport,
+      async put(...args) {
+        await stopSharing(db, { ...reveal.transport, remove: async () => true });
+        return reveal.transport.put(...args);
+      },
+    };
+    await shareTurn(db, slow, DEC_18);
+    expect(await sharing(db)).toBeNull();
+    expect(reveal.kept.size).toBe(0);
+  });
 });

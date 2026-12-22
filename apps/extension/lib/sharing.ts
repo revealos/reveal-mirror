@@ -21,6 +21,8 @@ export interface Sharing {
   since: number;
   /** Months already sent. */
   sent: string[];
+  /** A month was being sent and no answer has come, so Reveal may hold more than `sent` lists. */
+  unsure?: boolean;
   /** The owner switched sharing off and removing what was sent has not gone through yet. */
   stopping?: boolean;
 }
@@ -36,12 +38,15 @@ export async function sharing(db: MirrorDB): Promise<Sharing | null> {
   return ((await db.get('meta', 'sharing')) as Sharing | undefined) ?? null;
 }
 
-/** Owner only. Nothing is sent until the next turn after a month has finished. */
+/**
+ * Owner only. Nothing is sent until the next turn after a month has finished. Refused while a
+ * removal is outstanding: starting again would lose the only token that can finish it.
+ */
 export async function startSharing(db: MirrorDB, now: number): Promise<boolean> {
   const member = await membership(db);
   if (member?.role !== 'owner' || member.closed) return false;
   const current = await sharing(db);
-  if (current && !current.stopping) return true;
+  if (current) return !current.stopping;
   await db.put(
     'meta',
     { share: random(16), token: random(32), since: now, sent: [] } satisfies Sharing,
@@ -49,6 +54,9 @@ export async function startSharing(db: MirrorDB, now: number): Promise<boolean> 
   );
   return true;
 }
+
+/** Whether Reveal has, or may have, anything to remove. */
+export const mayHoldHours = (s: Sharing): boolean => s.sent.length > 0 || Boolean(s.unsure);
 
 /**
  * Stops sharing and asks Reveal to remove everything shared. Nothing more is sent either way; if
@@ -58,7 +66,8 @@ export async function stopSharing(db: MirrorDB, transport: SharedTransport): Pro
   const current = await sharing(db);
   if (!current) return true;
   if (!current.stopping) await db.put('meta', { ...current, stopping: true }, 'sharing');
-  if (current.sent.length && !(await transport.remove(current.share, current.token))) return false;
+  if (mayHoldHours(current) && !(await transport.remove(current.share, current.token)))
+    return false;
   await db.delete('meta', 'sharing');
   return true;
 }
@@ -95,10 +104,18 @@ export async function shareTurn(
   if (current.stopping) return stopSharing(db, transport);
   const next = await monthToShare(db, now);
   if (!next) return null;
+  await db.put('meta', { ...current, unsure: true }, 'sharing');
   if (!(await transport.put(current.share, current.token, next.month, next.hours))) return false;
+  const after = await sharing(db);
+  if (!after || after.stopping) {
+    // Switched off while the month was on its way, so it may have arrived after the removal.
+    await db.put('meta', { ...current, unsure: true, stopping: true }, 'sharing');
+    return stopSharing(db, transport);
+  }
+  const { unsure: _, ...known } = current;
   await db.put(
     'meta',
-    { ...current, sent: [...current.sent, next.month].slice(-KEEP_SENT) },
+    { ...known, sent: [...current.sent, next.month].slice(-KEEP_SENT) },
     'sharing',
   );
   return true;

@@ -10,7 +10,14 @@
 // scripts/check-network.mjs fails the build if a network API appears in any other file.
 import type { MirrorDB } from '../db.ts';
 import type { PracticeTransport, ReadResult, WriteResult } from '../practice.ts';
-import { monthToShare, type SharedTransport, shareTurn, sharing, stopSharing } from '../sharing.ts';
+import {
+  mayHoldHours,
+  monthToShare,
+  type SharedTransport,
+  shareTurn,
+  sharing,
+  stopSharing,
+} from '../sharing.ts';
 import { addToLog } from './requests.ts';
 
 export const PRACTICE_URL = 'https://api.revealos.com/mirror/v1/practice';
@@ -124,6 +131,6 @@ export async function shareLogged(db: MirrorDB, now: number): Promise<void> {
 export async function stopSharingLogged(db: MirrorDB): Promise<boolean> {
   const current = await sharing(db);
   if (!current) return true;
-  if (!current.sent.length) return stopSharing(db, sharedServer);
+  if (!mayHoldHours(current)) return stopSharing(db, sharedServer);
   return Boolean(await logged(db, 'Remove shared hours', () => stopSharing(db, sharedServer)));
 }

@@ -59,8 +59,10 @@ function ShareSetting({
             const want = e.target.checked;
             const d = await db();
             setFailed(false);
-            if (want) await startSharing(d, Date.now());
-            else setFailed(!(await stopSharingLogged(d)));
+            // A removal that has not gone through is finished before sharing can start again.
+            const removed = want && !share?.stopping ? true : await stopSharingLogged(d);
+            setFailed(!removed);
+            if (want && removed) await startSharing(d, Date.now());
             await load();
             await onChange();
           }}
