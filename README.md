@@ -8,8 +8,9 @@ Built by [Reveal](https://www.revealos.com).
 [Website](https://www.revealos.com/mirror) · [Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
 
 > [!NOTE]
-> **Status: in development.** Mirror is currently being designed and developed. The functionality
-> described below is our intended direction and may change as implementation progresses.
+> **Status: first version ready, not yet in the browser stores.** Until it is, you can build Mirror
+> from this repository. What it observes, stores and sends is set out in the
+> [privacy model](docs/PRIVACY-MODEL.md).
 
 ## What is Mirror?
 
@@ -95,9 +96,7 @@ independently inspectable.
 
 The repository structure will be finalised as development progresses.
 
-## Planned architecture
-
-The initial architecture being investigated:
+## Architecture
 
 ```
 Supported accounting applications
@@ -115,10 +114,9 @@ Supported accounting applications
 Dashboard and diagnostic reports
 ```
 
-Potential supported providers include Xero, QuickBooks Online, FreeAgent and Sage Accounting,
-subject to technical feasibility and applicable platform requirements. The project will initially
-prioritise a narrow provider scope to validate reliable client attribution, activity measurement
-and data minimisation.
+Mirror tells clients and tasks apart in Xero, QuickBooks Online, FreeAgent and Sage Accounting. It
+can also count time in many other applications a practice uses. The
+[privacy model](docs/PRIVACY-MODEL.md) lists each one and what is read from it.
 
 ## How does Mirror relate to Reveal?
 
@@ -130,21 +128,12 @@ Reveal. Find out more at [revealos.com](https://www.revealos.com).
 
 ## Project status
 
-Mirror is in the technical discovery and early development stage. Current areas of investigation
-include:
+Version 1.0.0 is the first version of Mirror. It is not in the Chrome Web Store or Microsoft Edge
+Add-ons yet.
 
-- Browser extension architecture.
-- Accounting application instrumentation.
-- Automatic client attribution.
-- Local-first activity measurement.
-- Privacy-preserving classification.
-- Client profitability calculations.
-- Reporting and dashboards.
-- Practice-wide aggregation.
-- Optional on-device intelligence.
-
-No production-ready extension has been released through this repository yet. Installation
-instructions and supported platforms will be published when release builds are available.
+To try it now, follow [CONTRIBUTING.md](CONTRIBUTING.md) to build it. Then open
+`chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select
+`apps/extension/.output/chrome-mv3`. The [changelog](CHANGELOG.md) lists what each version adds.
 
 ## Security and responsible disclosure
 
