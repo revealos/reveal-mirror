@@ -32,8 +32,8 @@ function AboutReveal() {
             they already live, so your practice can close month-end sooner and free up capacity.
           </p>
           <div className="actions">
-            <a className="button" href={LINKS.reveal} target="_blank" rel="noreferrer">
-              Try Reveal
+            <a className="button" href={LINKS.tryReveal} target="_blank" rel="noreferrer">
+              Try Reveal free
             </a>
             <button
               type="button"
@@ -44,8 +44,8 @@ function AboutReveal() {
             </button>
           </div>
           <span className="hint">
-            Try Reveal opens revealos.com in a new tab. Mirror sends nothing to Reveal when you
-            click it.
+            No card needed. Try Reveal free opens Reveal’s sign-up page in a new tab; Mirror sends
+            nothing to Reveal when you click it.
           </span>
         </div>
         <div className="about-points">

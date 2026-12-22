@@ -3,6 +3,9 @@ export const LINKS = {
   email: 'hello@revealos.com',
   mirrorPage: 'https://revealos.com/mirror',
   reveal: 'https://revealos.com',
+  /** Reveal's sign-up page. The tags say the visit came from Mirror; nothing about the person or their data. */
+  tryReveal:
+    'https://app.revealos.com/start?utm_source=mirror&utm_medium=extension&utm_campaign=try_reveal',
   source: 'https://github.com/revealos/reveal-mirror',
   privacyModel: 'https://github.com/revealos/reveal-mirror/blob/main/docs/PRIVACY-MODEL.md',
 } as const;
