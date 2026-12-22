@@ -235,8 +235,8 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
           Measured on {report.daysRecorded} of {report.workingDays} working days, {rangeLabel}.{' '}
           {withNames
             ? 'This copy includes the names you gave clients.'
-            : 'Clients are shown as references; names you added stay on your computer and are left out of this report.'}{' '}
-          Produced on this computer; nothing in it has been sent anywhere.
+            : 'Clients are shown as references; names you added are left out of this report.'}{' '}
+          Produced on this computer.
         </p>
       </section>
 

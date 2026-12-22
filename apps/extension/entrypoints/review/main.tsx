@@ -404,7 +404,7 @@ function ReviewPage() {
             </span>
             Mirror by Reveal
           </span>
-          <span>Produced on this computer; nothing on this page has been sent anywhere.</span>
+          <span>Produced on this computer.</span>
           <span>Generated {DAY.format(Date.now())}</span>
         </footer>
       </article>

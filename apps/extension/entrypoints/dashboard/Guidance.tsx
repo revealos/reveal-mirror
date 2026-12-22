@@ -150,7 +150,7 @@ export function ReviewInvite({
           </button>
         </div>
         <span className="hint">
-          Your figures stay on this computer. You choose what to talk about; nothing is attached.
+          You choose what to talk about; none of your figures are attached.
         </span>
       </div>
       <button type="button" className="x" aria-label="Not now" onClick={onClose}>
