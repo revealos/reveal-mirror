@@ -107,8 +107,8 @@ describe('buildReport', () => {
     expect(r.toCheckMs).toBe(20 * MIN);
     expect(r.activeMs).toBe(r.placedMs + r.toCheckMs);
 
-    // Only the part of each monthly fee for the days so far counts while the month is running.
-    const share = (now - monthStart(dec)) / (monthStart(dec, 1) - monthStart(dec));
+    // Only the days so far of each monthly fee count, today included, while the month is running.
+    const share = 18 / 31;
     expect(r.clients.map((c) => [c.name, c.feePence, c.perHourPence])).toEqual([
       ['Client 002', 9_000, Math.round((9_000 * share * 60) / 70)],
       ['Client 001', 30_000, Math.round((30_000 * share) / 3)],
@@ -478,7 +478,7 @@ describe('buildReport client economics', () => {
     await setLabourPence(db, 2_000);
     await setSoleClient(db, 'xero.aaa', '2026-12', true);
     const row = (await buildReport(db, now, now)).clients.find((c) => c.orgKey === 'xero.aaa');
-    const share = (now - monthStart(now)) / (monthStart(now, 1) - monthStart(now));
+    const share = 18 / 31;
     expect(row?.feeUsedPence).toBe(Math.round(31_000 * share));
     expect(row?.economics.labourPence).toBe(6_000);
     expect(row?.economics.feeLessLabourPence).toBe(Math.round(31_000 * share) - 6_000);
@@ -545,6 +545,24 @@ describe('buildReport work and coverage', () => {
     r = await buildReport(db, dec, now);
     expect(r.weeklyHours).toBe(35);
     expect(r.expectedMs).toBe(7 * 14 * HOUR);
+  });
+});
+
+describe('feeShare', () => {
+  const zone = 'Europe/London';
+  const share = (to: number) => feeShare({ from: Date.UTC(2026, 11, 1), to, zone });
+
+  it('counts whole days, today included, at any time of day', () => {
+    expect(share(Date.UTC(2026, 11, 1, 0, 1))).toBe(1 / 31);
+    expect(share(Date.UTC(2026, 11, 22, 9))).toBe(22 / 31);
+    expect(share(Date.UTC(2026, 11, 22, 23, 59))).toBe(22 / 31);
+    expect(share(Date.UTC(2027, 0, 1))).toBe(1);
+  });
+
+  it('is nothing before the month has begun, and whole in a month when the clocks change', () => {
+    expect(share(Date.UTC(2026, 11, 1))).toBe(0);
+    const from = Date.UTC(2026, 9, 1) - 3_600_000;
+    expect(feeShare({ from, to: Date.UTC(2026, 10, 1), zone })).toBe(1);
   });
 });
 

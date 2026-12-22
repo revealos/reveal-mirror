@@ -268,6 +268,13 @@ function checkItems(
   return items.sort((a, b) => b.start - a.start);
 }
 
+/** The part of a month's fee that [from, to) earns, in whole days: today counts as a day. */
+function daysShare(from: number, to: number, zone: string): number {
+  if (to <= from) return 0;
+  const days = zoneParts(monthStart(from, 1, zone) - 1, zone).day;
+  return Math.min(1, zoneParts(to - 1, zone).day / days);
+}
+
 /**
  * Fees for [from, to) within one month. A month still running earns only the part of its fee for
  * the days so far, so its per-hour figures compare fairly with complete months.
@@ -278,7 +285,7 @@ function feesFor(
   to: number,
   zone: string,
 ): Map<string, number> {
-  const share = Math.min(1, (to - from) / (monthStart(from, 1, zone) - from));
+  const share = daysShare(from, to, zone);
   return new Map([...fees].map(([orgKey, pence]) => [orgKey, pence * share]));
 }
 
@@ -497,10 +504,7 @@ export function reportCsv(report: Report, withNames = false): string {
 
 /** The part of a monthly fee that counts for the period the report covers. */
 export function feeShare(report: Pick<Report, 'from' | 'to' | 'zone'>): number {
-  return Math.min(
-    1,
-    (report.to - report.from) / (monthStart(report.from, 1, report.zone) - report.from),
-  );
+  return daysShare(report.from, report.to, report.zone);
 }
 
 export interface SummaryRow {
