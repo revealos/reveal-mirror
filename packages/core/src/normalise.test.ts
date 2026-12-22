@@ -90,6 +90,21 @@ describe('applyResolutions', () => {
     ]);
   });
 
+  it('replaces an earlier decision about exactly the same time', () => {
+    const out = applyResolutions(
+      [iv(0, 10, null, 'unknown'), iv(10, 20, 'C'), iv(20, 30, null, 'unknown')],
+      [
+        { start: 0, end: 30, orgKey: 'A' },
+        { start: 0, end: 30, orgKey: 'B' },
+      ],
+    );
+    expect(brief(out)).toEqual([
+      [0, 10, 'B', 'confirmed'],
+      [10, 20, 'C', 'observed'],
+      [20, 30, 'B', 'confirmed'],
+    ]);
+  });
+
   it('keeps an earlier decision when a later one spans it', () => {
     const out = applyResolutions(
       [iv(0, 30, null, 'unknown')],
