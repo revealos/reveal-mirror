@@ -4,8 +4,7 @@ This document describes what the Mirror browser extension observes, what it stor
 never collects. It is the reference for contributors and reviewers. If the code and this document
 ever disagree, that is a bug.
 
-> Mirror is under active development. This document describes the intended design and will be
-> updated as features are built.
+> This document describes Mirror as it is built in this repository, and changes with it.
 
 ## Principles
 
@@ -102,7 +101,10 @@ on the dashboard.
 - Timestamped activity intervals: start, end, application, area of work and where it came from,
   hashed organisation key and how the client was determined (observed, inferred, confirmed or
   unknown), and the hashed key of a published kind of record when one was open.
-- A yes or no each minute for whether there was keyboard or mouse use.
+- A yes or no each minute for whether there was keyboard or mouse use anywhere on the computer.
+- When you switch tabs, when a browser window gains or loses focus, and when the open tab is not on
+  an application you allowed: the time and the browser's own number for the tab, never the site or
+  its address. Like the rest, these are kept until you delete them.
 - Mappings you create between a hashed organisation key and a label you choose.
 - Information you enter yourself: monthly fees, your target hourly rate, the hours you usually
   work in a week, the practice's time zone, stretches of time you place with a client or choose
@@ -400,12 +402,15 @@ and Settings can turn off, recognises them on this computer:
   government services; and identity and AML checks are never read, whatever is allowed.
 - **What it reads.** The same short interface labels the page reader in
   `packages/core/src/predict` keeps: headings, menu items, buttons and the address with every
-  identifier replaced. Labels that look like names, amounts, email addresses or identifiers are
-  dropped, and form fields and hidden elements are never read.
+  identifier replaced. Labels with digits, amounts, email addresses or company markers such as Ltd
+  are dropped. A person's or trading name in a heading can still be read; it is used on this
+  computer to recognise the task and is not kept or sent. Form fields, and elements the page marks
+  as hidden, are not read.
 - **Where it runs.** A small language model (IBM Granite Embedding Small English R2, Apache 2.0)
   ships inside Mirror and runs in a hidden extension page. The page loads the model only from
-  Mirror's own files; its content security policy blocks every other address, and
-  `scripts/check-network.mjs` checks that only that page carries the model's code.
+  Mirror's own files. The content security policy blocks every address except those files and the
+  three Reveal addresses described below, and `scripts/check-network.mjs` checks that only that
+  page carries the model's code and that it names no public host for code.
 - **What is kept.** Only the task it recognised, for that tab, until the tab moves to another
   page. The labels and the model's output are not stored. When it is not sure, it leaves the
   page as "other".
@@ -421,9 +426,9 @@ press Send on the form, and the form says exactly what will be sent.
   `scripts/check-network.mjs` checks that network code appears only in
   `apps/extension/lib/net/requests.ts` and, for a practice, `net/practice.ts`.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
-  optional practice name, role, team size, topics or message), which kind of help you asked for, how you would like to
-  talk and, for a callback, the best time to call, where in Mirror you asked, whether you ticked the separate box for research emails, and
-  Mirror's version number. No measurement data, client references, names, fees or figures. No
+  optional practice name, role, team size, topics or message), which kind of help you asked for,
+  how you would like to talk and, for a callback, the best time to call, where in Mirror you asked,
+  whether you ticked the separate box for research emails, and Mirror's version number. No measurement data, client references, names, fees or figures. No
   cookies or identifiers are attached.
 - **What Reveal keeps.** The request exactly as sent, with the time it arrived, so that Miles can
   reply. Nothing else: the service refuses any field the form does not show, does not log what you

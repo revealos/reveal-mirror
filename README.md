@@ -5,105 +5,81 @@
 Free, privacy-first operational intelligence for accounting and bookkeeping practices.
 Built by [Reveal](https://www.revealos.com).
 
-[Website](https://www.revealos.com/mirror) · [Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
+[Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
 
 > [!NOTE]
-> **Status: in development.** Mirror is currently being designed and developed. The functionality
-> described below is our intended direction and may change as implementation progresses.
+> **Status: first version ready, not yet in the browser stores.** Until it is, you can build Mirror
+> from this repository. What it observes, stores and sends is set out in the
+> [privacy model](docs/PRIVACY-MODEL.md).
 
 ## What is Mirror?
 
-Mirror is a free tool designed to help accounting and bookkeeping practices understand where their
-time goes, which clients consume the most capacity, and how they can improve profitability.
+Mirror is a free browser extension that helps accounting and bookkeeping practices understand where
+their time goes, which clients consume the most capacity, and how they can improve profitability.
 
 Most practices know how much they charge their clients. Fewer have a reliable picture of how much
-operational effort each client requires. Mirror aims to make that picture clearer without
-introducing unnecessary administration, manual timesheets or intrusive monitoring.
+operational effort each client requires. Mirror makes that picture clearer without a timer to start
+or a timesheet to fill in.
 
 The idea is simple: **install once, work normally, understand your practice.**
 
-## What will Mirror help you understand?
+## What does Mirror help you understand?
 
-- **Client profitability.** How much recorded working time different clients consume, compared
-  against fees, to identify potential recovery and repricing opportunities.
-- **Bookkeeping efficiency.** How time is distributed across supported accounting workflows,
-  including reconciliation, transaction review and document processing.
-- **Month-end performance.** Reconciliation cycles, repeated work sessions and patterns that may
-  warrant further investigation.
-- **Practice capacity.** Activities consuming disproportionate attention, and opportunities to
-  improve workflow efficiency.
+- **Client profitability.** How much observed time each client takes, compared with their fee.
+- **Where the time goes.** Time by client and task, such as bank reconciliation, purchases or
+  reporting.
+- **Repeated work.** Clients and tasks you return to, and the reasons you give for going back.
+- **Practice capacity.** What the practice's time adds up to, if its owner chooses to bring it
+  together.
 
-Mirror will distinguish observed activity from inferred classifications and estimates. It will not
-claim to measure work it cannot observe.
+Mirror shows what it observed apart from what it worked out, and leaves time it cannot place as
+unplaced. It does not claim to measure work it cannot see.
 
-## Designed for minimal effort
+## How it works
 
-Mirror is being designed around progressive adoption:
+1. **Allow the applications you use.** Mirror reads nothing until you allow an application.
+2. **Work normally.** Time counts while the open tab is on an application you allowed.
+3. **Look when you want to.** A panel shows today. The dashboard, weekly timesheet and monthly report
+   show more, and can be printed or exported.
+4. **Add more if it helps.** Client names, fees, staff costs and time budgets are optional.
 
-1. **Explore.** Start with a free browser-based diagnostic using anonymised inputs or existing
-   practice data.
-2. **Measure.** Optionally install a lightweight collector that measures supported accounting
-   activity automatically, once you have authorised it.
-3. **Understand.** Explore operational insights through a dashboard and downloadable reports.
-4. **Go deeper.** Optionally add client fees, labour costs, practice targets or additional context
-   to unlock more detailed analysis.
-
-The initial focus is browser-based accounting workflows, with Chrome and Microsoft Edge being
-investigated first.
+Mirror runs in Chrome and Microsoft Edge, version 120 or later.
 
 ## Privacy by design
 
-Accounting practices handle confidential information. Mirror's collection architecture is being
-designed around data minimisation and local processing. Our intended safeguards include:
+- Measurements are stored and worked out on your own computer.
+- No screenshots, screen recordings or record of what you type.
+- No contents of invoices, receipts, emails or files, and no passwords.
+- No browsing history: pages outside the applications you allowed are not identified.
+- Smart mode's model ships inside Mirror and runs on your computer.
+- You can pause, correct, export and delete.
 
-- Local storage and analysis by default.
-- No screenshots or screen recordings.
-- No keystroke logging.
-- No collection of invoice or receipt contents.
-- No collection of email contents.
-- No credential collection.
-- No unnecessary browsing history collection.
-- Narrowly scoped browser permissions.
-- Transparent activity records.
-- User-controlled pause, export and deletion.
-- No automatic transfer of individual activity records to Reveal.
+Mirror sends something in three cases only:
 
-Mirror is intended to measure operational activity, not the contents of financial work.
+- **You press Send** on a form to contact Reveal. The form has none of your figures in it.
+- **Your practice's owner starts a practice total.** Once a day each Mirror in the practice adds its
+  client time to a total, with the owner's names for clients. It is encrypted so that Reveal cannot
+  open it.
+- **The owner also chooses to share hours with Reveal.** Once a month the practice's hours per
+  activity are sent, with no clients or people in them. This is off unless the owner switches it on.
 
-The collector's source code will be available for independent inspection. Open source does not
-automatically guarantee security, so actual permissions, data flows and security behaviour will be
-documented and tested before public release. Any future optional synchronisation or practice-wide
-reporting will require separate, transparent authorisation.
+The [privacy model](docs/PRIVACY-MODEL.md) sets out exactly what is read, stored and sent. Checks on
+every change compare the permissions Mirror asks for, and the addresses it can contact, with an
+approved list.
 
-## Open-source architecture
+## Architecture
 
-Mirror is being designed with an open-source local collection component. This repository is
-intended to include:
-
-- Browser activity collection.
-- Provider-specific instrumentation.
-- Local event processing.
-- Session reconstruction.
-- Local data storage.
-- Basic measurement logic.
-- Transparent permission handling.
-- Documentation of collected information.
-
-Some optional future capabilities, such as advanced diagnostic intelligence or Reveal-specific
-integrations, may remain proprietary. The collector's security-relevant behaviour will remain
-independently inspectable.
-
-The repository structure will be finalised as development progresses.
-
-## Planned architecture
-
-The initial architecture being investigated:
+| Folder | What it holds |
+| --- | --- |
+| `apps/extension` | The extension: what it observes, stores and shows. |
+| `packages/core` | Measurement, classification and calculation, with no browser code. |
+| `apps/requests` | The server that receives forms, practice totals and shared hours. |
 
 ```
 Supported accounting applications
                │
                ▼
-     Local browser collector
+    Extension in your browser
                │
                ▼
      Activity classification
@@ -112,13 +88,12 @@ Supported accounting applications
     Local measurement engine
                │
                ▼
-Dashboard and diagnostic reports
+Panel, dashboard and reports
 ```
 
-Potential supported providers include Xero, QuickBooks Online, FreeAgent and Sage Accounting,
-subject to technical feasibility and applicable platform requirements. The project will initially
-prioritise a narrow provider scope to validate reliable client attribution, activity measurement
-and data minimisation.
+Mirror tells clients and tasks apart in Xero, QuickBooks Online, FreeAgent and Sage Accounting. It
+can also count time in many other applications a practice uses. The
+[privacy model](docs/PRIVACY-MODEL.md) lists each one and what is read from it.
 
 ## How does Mirror relate to Reveal?
 
@@ -130,21 +105,12 @@ Reveal. Find out more at [revealos.com](https://www.revealos.com).
 
 ## Project status
 
-Mirror is in the technical discovery and early development stage. Current areas of investigation
-include:
+Version 1.0.0 is the first version of Mirror. It is not in the Chrome Web Store or Microsoft Edge
+Add-ons yet.
 
-- Browser extension architecture.
-- Accounting application instrumentation.
-- Automatic client attribution.
-- Local-first activity measurement.
-- Privacy-preserving classification.
-- Client profitability calculations.
-- Reporting and dashboards.
-- Practice-wide aggregation.
-- Optional on-device intelligence.
-
-No production-ready extension has been released through this repository yet. Installation
-instructions and supported platforms will be published when release builds are available.
+To try it now, follow [CONTRIBUTING.md](CONTRIBUTING.md) to build it. Then open
+`chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select
+`apps/extension/.output/chrome-mv3`. The [changelog](CHANGELOG.md) lists what each version adds.
 
 ## Security and responsible disclosure
 
@@ -162,7 +128,7 @@ issues.
 We are particularly interested in hearing from accounting practice owners, bookkeepers, accounting
 technology developers, security professionals and open-source contributors.
 
-If you have feedback on the proposed capabilities, privacy model or technical architecture, please
+If you have feedback on what Mirror does, its privacy model or its architecture, please
 [open an issue](https://github.com/revealos/reveal-mirror/issues). For commercial or product
 enquiries, visit [Reveal](https://www.revealos.com).
 
