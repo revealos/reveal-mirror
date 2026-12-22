@@ -372,9 +372,12 @@ function Chart({ months }: { months: MonthPoint[] }) {
 
 function ClientCell({
   row,
+  shared,
   onLabel,
 }: {
   row: ClientRow;
+  /** The names this person gives go to the others in their practice. */
+  shared: boolean;
   onLabel: (label: string) => Promise<void>;
 }) {
   const edit = useInlineEdit(async (value) => {
@@ -391,7 +394,7 @@ function ClientCell({
           // biome-ignore lint/a11y/noAutofocus: opened by the user's own click
           autoFocus
           className="cell-input"
-          aria-label={`Name for ${row.name}, kept on this computer`}
+          aria-label={`Name for ${row.name}, ${shared ? 'shared with your practice' : 'kept on this computer'}`}
           placeholder="Your name for this client"
           value={edit.draft}
           onChange={(e) => edit.setDraft(e.target.value)}
@@ -493,7 +496,10 @@ function Clients({
       {rows.length === 0 ? (
         <p className="empty">
           No client time this month yet. Clients appear as Client 001, Client 002 and so on; you can
-          add your own names, which stay on this computer.
+          add your own names, which{' '}
+          {report.practiceRole === 'owner'
+            ? 'are shared with your practice.'
+            : 'stay on this computer.'}
         </p>
       ) : (
         <table className="table">
@@ -518,7 +524,11 @@ function Clients({
               const below = row.perHourPence !== null && row.perHourPence < report.targetPence;
               return (
                 <tr key={row.orgKey}>
-                  <ClientCell row={row} onLabel={(label) => onLabel(row.orgKey, label)} />
+                  <ClientCell
+                    row={row}
+                    shared={report.practiceRole === 'owner'}
+                    onLabel={(label) => onLabel(row.orgKey, label)}
+                  />
                   <FeeCell row={row} onFee={(pence) => onFee(row.orgKey, pence)} />
                   <td className="num">{formatDuration(row.ms)}</td>
                   <td className={`num rate${below ? ' below' : ''}`}>
@@ -1121,7 +1131,10 @@ function Dashboard() {
 
       <footer className="foot">
         <p>
-          Clients appear as references until you name them; names and fees stay on this computer.
+          Clients appear as references until you name them;{' '}
+          {report?.practiceRole === 'owner'
+            ? 'fees stay on this computer. Names you give clients are shared with your practice.'
+            : 'names and fees stay on this computer.'}{' '}
           Time counts while the open tab in your browser is an accounting site you enabled, even
           when you are working in another app beside it. It stops after 10 minutes with no keyboard
           or mouse use, or when you lock your screen; minutes before that with no input are shown
@@ -1160,7 +1173,13 @@ function Dashboard() {
           )}
         </div>
       </footer>
-      <SiteFooter note="measured and kept on this computer" />
+      <SiteFooter
+        note={
+          report?.practiceRole
+            ? 'measured on this computer; client time is shared with your practice'
+            : 'measured and kept on this computer'
+        }
+      />
       <RequestSheet
         request={sheet}
         db={db}

@@ -54,7 +54,8 @@ stops after 10 minutes without keyboard or mouse use, or when you lock your scre
   way, to classify the page, and is not kept.
   Where the address does not say, the page's layout is compared with known pages that ship with
   Mirror. The comparison uses only element types, roles and layout class names, never text,
-  values or links, and only the matching area of work is kept;
+  values or links, and only the matching area of work is kept. Mirror ships no known pages yet,
+  so today nothing is compared;
 - an identifier for the organisation or client file, taken from the page address or, where the
   address has none, from the page itself (see How each provider is read). It is immediately
   replaced by a keyed hash generated on your device;

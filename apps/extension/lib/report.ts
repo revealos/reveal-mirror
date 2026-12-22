@@ -40,6 +40,7 @@ import {
   weeklyHours,
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
+import { type Membership, practiceRole } from './practice.ts';
 import { PROVIDER_LABELS } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
@@ -123,6 +124,8 @@ export interface Report {
   /** "1–18 Dec". */
   range: string;
   current: boolean;
+  /** This Mirror's part in a practice, whose shared total its client time is added to. */
+  practiceRole: Membership['role'] | null;
   activeMs: number;
   placedMs: number;
   toCheckMs: number;
@@ -364,6 +367,7 @@ export async function buildReport(db: MirrorDB, month: number, now: number): Pro
     title: zoneFormat(zone, { month: 'long', year: 'numeric' }).format(from),
     range: lastDay === 1 ? `1 ${shortMonth(from, zone)}` : `1–${lastDay} ${shortMonth(from, zone)}`,
     current,
+    practiceRole: await practiceRole(db),
     activeMs: r.activeMs,
     placedMs: r.placedMs,
     toCheckMs: r.toCheckMs,

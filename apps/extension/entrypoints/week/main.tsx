@@ -31,7 +31,7 @@ import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import { addFact, clientRef, type MirrorDB, practiceZone, setBudget } from '../../lib/db.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
-import { membership } from '../../lib/practice.ts';
+import { practiceRole } from '../../lib/practice.ts';
 import { WORKFLOW_LABELS } from '../../lib/summary.ts';
 import { useDb } from '../../lib/useDb.ts';
 import {
@@ -520,8 +520,7 @@ function Week() {
   useEffect(() => {
     (async () => {
       const z = await practiceZone(await db());
-      const member = await membership(await db());
-      setInPractice(Boolean(member && !member.closed));
+      setInPractice((await practiceRole(await db())) !== null);
       setZone(z);
       setWeekTs(requestedWeek(z) ?? lastCompleteWeek(Date.now(), z));
     })();

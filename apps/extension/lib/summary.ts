@@ -18,6 +18,7 @@ import {
   observationsBetween,
   practiceZone,
 } from './db.ts';
+import { practiceRole } from './practice.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -29,6 +30,8 @@ export interface TodaySummary {
   clientCount: number;
   /** Time this week so far, with the person's corrections, as on the week page. */
   weekMs: number;
+  /** This Mirror adds its client time to a practice's shared total. */
+  inPractice: boolean;
   current: {
     provider: string;
     /** The client's number, when the time is placed. */
@@ -157,6 +160,7 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
     toCheckMs: r.toCheckMs,
     clientCount: r.byClient.size,
     weekMs: await weekSoFar(db, now),
+    inPractice: (await practiceRole(db)) !== null,
     current,
   };
 }

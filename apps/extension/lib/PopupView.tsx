@@ -102,23 +102,23 @@ export function PopupView({
                 <span className="sub">on this client today</span>
               </div>
             )}
-            {current?.clientName && onMark && !paused && (
-              <fieldset className="mark-line" aria-label="Mark this client's task">
-                {QUICK_STATES.map((state) => (
-                  <button
-                    key={state}
-                    type="button"
-                    className={`mark${current.state === state ? ' on' : ''}`}
-                    aria-pressed={current.state === state}
-                    title={STATE_LABELS[state]}
-                    onClick={() => onMark(state)}
-                  >
-                    {QUICK_LABELS[state] ?? STATE_LABELS[state]}
-                  </button>
-                ))}
-              </fieldset>
-            )}
           </div>
+          {current?.clientName && onMark && !paused && (
+            <fieldset className="mark-line" aria-label="Mark this client's task">
+              {QUICK_STATES.map((state) => (
+                <button
+                  key={state}
+                  type="button"
+                  className={`mark${current.state === state ? ' on' : ''}`}
+                  aria-pressed={current.state === state}
+                  title={STATE_LABELS[state]}
+                  onClick={() => onMark(state)}
+                >
+                  {QUICK_LABELS[state] ?? STATE_LABELS[state]}
+                </button>
+              ))}
+            </fieldset>
+          )}
           <div className="hairlines three">
             <div className="stat">
               <div className="quiet">Today</div>
@@ -159,7 +159,11 @@ export function PopupView({
               Open dashboard
             </button>
           </div>
-          <p className="footnote">Stored on this device only</p>
+          <p className="footnote">
+            {summary?.inPractice
+              ? 'Client time is shared with your practice'
+              : 'Stored on this device only'}
+          </p>
         </div>
       )}
     </main>
