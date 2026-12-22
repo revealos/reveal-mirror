@@ -92,6 +92,36 @@ export async function syncReaders(): Promise<void> {
   }
 }
 
+/**
+ * Since when a page has been for the business it shows. A page takes a moment to load before its
+ * reader can say, so the first answer holds from when this page arrived in the tab. A different
+ * answer later in the same page holds only from when it was seen: nothing says when it changed.
+ */
+export function answerClock(now: () => number = Date.now): {
+  since: (code: string | null) => number;
+  /** The page was brought back with the Back button: another was open in the tab until now. */
+  shownAgain: () => void;
+} {
+  const [arrival] = performance.getEntriesByType('navigation') as (PerformanceNavigationTiming & {
+    activationStart?: number;
+  })[];
+  let since =
+    performance.timeOrigin + Math.max(arrival?.responseStart ?? 0, arrival?.activationStart ?? 0);
+  let last: string | null = null;
+  return {
+    since: (code) => {
+      if (code !== null) {
+        if (last !== null && code !== last) since = now();
+        last = code;
+      }
+      return since;
+    },
+    shownAgain: () => {
+      since = now();
+    },
+  };
+}
+
 /** Whether a reader should stop: the message lists what is allowed, and this page is not on it. */
 export function mustStop(message: unknown, host: string): boolean {
   const m = message as Partial<Extract<Message, { type: 'allowed-sites' }>> | null;

@@ -1,27 +1,34 @@
 import { quickBooksCompanyFromCookies } from '@mirror/core';
-import { mustStop } from '../lib/readers.ts';
+import { answerClock, mustStop } from '../lib/readers.ts';
 
 /**
  * Runs only on QuickBooks pages the user has allowed: lib/readers.ts registers it for those sites,
- * and the manifest does not list it. QuickBooks addresses never say which company
- * is open, but QuickBooks keeps the open company's number in one value of its own,
- * `qbo.currentcompanyid`, a cookie. The browser gives a script the page's readable cookies in one
- * piece; this picks out that one, drops the rest and sends only the number. The background worker
- * hashes it before storing anything. Nothing on the page is read.
+ * and the manifest does not list it. QuickBooks addresses never say which company is open, but
+ * QuickBooks keeps the open company's number in one value of its own, `qbo.currentcompanyid`, a
+ * cookie. The browser gives a script the page's readable cookies in one piece; this picks out that
+ * one, drops the rest and sends only the number and since when the page has shown it. The
+ * background worker hashes the number before storing anything. Nothing on the page is read.
  */
 export default defineContentScript({
   registration: 'runtime',
   main(ctx) {
     let lastSent: string | null | undefined;
+    let lastPage = '';
+    const clock = answerClock();
 
     const report = (force = false) => {
       const code = quickBooksCompanyFromCookies(document.cookie);
-      if (!force && code === lastSent) return;
+      const since = clock.since(code);
+      // The worker forgets the answer whenever the address changes, so each page is answered for.
+      if (!force && code === lastSent && location.href === lastPage) return;
       lastSent = code;
-      browser.runtime.sendMessage({ type: 'page-org', provider: 'quickbooks', code }).catch(() => {
-        // The background worker may be restarting; the next check reports again.
-        lastSent = undefined;
-      });
+      lastPage = location.href;
+      browser.runtime
+        .sendMessage({ type: 'page-org', provider: 'quickbooks', code, since })
+        .catch(() => {
+          // The background worker may be restarting; the next check reports again.
+          lastSent = undefined;
+        });
     };
 
     report();
@@ -35,6 +42,9 @@ export default defineContentScript({
       }
     };
     browser.runtime.onMessage.addListener(listen);
+    ctx.addEventListener(window, 'pageshow', (event) => {
+      if (event.persisted) clock.shownAgain();
+    });
     ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
   },
 });

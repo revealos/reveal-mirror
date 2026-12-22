@@ -1,17 +1,19 @@
 import { sageBusinessIdFromHrefs } from '@mirror/core';
-import { mustStop } from '../lib/readers.ts';
+import { answerClock, mustStop } from '../lib/readers.ts';
 
 /**
  * Runs only on Sage pages the user has allowed: lib/readers.ts registers it for those sites, and
  * the manifest does not list it. Sage never shows the business name, and some addresses leave out
  * the business id, so this reads the id that more of the page's Sage links carry than any other
- * (`?bid=`) and sends only that id; the background worker hashes it before storing anything. It
- * reads nothing else on the page.
+ * (`?bid=`) and sends only that id and since when the page has shown it; the background worker
+ * hashes the id before storing anything. It reads nothing else on the page.
  */
 export default defineContentScript({
   registration: 'runtime',
   main(ctx) {
     let lastSent: string | null | undefined;
+    let lastPage = '';
+    const clock = answerClock();
 
     const read = (): string | null =>
       sageBusinessIdFromHrefs(
@@ -22,9 +24,12 @@ export default defineContentScript({
 
     const report = (force = false) => {
       const code = read();
-      if (!force && code === lastSent) return;
+      const since = clock.since(code);
+      // The worker forgets the answer whenever the address changes, so each page is answered for.
+      if (!force && code === lastSent && location.href === lastPage) return;
       lastSent = code;
-      browser.runtime.sendMessage({ type: 'page-org', provider: 'sage', code }).catch(() => {
+      lastPage = location.href;
+      browser.runtime.sendMessage({ type: 'page-org', provider: 'sage', code, since }).catch(() => {
         // The background worker may be restarting; the next check reports again.
         lastSent = undefined;
       });
@@ -41,6 +46,9 @@ export default defineContentScript({
       }
     };
     browser.runtime.onMessage.addListener(listen);
+    ctx.addEventListener(window, 'pageshow', (event) => {
+      if (event.persisted) clock.shownAgain();
+    });
     ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
   },
 });

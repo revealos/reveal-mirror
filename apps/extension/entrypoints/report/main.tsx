@@ -230,6 +230,8 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
             : 'All measured time was placed with a client.'}
           {report.confirmedMs > 0 &&
             ` ${formatDuration(report.confirmedMs)} was assigned to clients by hand.`}
+          {report.manualMs > 0 &&
+            ` ${formatDuration(report.manualMs)} of work away from the browser was entered by hand and is included.`}
         </p>
         <p>
           Measured on {report.daysRecorded} of {report.workingDays} working days, {rangeLabel}.{' '}

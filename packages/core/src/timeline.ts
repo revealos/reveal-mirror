@@ -25,13 +25,15 @@ export interface TimelineOptions {
 
 export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = { maxGapMs: 90_000, carryMs: 300_000 };
 
+type LastSeen = { provider: ProviderId; orgKey: string } | null;
+
 interface TabContext {
   provider: ProviderId | null;
   orgKey: string | null;
   workflow: WorkflowId;
   taskSource: TaskSource;
   /** Last organisation observed in this tab for the same provider, used for `inferred`. */
-  lastSeen: { provider: ProviderId; orgKey: string } | null;
+  lastSeen: LastSeen;
 }
 
 interface State {
@@ -39,6 +41,8 @@ interface State {
   paused: boolean;
   activeTabId: number | null;
   tabs: Map<number, TabContext>;
+  /** What each tab last showed before the service worker restarted, until the tab is stated again. */
+  before: Map<number, LastSeen>;
 }
 
 interface SegmentKey {
@@ -59,9 +63,34 @@ export function canonicalise(observations: readonly Observation[]): Observation[
     const key = canonicalKey(o);
     if (!seen.has(key)) seen.set(key, o);
   }
-  return [...seen.entries()]
+  const ordered = [...seen.entries()]
     .sort(([ka, a], [kb, b]) => a.ts - b.ts || (ka < kb ? -1 : ka > kb ? 1 : 0))
     .map(([, o]) => o);
+  return ordered.filter((o, i) => !answeredAtOnce(ordered, o, i));
+}
+
+/**
+ * Whether another record of the same page at the same moment says what this one leaves open: its
+ * client, or the task of a page whose address does not give one. A page's own answer is written
+ * at the moment the page opened, beside the record made when only its address was known.
+ */
+function answeredAtOnce(ordered: readonly Observation[], o: Observation, at: number): boolean {
+  if (o.kind !== 'context' || o.provider === null) return false;
+  const taskOpen = o.workflow === 'other' && o.taskSource === 'none';
+  if (o.orgKey !== null && !taskOpen) return false;
+  const answers = (x: Observation | undefined) =>
+    x !== undefined &&
+    x !== o &&
+    x.kind === 'context' &&
+    x.tabId === o.tabId &&
+    x.provider === o.provider &&
+    (x.workflow === o.workflow || taskOpen) &&
+    (o.orgKey === null
+      ? x.orgKey !== null
+      : x.orgKey === o.orgKey && (x.taskSource === 'model' || x.taskSource === 'layout'));
+  for (let k = at - 1; ordered[k]?.ts === o.ts; k--) if (answers(ordered[k])) return true;
+  for (let k = at + 1; ordered[k]?.ts === o.ts; k++) if (answers(ordered[k])) return true;
+  return false;
 }
 
 function canonicalKey(o: Observation): string {
@@ -69,8 +98,8 @@ function canonicalKey(o: Observation): string {
   return JSON.stringify(entries);
 }
 
-function freshState(paused: boolean): State {
-  return { idle: 'active', paused, activeTabId: null, tabs: new Map() };
+function freshState(paused: boolean, before: Map<number, LastSeen> = new Map()): State {
+  return { idle: 'active', paused, activeTabId: null, tabs: new Map(), before };
 }
 
 function apply(state: State, o: Observation): State {
@@ -90,17 +119,29 @@ function apply(state: State, o: Observation): State {
     case 'lifecycle':
       if (o.event === 'pause') {
         state.paused = true;
+        // What was open before a pause says nothing about what is open after it.
+        state.before = new Map();
+        for (const tab of state.tabs.values()) tab.lastSeen = null;
         return state;
       }
       if (o.event === 'resume') {
         state.paused = false;
         return state;
       }
-      // A restarted service worker has lost the browser state; the runtime re-reports it.
-      return freshState(state.paused);
+      // A restarted service worker has lost the browser state; the runtime re-reports it. The
+      // tabs are the same ones, so what each last showed is still a fair suggestion.
+      return freshState(
+        state.paused,
+        o.event === 'sw-start'
+          ? new Map([
+              ...state.before,
+              ...[...state.tabs].map(([id, t]) => [id, t.lastSeen] as const),
+            ])
+          : undefined,
+      );
     case 'context': {
       const prev = state.tabs.get(o.tabId);
-      let lastSeen = prev?.lastSeen ?? null;
+      let lastSeen = (prev ? prev.lastSeen : state.before.get(o.tabId)) ?? null;
       if (o.provider === null || (lastSeen && lastSeen.provider !== o.provider)) lastSeen = null;
       if (o.provider !== null && o.orgKey !== null)
         lastSeen = { provider: o.provider, orgKey: o.orgKey };
@@ -201,6 +242,9 @@ export function buildIntervals(
   for (let i = 0; i < events.length; i++) {
     const event = events[i] as Observation;
     state = apply(state, event);
+    // After a silence the browser itself may have been closed, and its tabs with it.
+    const previous = events[i - 1];
+    if (previous && event.ts - previous.ts > options.maxGapMs) state.before = new Map();
     // What was open before a pause says nothing about what is open after it.
     if (event.kind === 'lifecycle' && event.event === 'pause') carry = null;
     const next = events[i + 1];

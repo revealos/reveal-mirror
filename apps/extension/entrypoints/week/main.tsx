@@ -37,11 +37,11 @@ import { useDb } from '../../lib/useDb.ts';
 import {
   buildWeek,
   isoDay,
-  lastCompleteWeek,
   minutes,
   timesheetCsv,
   type WeekClient,
   type WeekReport,
+  weekToShow,
 } from '../../lib/week.ts';
 import { download } from '../dashboard/FeeImport.tsx';
 
@@ -63,11 +63,11 @@ const dash = (ms: number) => (ms > 0 ? minutes(ms) : '—');
 const named = (c: { name: string; label: string | null }) =>
   c.label ? `${c.name} · ${c.label}` : c.name;
 
-/** The week from `?week=2026-12-14`, as a moment inside it, or null. */
+/** A moment in the week asked for by `?week=this` or `?week=2026-12-14`, or null. */
 function requestedWeek(zone: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(
-    new URLSearchParams(location.search).get('week') ?? '',
-  );
+  const week = new URLSearchParams(location.search).get('week') ?? '';
+  if (week === 'this') return Date.now();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(week);
   return m ? zoneTime(zone, Number(m[1]), Number(m[2]), Number(m[3]), 12) : null;
 }
 
@@ -522,7 +522,7 @@ function Week() {
       const z = await practiceZone(await db());
       setInPractice((await practiceRole(await db())) !== null);
       setZone(z);
-      setWeekTs(requestedWeek(z) ?? lastCompleteWeek(Date.now(), z));
+      setWeekTs(requestedWeek(z) ?? (await weekToShow(await db(), Date.now(), z)));
     })();
   }, [db]);
 

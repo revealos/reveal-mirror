@@ -4,6 +4,7 @@ import {
   buildIntervals,
   clientRates,
   clientSwitches,
+  correctedIntervals,
   correctedWork,
   DEFAULT_ZONE,
   daysIn,
@@ -18,7 +19,6 @@ import {
   type Question,
   questionFor,
   quietTime,
-  rollup,
   monthStart as startOfMonth,
   type WorkflowId,
   type WorkLine,
@@ -42,7 +42,7 @@ import {
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
 import { type Membership, practiceKeys, practiceRole } from './practice.ts';
-import { PROVIDER_LABELS } from './summary.ts';
+import { PROVIDER_LABELS, totalsOf } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 const LOOKBACK_MS = 24 * 3_600_000;
@@ -86,6 +86,8 @@ export interface CheckItem {
   provider: ProviderId;
   /** The client open in the same tab just before, offered as a suggestion only. */
   suggestion: ClientName | null;
+  /** The time itself. Between these, the person may have worked elsewhere or corrected some. */
+  stretches: { start: number; end: number }[];
 }
 
 /** A run of work on one client's task that touched the month shown. */
@@ -129,9 +131,13 @@ export interface Report {
   current: boolean;
   /** This Mirror's part in a practice, whose shared total its client time is added to. */
   practiceRole: Membership['role'] | null;
+  /** All time in the month with the person's corrections, as on the week page. */
   activeMs: number;
   placedMs: number;
   toCheckMs: number;
+  /** The parts of `activeMs` the person entered, and said were not for a client. */
+  manualMs: number;
+  internalMs: number;
   /**
    * Clients with placed time this month: lowest per hour first, then those without a figure. For a
    * month still running, per-hour figures use the share of the fee for the days so far.
@@ -197,9 +203,15 @@ function checkItems(
   from: number,
   to: number,
   clients: Map<string, ClientRecord>,
-  hidden: Set<string>,
+  hidden: Map<string, number | null>,
 ): CheckItem[] {
   const items: CheckItem[] = [];
+  // Time left unplaced stays off the list, even when some of it is corrected later. What comes
+  // after it is a new item.
+  const left = [...hidden].flatMap(([id, end]) => {
+    const [, provider, start] = /^(.+):(\d+)$/.exec(id) ?? [];
+    return end === null ? [] : [{ provider, start: Number(start), end }];
+  });
   let open: (CheckItem & { suggestionKey: string | null }) | null = null;
   const close = () => {
     if (open && open.ms >= MIN_CHECK_MS && !hidden.has(open.id)) {
@@ -208,9 +220,22 @@ function checkItems(
     }
     open = null;
   };
-  for (const i of normalise(intervals)) {
-    const placed = (i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey;
-    if (placed) continue;
+  const unplaced = normalise(intervals)
+    .filter((i) => !((i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey))
+    .flatMap((i) => {
+      let pieces = [i];
+      for (const l of left) {
+        if (l.provider !== i.provider || l.end <= i.start || l.start >= i.end) continue;
+        pieces = pieces.flatMap((p) =>
+          [
+            { ...p, end: Math.min(p.end, l.start) },
+            { ...p, start: Math.max(p.start, l.end) },
+          ].filter((x) => x.end > x.start),
+        );
+      }
+      return pieces;
+    });
+  for (const i of unplaced) {
     const start = Math.max(i.start, from);
     const end = Math.min(i.end, to);
     if (end <= start) continue;
@@ -224,6 +249,7 @@ function checkItems(
     ) {
       current.end = end;
       current.ms += end - start;
+      current.stretches.push({ start, end });
       continue;
     }
     close();
@@ -234,6 +260,7 @@ function checkItems(
       ms: end - start,
       provider: i.provider,
       suggestion: suggestionKey ? nameOf(suggestionKey, clients) : null,
+      stretches: [{ start, end }],
       suggestionKey,
     };
   }
@@ -276,7 +303,7 @@ export async function buildReport(
   );
   // Time still being counted runs up to now.
   if (current) observations.push({ kind: 'checkpoint', ts: now });
-  const intervals = applyResolutions(buildIntervals(observations), await db.getAll('resolutions'));
+  const measured = applyResolutions(buildIntervals(observations), await db.getAll('resolutions'));
 
   const clients = new Map((await db.getAll('clients')).map((c) => [c.orgKey, c]));
   const fees = await feesByClient(db);
@@ -287,18 +314,21 @@ export async function buildReport(
   const start = zoneParts(from, zone);
   const monthKey = `${start.year}-${String(start.month).padStart(2, '0')}`;
 
-  const r = rollup(intervals, from, to);
-  // Client figures include the person's own corrections; what was measured is unchanged.
+  // Every figure includes the person's own corrections, so that they agree with each other and with
+  // the week page. What was measured is unchanged underneath.
+  const intervals = correctedIntervals(measured, facts, zone);
+  const { lines } = correctedWork(measured, facts, from, to, zone);
+  const r = totalsOf(lines);
   const linesBy = new Map<string, WorkLine[]>();
-  for (const line of correctedWork(intervals, facts, from, to, zone).lines) {
+  for (const line of lines) {
     if (line.orgKey === null) continue;
     const list = linesBy.get(line.orgKey);
     if (list) list.push(line);
     else linesBy.set(line.orgKey, [line]);
   }
-  const byClient = new Map(
-    [...linesBy].map(([orgKey, lines]) => [orgKey, lines.reduce((s, l) => s + l.ms, 0)]),
-  );
+  const { byClient } = r;
+  const byTask = new Map<WorkflowId, number>();
+  for (const l of lines) byTask.set(l.workflow, (byTask.get(l.workflow) ?? 0) + l.ms);
   const feesUsed = feesFor(fees, from, to, zone);
   const rates = clientRates(byClient, feesUsed);
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
@@ -332,7 +362,10 @@ export async function buildReport(
   for (let k = 1 - MONTHS_SHOWN; k <= 0; k++) {
     const mFrom = monthStart(from, k, zone);
     const mTo = Math.min(monthStart(from, k + 1, zone), now);
-    const m = rollup(intervals, mFrom, Math.max(mFrom, mTo));
+    const m =
+      k === 0
+        ? r
+        : totalsOf(correctedWork(measured, facts, mFrom, Math.max(mFrom, mTo), zone).lines);
     months.push({
       label: shortMonth(mFrom, zone),
       ms: m.activeMs,
@@ -352,7 +385,10 @@ export async function buildReport(
   }
   const quiet = quietTime(intervals, observations, from, to);
   const switches = clientSwitches(intervals, from, to);
-  const work: WorkRow[] = episodes(intervals, facts)
+  const work: WorkRow[] = episodes(
+    correctedIntervals(measured, facts, zone, { sittings: true }),
+    facts,
+  )
     .filter((e) => e.end > from && e.start < to)
     .sort((a, b) => b.end - a.end)
     .map((e) => ({
@@ -383,15 +419,15 @@ export async function buildReport(
     activeMs: r.activeMs,
     placedMs: r.placedMs,
     toCheckMs: r.toCheckMs,
+    manualMs: r.manualMs,
+    internalMs: r.internalMs,
     clients: rows,
     medianPence: medianRate(rates),
     below: belowTarget(rates, target),
     targetPence: target,
     labourPence: labour,
     monthKey,
-    byWorkflow: [...r.byWorkflow]
-      .map(([workflow, ms]) => ({ workflow, ms }))
-      .sort((a, b) => b.ms - a.ms),
+    byWorkflow: [...byTask].map(([workflow, ms]) => ({ workflow, ms })).sort((a, b) => b.ms - a.ms),
     checks: checkItems(intervals, from, to, clients, await dismissed(db)),
     months,
     confirmedMs,

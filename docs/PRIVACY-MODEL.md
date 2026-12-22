@@ -105,10 +105,10 @@ on the dashboard.
   its address. Like the rest, these are kept until you delete them.
 - Mappings you create between a hashed organisation key and a label you choose.
 - Information you enter yourself: monthly fees, your target hourly rate, the hours you usually
-  work in a week, the practice's time zone, stretches of time you place with a client or choose
-  to leave unplaced, and the status you give a client's task (such as done, or waiting on the
-  client). Mirror never sets a status itself; it is kept apart from what Mirror observed and
-  never changes it.
+  work in a week, the practice's time zone, stretches of time you place with a client (with when
+  you did, so that a correction made earlier does not move them) or choose to leave unplaced, and
+  the status you give a client's task (such as done, or waiting on the client). Mirror never sets a
+  status itself; it is kept apart from what Mirror observed and never changes it.
 - Your answers to Mirror's questions about a client's task: whether a pause of several days was
   spent waiting on the client, and whether a task left alone for a week is finished. Mirror asks
   only from when work happened, never from what a page said, and changes nothing unless you
@@ -160,32 +160,34 @@ Xero, QuickBooks and Sage each need a small script on their pages, described bel
 these scripts to the browser only for sites you have allowed. None is listed in the extension's
 manifest, because the browser would then run it from the moment Mirror is installed. When you
 remove an application its script stops, in tabs already open too, and anything it was still
-sending is dropped. CI fails the build if the manifest lists a script for any site.
+sending is dropped. CI fails the build if the manifest lists a script for any site. With the code,
+each script says since when the page has been for that client, so that time counts from when the
+page opened and not from when it had finished loading.
 
 **Xero.** Mirror measures on `go.xero.com`, `reporting.xero.com` and `payroll.xero.com` once you
 enable Xero. Most Xero addresses contain the organisation's short code. For those that do not, a
 small script on every page of those three sites reads the address of one Xero navigation link, which
 contains the same code. It is used only where the page's own address has none. To find it, the
-script reads nothing else on the page, and sends only the code to the extension, which hashes it
-before storing anything. The same script is the one that would compare the page's layout with known
-pages, as described above; Mirror ships no known pages yet, so today it does not. Account pages on
-`my.xero.com` are not measured.
+script reads nothing else on the page, and sends only the code and that time to the extension, which
+hashes the code before storing anything. The same script is the one that would compare the page's
+layout with known pages, as described above; Mirror ships no known pages yet, so today it does not.
+Account pages on `my.xero.com` are not measured.
 
 **QuickBooks Online.** Mirror measures on `qbo.intuit.com` and `app.qbo.intuit.com` once you allow
 QuickBooks. The task comes from the page address (`/app/invoices`, `/app/reconcile` and so on).
 QuickBooks addresses do not say which company is open, but QuickBooks keeps the open company's
 number in one cookie of its own, `qbo.currentcompanyid`. A small script on those sites looks for
 that cookie. The browser hands a script all the cookies it may see on a page in one piece, so the
-script picks out that one and drops the rest at once. It sends only the number to the extension,
-which hashes it before storing anything. It keeps and sends no other cookie, and reads nothing on
-the page itself.
+script picks out that one and drops the rest at once. It sends only the number and that time to the
+extension, which hashes the number before storing anything. It keeps and sends no other cookie, and
+reads nothing on the page itself.
 
 **Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
 `accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
 business by an id in the address (`bid`). For addresses that leave it out, a small script on every
 page of those sites reads the business id that more of the page's Sage links carry than any other.
 It is used only where the page's own address has none. The script reads nothing else, and sends only
-that id to the extension, which hashes it before storing anything.
+that id and the time above to the extension, which hashes the id before storing anything.
 
 **FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
 FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
@@ -453,17 +455,17 @@ the practice's other computers. On each, the code is pasted into Settings; that 
 says so at once. People in the practice cannot turn it down or leave: only the owner can close
 the practice. Nothing changes for anyone until the owner starts a practice.
 
-- **What is added.** Once a day, at a time each Mirror picks at random, each Mirror adds the
-  client time since joining to one total per month: time per client and
-  activity, after your own timesheet corrections; per client, the number of return visits (each
-  sitting after your first on the client that month, after a break of over 30 minutes); and how
-  many times each reason for going back to the work was given. Reasons are chosen from a fixed
-  list; nothing typed is added. It adds only the change since the day before, so a correction
-  can take time away. Time you enter by hand on the timesheet is included, and for the day you
-  joined it counts whatever time of day you give it. Paused time was never measured, so it is
-  never added. Time not given to a client, and time measured before joining, is not added. Time
-  for a client not opened on that computer since joining is added once the client is next opened
-  there, and so is the owner's name for a client.
+- **What is added.** Once a day, at a time each Mirror picks at random, each Mirror adds the client
+  time since joining to one total per month: time per client and activity, after your own timesheet
+  corrections; per client, the number of return visits (each sitting of a minute or more after your
+  first on the client that month, after a break of over 30 minutes); and how many times each reason
+  for going back to the work was given. Reasons are chosen from a fixed list; nothing typed is
+  added. It adds only the change since the day before, so a correction can take time away. Time you
+  enter by hand on the timesheet is included, and for the day you joined it counts whatever time of
+  day you give it. Paused time was never measured, so it is never added. Time not given to a client,
+  and time measured before joining, is not added. Time for a client not opened on that computer
+  since joining is added once the client is next opened there, and so is the owner's name for a
+  client.
 - **What the total holds.** Time per client and activity for the practice as a whole, return
   visits and reasons given per client, a count of how many Mirrors have added to that month,
   the owner's names for clients, and a random mark for each addition. A Mirror looks for its last

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { type Correction, dayStart, type Observation } from '@mirror/core';
+import { type Correction, dayStart, type Observation, zoneTime } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import {
   addFact,
@@ -8,6 +8,7 @@ import {
   dismiss,
   ensureClient,
   openMirrorDB,
+  placeItem,
   record,
   setFee,
   setLabel,
@@ -18,6 +19,8 @@ import {
   setWeeklyHours,
 } from './db.ts';
 import { buildReport, feeShare, monthStart, pounds, reportCsv, summaryRows } from './report.ts';
+import { todaySummary } from './summary.ts';
+import { buildWeek } from './week.ts';
 
 let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-report-${++n}`);
@@ -130,7 +133,7 @@ describe('buildReport', () => {
     const item = (await buildReport(db, dec, now)).checks[0];
     if (!item) throw new Error('expected an item');
 
-    await dismiss(db, item.id);
+    await dismiss(db, item);
     const hidden = await buildReport(db, dec, now);
     expect(hidden.checks).toHaveLength(0);
     expect(hidden.toCheckMs).toBe(20 * MIN);
@@ -140,6 +143,21 @@ describe('buildReport', () => {
     expect(placed.toCheckMs).toBe(0);
     expect(placed.clients.find((c) => c.name === 'Client 002')?.ms).toBe(90 * MIN);
     expect(placed.confirmedMs).toBe(20 * MIN);
+  });
+
+  it('lists time again when more of it comes after it was left unplaced', async () => {
+    const db = await freshDB();
+    const start = new Date(2026, 11, 2, 9).getTime();
+    for (const o of session(start, 40, null, 'sales')) await record(db, o);
+    const early = await buildReport(db, start, start + 20 * MIN);
+    expect(early.checks.map((c) => c.ms)).toEqual([20 * MIN]);
+    if (early.checks[0]) await dismiss(db, early.checks[0]);
+    expect((await buildReport(db, start, start + 20 * MIN)).checks).toEqual([]);
+    // The page can read a moment before or after the time really ended.
+    await dismiss(db, { id: `xero:${start}`, end: start + 20 * MIN + 150 });
+    const later = await buildReport(db, start, start + 40 * MIN);
+    expect(later.checks.map((c) => c.ms)).toEqual([20 * MIN - 150]);
+    expect(later.toCheckMs).toBe(40 * MIN);
   });
 
   it('takes no time from a client worked on between the stretches of a checked item', async () => {
@@ -232,7 +250,7 @@ describe('buildReport', () => {
 type Without<T> = T extends Correction ? Omit<T, 'id' | 'ts'> : never;
 let ids = 0;
 const correction = (c: Without<Correction>): Correction =>
-  ({ ...c, id: `c${++ids}`, ts: 1_000 + ids }) as Correction;
+  ({ ...c, id: `c${++ids}`, ts: Date.UTC(2026, 11, 1) + ids }) as Correction;
 
 /** ABC Ltd in November: ten measured hours, part of it split off by the person. */
 async function abc() {
@@ -261,6 +279,111 @@ async function abc() {
   await setFee(db, 'xero.abc', 30_000);
   return { db, nov, cell, now: new Date(2026, 11, 18, 12).getTime() };
 }
+
+describe('figures after corrections', () => {
+  it('are the same on the dashboard, the week, the panel and the months', async () => {
+    const db = await freshDB();
+    const zone = 'Europe/London';
+    const day = zoneTime(zone, 2026, 12, 14);
+    const at = (hour: number) => day + hour * HOUR;
+    for (const key of ['a', 'b']) await ensureClient(db, key, day);
+    for (const o of [
+      ...session(at(9), 60, 'a', 'sales'),
+      ...session(at(11), 30, 'b', 'tax'),
+      ...session(at(13), 20, null, 'purchases'),
+    ]) {
+      await record(db, o);
+    }
+    const made = (c: Without<Correction>, ts: number) =>
+      addFact(db, { ...c, id: `f${++ids}`, ts } as Correction);
+    const cell = { day, orgKey: 'b', workflow: 'tax' } as const;
+    await made({ kind: 'reassign', cell, orgKey: 'a', workflow: 'tax' }, at(12));
+    const sales = { day, orgKey: 'a', workflow: 'sales' } as const;
+    await made({ kind: 'exclude', cell: sales, ms: 15 * MIN }, at(12));
+    const call = { day, start: null, activity: 'review', ms: 25 * MIN } as const;
+    await made({ kind: 'manual', orgKey: 'b', ...call }, at(12));
+    await made({ kind: 'manual', orgKey: null, ...call }, at(12));
+
+    const now = at(15);
+    const report = await buildReport(db, now, now);
+    const week = await buildWeek(db, now, now);
+    const panel = await todaySummary(db, now);
+    const figures = {
+      activeMs: (45 + 30 + 25 + 25 + 20) * MIN,
+      placedMs: (45 + 30 + 25) * MIN,
+      toCheckMs: 20 * MIN,
+    };
+    expect(report).toMatchObject({ ...figures, manualMs: 50 * MIN, internalMs: 25 * MIN });
+    expect(panel).toMatchObject(figures);
+    expect({ activeMs: week.ms, placedMs: week.placedMs, toCheckMs: week.toCheck.ms }).toEqual(
+      figures,
+    );
+    const perClient = (list: { orgKey: string; ms: number }[]) =>
+      Object.fromEntries(list.map((c) => [c.orgKey, c.ms / MIN]));
+    expect(perClient(report.clients)).toEqual({ a: 75, b: 25 });
+    expect(perClient(week.clients)).toEqual({ a: 75, b: 25 });
+    expect(report.byWorkflow.reduce((ms, t) => ms + t.ms, 0)).toBe(report.activeMs);
+    expect(report.months.at(-1)?.ms).toBe(report.activeMs);
+    expect(report.confirmedMs).toBe(30 * MIN);
+  });
+});
+
+describe('time to check after corrections', () => {
+  const zone = 'Europe/London';
+  const day = zoneTime(zone, 2026, 12, 14);
+  const at = (minute: number) => day + 9 * HOUR + minute * MIN;
+  const now = at(300);
+  const made = (db: Awaited<ReturnType<typeof freshDB>>, c: Without<Correction>) =>
+    addFact(db, { ...c, id: `f${++ids}`, ts: now } as Correction);
+  const cell = (workflow: 'sales' | 'purchases') => ({ day, orgKey: null, workflow }) as const;
+  /** Sales, then eight minutes of purchases, then sales, none of it with a client. */
+  const mixed = async () => {
+    const db = await freshDB();
+    for (const key of ['a', 'b']) await ensureClient(db, key, day);
+    for (const o of [
+      ...session(at(0), 20, null, 'sales'),
+      ...session(at(20), 8, null, 'purchases'),
+      ...session(at(28), 22, null, 'sales'),
+    ]) {
+      await record(db, o);
+    }
+    return db;
+  };
+  const clientsOf = async (db: Awaited<ReturnType<typeof freshDB>>) => {
+    const r = await buildReport(db, now, now);
+    return [r.activeMs / MIN, Object.fromEntries(r.clients.map((c) => [c.orgKey, c.ms / MIN]))];
+  };
+
+  it('places only the time listed, not what was given to another client in between', async () => {
+    const db = await mixed();
+    const [orgKey, workflow] = ['a', 'purchases'] as const;
+    await made(db, { kind: 'reassign', cell: cell('purchases'), orgKey, workflow });
+    const item = (await buildReport(db, now, now)).checks[0];
+    expect(item?.ms).toBe(42 * MIN);
+    if (item) await placeItem(db, item, 'b', now);
+    expect(await clientsOf(db)).toEqual([50, { a: 8, b: 42 }]);
+  });
+
+  it('does not list again what was left unplaced when part of it is corrected', async () => {
+    const db = await mixed();
+    const item = (await buildReport(db, now, now)).checks[0];
+    if (item) await dismiss(db, item);
+    await made(db, { kind: 'exclude', cell: cell('purchases'), ms: null });
+    const r = await buildReport(db, now, now);
+    expect([r.toCheckMs, r.checks]).toEqual([42 * MIN, []]);
+  });
+
+  it('keeps time that was left out left out', async () => {
+    const db = await mixed();
+    await made(db, { kind: 'exclude', cell: cell('purchases'), ms: null });
+    await made(db, { kind: 'exclude', cell: cell('sales'), ms: 12 * MIN });
+    const r = await buildReport(db, now, now);
+    expect(r.checks.map((c) => c.ms)).toEqual([r.toCheckMs]);
+    expect(r.toCheckMs).toBe(30 * MIN);
+    if (r.checks[0]) await placeItem(db, r.checks[0], 'b', now);
+    expect(await clientsOf(db)).toEqual([30, { b: 30 }]);
+  });
+});
 
 describe('buildReport client economics', () => {
   it('works out labour, fee less labour and margin for ABC Ltd', async () => {

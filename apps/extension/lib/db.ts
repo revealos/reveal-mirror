@@ -211,6 +211,20 @@ export async function addResolution(db: MirrorDB, resolution: Resolution): Promi
   await db.add('resolutions', resolution);
 }
 
+/** Places each stretch of an item with a client, and nothing that lies between them. */
+export async function placeItem(
+  db: MirrorDB,
+  item: { stretches: readonly { start: number; end: number }[] },
+  orgKey: string,
+  ts: number,
+): Promise<void> {
+  const tx = db.transaction('resolutions', 'readwrite');
+  await Promise.all([
+    ...item.stretches.map(({ start, end }) => tx.store.add({ start, end, orgKey, ts })),
+    tx.done,
+  ]);
+}
+
 export const DEFAULT_TARGET_PENCE = 6000;
 
 /** The hourly rate below which a client is counted as below target, in pence. */
@@ -223,16 +237,24 @@ export async function setTargetPence(db: MirrorDB, pence: number): Promise<void>
   await db.put('meta', Math.round(pence), 'targetPence');
 }
 
-/** Items in the to-check list the user chose to leave unplaced. The time stays unplaced. */
-export async function dismissed(db: MirrorDB): Promise<Set<string>> {
+/**
+ * Items in the to-check list the user chose to leave unplaced, with where each ended then. The
+ * time stays unplaced. The end is null for one kept before ends were.
+ */
+export async function dismissed(db: MirrorDB): Promise<Map<string, number | null>> {
   const value = await db.get('meta', 'dismissed');
-  return new Set(Array.isArray(value) ? (value as string[]) : []);
+  const kept = Array.isArray(value) ? (value as (string | [string, number])[]) : [];
+  return new Map(kept.map((d) => (typeof d === 'string' ? [d, null] : d)));
 }
 
-export async function dismiss(db: MirrorDB, id: string): Promise<void> {
-  const ids = await dismissed(db);
-  ids.add(id);
-  await db.put('meta', [...ids], 'dismissed');
+export async function dismiss(db: MirrorDB, item: { id: string; end: number }): Promise<void> {
+  const kept = await dismissed(db);
+  kept.set(item.id, item.end);
+  await db.put(
+    'meta',
+    [...kept].map(([id, end]) => (end === null ? id : [id, end])),
+    'dismissed',
+  );
 }
 
 /** Keeps something the person told Mirror. Facts are added, never edited: the latest one wins. */

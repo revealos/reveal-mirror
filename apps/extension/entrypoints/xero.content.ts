@@ -6,7 +6,7 @@ import {
   xeroCodeFromNavHref,
 } from '@mirror/core';
 import { PAGE_MAPS } from '../lib/page-maps.ts';
-import { mustStop } from '../lib/readers.ts';
+import { answerClock, mustStop } from '../lib/readers.ts';
 
 /**
  * Runs only on Xero pages the user has allowed: lib/readers.ts registers it for those sites, and
@@ -20,6 +20,8 @@ export default defineContentScript({
   registration: 'runtime',
   main(ctx) {
     let lastSent: string | null | undefined;
+    let lastPage = '';
+    const clock = answerClock();
 
     const read = (): string | null => {
       const link = document.querySelector<HTMLAnchorElement>('a[href*="/app/!"]');
@@ -28,19 +30,22 @@ export default defineContentScript({
 
     const report = (force = false) => {
       const code = read();
-      if (!force && code === lastSent) return;
+      const since = clock.since(code);
+      // The worker forgets the answer whenever the address changes, so each page is answered for.
+      if (!force && code === lastSent && location.href === lastPage) return;
       lastSent = code;
-      browser.runtime.sendMessage({ type: 'page-org', provider: 'xero', code }).catch(() => {
+      lastPage = location.href;
+      browser.runtime.sendMessage({ type: 'page-org', provider: 'xero', code, since }).catch(() => {
         // The background worker may be restarting; the next check reports again.
         lastSent = undefined;
       });
     };
 
-    let lastPath: string | null = null;
+    let lastTaskPage = '';
     let lastTask: string | null | undefined;
     const reportTask = () => {
-      if (location.pathname === lastPath) return;
-      lastPath = location.pathname;
+      if (location.href === lastTaskPage) return;
+      lastTaskPage = location.href;
       const page = classifyXero({
         host: location.host,
         pathname: location.pathname,
@@ -50,7 +55,7 @@ export default defineContentScript({
         page && page.workflow === 'other' && PAGE_MAPS.length > 0
           ? matchPageMap(shapeSignature(shapeTokens(document.body)), 'xero', PAGE_MAPS)
           : null;
-      if (task === lastTask) return;
+      if (task === null && lastTask === null) return;
       lastTask = task;
       browser.runtime.sendMessage({ type: 'page-task', task }).catch(() => {
         lastTask = undefined;
@@ -72,6 +77,9 @@ export default defineContentScript({
       }
     };
     browser.runtime.onMessage.addListener(listen);
+    ctx.addEventListener(window, 'pageshow', (event) => {
+      if (event.persisted) clock.shownAgain();
+    });
     ctx.onInvalidated(() => browser.runtime?.onMessage.removeListener(listen));
   },
 });

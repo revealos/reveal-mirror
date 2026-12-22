@@ -51,7 +51,8 @@ function Popup() {
 
   const openDashboard = () =>
     browser.tabs.create({ url: browser.runtime.getURL('/dashboard.html') });
-  const openWeek = () => browser.tabs.create({ url: browser.runtime.getURL('/week.html') });
+  const openWeek = () =>
+    browser.tabs.create({ url: browser.runtime.getURL('/week.html?week=this') });
 
   if (!state) return null;
   const { summary, enabled } = state;

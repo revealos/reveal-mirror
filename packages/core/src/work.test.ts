@@ -63,6 +63,22 @@ describe('episodes', () => {
     ]);
   });
 
+  it('does not start again for the last moments on a task just marked done', () => {
+    const facts: Fact[] = [
+      {
+        kind: 'state',
+        ts: 10 * MIN,
+        orgKey: 'xero.a',
+        workflow: 'bank_reconciliation',
+        state: 'done',
+      },
+    ];
+    const work = (end: number) =>
+      episodes([iv(0, 10 * MIN, 'xero.a'), iv(10 * MIN + 1_000, end, 'xero.a')], facts);
+    expect(work(10 * MIN + 30_000).map((e) => e.state)).toEqual(['done']);
+    expect(work(15 * MIN)).toHaveLength(2);
+  });
+
   it('leaves out time that is not placed on a client', () => {
     const list = episodes([
       iv(0, MIN, 'xero.a', { attribution: 'inferred' }),
