@@ -9,7 +9,7 @@
 //
 // Request bodies are never written to the log. Sender addresses are used only to limit how often
 // one address can send, are held in memory as a salted hash, and are forgotten about a day after
-// the last request from them (see limiter.ts).
+// the last request from them (see limiter.ts). The host in front of this service keeps its own logs.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { type Limits, limiter } from './limiter.ts';

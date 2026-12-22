@@ -428,13 +428,14 @@ press Send on the form, and the form says exactly what will be sent.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
   optional practice name, role, team size, topics or message), which kind of help you asked for,
   how you would like to talk and, for a callback, the best time to call, where in Mirror you asked,
-  whether you ticked the separate box for research emails, and Mirror's version number. No measurement data, client references, names, fees or figures. No
-  cookies or identifiers are attached.
+  whether you ticked the separate box for research emails, and Mirror's version number. No
+  measurement data, client references, client names, fees or figures. No cookies or identifiers
+  are attached.
 - **What Reveal keeps.** The request exactly as sent, with the time it arrived, so that Miles can
-  reply. Nothing else: the service refuses any field the form does not show, does not log what you
-  sent and does not store your internet address. To stop abuse it holds a scrambled form of the
-  address in memory, for about a day after the last request from it. Requests are removed after 12
-  months, or sooner if you ask at hello@revealos.com. The service's code is in `apps/requests`.
+  reply. The service refuses any field the form does not show, does not log what you sent and does
+  not save your internet address with it. Connections are logged by the company that hosts the
+  service: see "Connection records" below. Requests are removed after 12 months, or sooner if you
+  ask at hello@revealos.com. The service's code is in `apps/requests`.
 - **What is kept on your device.** The contact details you typed, so you need not type them
   again; you can clear them in Settings or with "Not you?" on the form. A log of each request
   (when, to which address, what it was for and whether it was received), kept for 90 days and
@@ -497,8 +498,9 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   token made from the key, the month and the sealed month. It keeps a hash of the token, and
   each month's sealed text and version, overwritten in place with no past versions. It cannot
   read the time, the clients, the names or how many Mirrors there are. It sees when each request
-  arrives and how big it is. Months no Mirror has added to for 400 days are removed. The
-  service's code is in `apps/requests`.
+  arrives, how big it is and the internet address it came from (see "Connection records" below).
+  Months no Mirror has added to for 400 days are removed. The service's code is in
+  `apps/requests`.
 - **Requests.** Each daily turn, each "Add now", each new code and closing the practice are
   listed in Settings with the requests to Reveal, for 90 days.
 - **A new code.** If the code reaches someone it should not have, the owner can give the
@@ -528,9 +530,10 @@ this.
   nothing from earlier or later months. Months the owner's Mirror has not read are not sent.
 - **How it is identified.** The figures go to `https://api.revealos.com/mirror/v1/shared` with a
   random id and token made on the owner's computer when sharing is switched on. They are
-  unrelated to the practice id, key or code, so they cannot be matched to the sealed total. The
-  server keeps the figures per id and month and a hash of the token; it does not keep where the
-  request came from. Reveal can read these figures: they are not sealed.
+  unrelated to the practice id, key or code, so nothing in the figures ties them to the sealed
+  total. The server keeps the figures per id and month and a hash of the token, and does not save
+  where the request came from with them; the host's connection logs are described below. Reveal can
+  read these figures: they are not sealed.
 - **What Reveal uses them for.** Reveal uses the figures to compare how long accounting tasks
   take across practices. Anything Reveal publishes from them is combined from at least three
   practices; figures for any one practice are never published. Nothing built from them is
@@ -546,6 +549,22 @@ this.
   computer and the figures stay until they are removed after 400 days.
 - **Requests.** Each month shared and each removal are listed in Settings with the requests to
   Reveal, for 90 days.
+
+## Connection records
+
+This applies to all three kinds of request: the form, a practice's shared total and shared hours.
+
+- **At the host.** Railway hosts the service and logs each connection to it: the internet address it
+  came from, the time, which of the service's addresses was called, the type of browser and the size.
+  It does not log what was sent. Reveal can see these logs. Railway removes them after a period set by
+  its plan, never more than 90 days.
+- **In the service.** To stop abuse, the service holds a scrambled form of the internet address in
+  memory, with the times of its recent requests, and drops it about a day after the last one. It never
+  writes the address to disk.
+- **What this means.** A practice's sealed total and shared hours carry random ids, not names. While
+  the connection logs last, someone with access to them could still use the address and time to work
+  out which connection a request, a sealed total or shared hours came from. They could not open a
+  sealed total.
 
 ## Export and deletion
 
