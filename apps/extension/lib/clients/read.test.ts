@@ -879,3 +879,23 @@ describe('ordinary ways to keep a list', () => {
     expect(read([lost]).issues.map((i) => i.kind)).toEqual(['no-name']);
   });
 });
+
+describe('a heading that repeats itself', () => {
+  it.each([
+    `fee ${'aa'.repeat(90)}!`,
+    `fy${'000fy'.repeat(38)}! fee`,
+    `fee${' per'.repeat(48)} !`,
+    'per '.repeat(3000),
+  ])('is read at once', (heading) => {
+    const start = performance.now();
+    serviceOfHeading(heading);
+    guessRoles({ name: 'file.csv', header: [heading], rows: [['1']], lines: [2] });
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('is still told apart word by word', () => {
+    expect(serviceOfHeading('Payroll fee per month ex VAT')).toBe('Payroll');
+    expect(serviceOfHeading('FY 25 revised total fee')).toBeNull();
+    expect(serviceOfHeading('Fee from Apr 2025')).toBeNull();
+  });
+});

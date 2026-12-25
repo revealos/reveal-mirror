@@ -846,4 +846,12 @@ describe('doing it', () => {
     await carryOut(db, (await proposed('remind me tomorrow to ring them')).action, t);
     expect(t.remind).toHaveBeenCalledWith(Date.UTC(2026, 11, 24, 9), 'Ring them');
   });
+
+  it('takes a reminder with any number of marks or thanks in it, at once', async () => {
+    const start = performance.now();
+    const said = `remind me tomorrow${'.'.repeat(200)} to ring them${' please, thanks!!'.repeat(4)}`;
+    expect((await proposed(said)).action).toMatchObject({ do: 'remind', about: 'Ring them' });
+    await askedToDo(db, `remind me${'\t'.repeat(280)}x`, NO_CONTEXT, month, NOW, ZONE);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
 });

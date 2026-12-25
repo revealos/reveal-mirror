@@ -70,7 +70,7 @@ export async function readSentaList(
   signal?.addEventListener('abort', stop, { once: true });
   try {
     if (signal?.aborted) throw new SentaError('stopped');
-    const response = await fetch(SENTA_API.replace('*', list.practice) + list.view, {
+    const response = await fetch(SENTA_API.replaceAll('*', list.practice) + list.view, {
       method: 'GET',
       headers: { 'x-auth': key, Accept: 'application/json' },
       // Not as the person who is signed in to Senta in this browser.

@@ -1168,15 +1168,21 @@ async function feeOf(
   );
 }
 
+/** Without "please", "thanks" and marks at the end, however many there are. */
+function withoutManners(question: string): string {
+  const said = question
+    .replace(/(?<![\s.!?])[\s.!?]+$/, '')
+    .replace(/(?<![\s,])[\s,]+(please|pls|plz|thanks|thank you|thx|ta|cheers)$/i, '');
+  return said === question ? said : withoutManners(said);
+}
+
 /** Splits "on Friday to check the fees" and "to check the fees on Friday" into when and what. */
 function reminderIn(
   question: string,
   now: number,
   zone: string,
 ): { when: ReturnType<typeof whenIn>; about: string } {
-  const said = question
-    .trim()
-    .replace(/([\s,]+(please|pls|plz|thanks|thank you|thx|ta|cheers)|[\s.!?]+)+$/i, '');
+  const said = withoutManners(question.trim());
   const m =
     /(?:remind me|reminder(?: for me)?|(?:calendar|diary))\b(?: please\b)?[\s,]*(.*?)(?:(?:^|\s+|\b)(?:to|about)\s+(.+))?$/i.exec(
       said,

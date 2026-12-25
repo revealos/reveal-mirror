@@ -136,17 +136,48 @@ const chargedIn = (h: string, prefix: string): Charged | null => {
   if (beside) return beside;
   const before = everyIn(prefix);
   if (before !== 'one-off' && /\bmonthly\b/.test(prefix)) return 'monthly';
-  return before === 'one-off' || NOT_A_SERVICE.test(prefix) ? before : null;
+  return before === 'one-off' || notAService(prefix) ? before : null;
 };
+
+/** Longer than any heading, so that a cell of running text is not worked through. */
+const LONGEST = 200;
+
+/**
+ * Whether the whole of `text` is made of such pieces, one after another. Each place in it is looked
+ * at once, so that no heading takes long, however it repeats itself.
+ */
+function madeOf(piece: RegExp, text: string): boolean {
+  if (text.length > LONGEST) return false;
+  const reached = new Set([0]);
+  for (let from = 0; from < text.length; from++)
+    if (reached.has(from))
+      for (let to = from + 1; to <= text.length; to++)
+        if (!reached.has(to) && piece.test(text.slice(from, to))) reached.add(to);
+  return reached.has(text.length);
+}
 
 /** "Payroll fee", "Payroll annual fee" and "Payroll fee period" are all about payroll. */
 const MONEY =
-  /^(.*?)\s*\b((annual|yearly|quarterly|monthly|weekly|hourly|daily|unit|one off|agreed|current|selected|total|net|fixed|recurring)\s+)*(fees?|price|charges?|amount|cost|rate|retainer|£)(\s*(per|a|p)\s*\w+| (ex|excl?|excluding|plus|before|without|net of|inc|incl|including)( of)?( vat)?|( (from|as of|at))?( (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)?( fy)? 20\d\d( \d{2,4})?|( fy)? \d\d \d\d| amount| £| pcm| gbp| net| per calendar month| monthly| annual(ly)?| yearly| quarterly| weekly| hourly| daily)*$/;
+  /\s*\b(?:(?:annual|yearly|quarterly|monthly|weekly|hourly|daily|unit|one off|agreed|current|selected|total|net|fixed|recurring)\s+)*(?:fees?|price|charges?|amount|cost|rate|retainer|£)/y;
+/** What can follow it, as in "fee per month", "fee ex vat" and "fee from apr 2025". */
+const AFTER_MONEY =
+  /^(?:\s*(per|a|p)\s*\w+| (ex|excl?|excluding|plus|before|without|net of|inc|incl|including)( of)?( vat)?|( (from|as of|at))?( (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)?( fy)? 20\d\d( \d{2,4})?|( fy)? \d\d \d\d| amount| £| pcm| gbp| net| per calendar month| monthly| annual(ly)?| yearly| quarterly| weekly| hourly| daily)$/;
 const HOW_OFTEN =
   /^(.*?)\s*\b((fee|billing|charge|price|payment|invoice|service)\s+)?(period|frequency|interval|billing cycle|recurrence)$/;
 /** Words before "fee" that do not name a service. "2025/26" and "Revised" say which fee it is. */
 const NOT_A_SERVICE =
-  /^((20\d\d|\d\d|fy ?\d+|fy|tax year|from|original|revised|actual|final|base|basic|list|renewal|renewed|starting|the|our|client|clients|service|services|customer|account|accounting|practice|total|grand total|all|annual|yearly|quarterly|monthly|weekly|hourly|daily|per (month|year|annum|quarter|week)|agreed|retainer|dd|direct debit|standing order|current|selected|net|gross|recurring|fixed|unit|billing|effective|future|override|overridden|standard|new|£|estimated|expected|invoice|payment)\s*)+$/;
+  /^(?:20\d\d|\d\d|fy ?\d+|fy|tax year|from|original|revised|actual|final|base|basic|list|renewal|renewed|starting|the|our|client|clients|service|services|customer|account|accounting|practice|total|grand total|all|annual|yearly|quarterly|monthly|weekly|hourly|daily|per (month|year|annum|quarter|week)|agreed|retainer|dd|direct debit|standing order|current|selected|net|gross|recurring|fixed|unit|billing|effective|future|override|overridden|standard|new|£|estimated|expected|invoice|payment)\s*$/;
+
+/** What stands before the word for money in a heading. Null for a heading that is not of a fee. */
+function beforeMoney(h: string): string | null {
+  for (let at = 0; at < Math.min(h.length, LONGEST); at++) {
+    MONEY.lastIndex = at;
+    if (MONEY.test(h) && madeOf(AFTER_MONEY, h.slice(MONEY.lastIndex))) return h.slice(0, at);
+  }
+  return null;
+}
+
+const notAService = (words: string) => words !== '' && madeOf(NOT_A_SERVICE, words);
 
 /** An amount that is not what the client pays now: an earlier or a suggested fee, or a cost. */
 const NOT_THE_FEE =
@@ -160,7 +191,7 @@ const OFTEN_THE_WORK = /\b(payroll|paye|wages|vat)\b/i;
 
 const serviceIn = (prefix: string | undefined, header: string): string | null => {
   const p = (prefix ?? '').trim();
-  if (!p || NOT_A_SERVICE.test(p)) return null;
+  if (!p || notAService(p)) return null;
   // As it is written in the heading, with its capitals and punctuation.
   const words = p.split(' ').length;
   const found = new RegExp(`^\\W*((?:[A-Za-z0-9£%]+\\W+){${words - 1}}[A-Za-z0-9£%]+)`).exec(
@@ -197,7 +228,7 @@ const PAID_BY =
   /^((monthly|annual|yearly|quarterly|weekly|per (month|year|annum|quarter|week)|pcm|pm|mrr|arr|total|direct debit|dd|standing order)\s*)+$/;
 
 /** Whether a heading is one for a price, whichever price it is. */
-export const forPrice = (header: string) => MONEY.test(key(header));
+export const forPrice = (header: string) => beforeMoney(key(header)) !== null;
 
 /** A price that is not used, and not one that by its heading was only quoted, billed or paid. */
 export const otherPrice = (header: string) => forPrice(header) && !NOT_THE_FEE.test(key(header));
@@ -219,19 +250,22 @@ export function leftOut(
     const money = share(values, (v) => parseMoney(v) !== null) >= 0.6;
     const day = HEADINGS.some(([is, r]) => (is === 'to' || is === 'from') && r.test(h));
     if (
-      (MONEY.test(h) && !money) ||
+      (beforeMoney(h) !== null && !money) ||
       (day && share(values, (v) => parseDay(v) !== null) < 0.6 && !money)
     ) {
       out.set(i, 'unread');
       return;
     }
     // A sum of the fees used, or another figure for one of them.
-    const service = MONEY.test(h) ? serviceOfHeading(header) : null;
+    const service = beforeMoney(h) !== null ? serviceOfHeading(header) : null;
     const another = /\bnew\b|\b20\d\d\b|\b\d\d \d\d\b/.test(h);
     if (service !== null && kept.includes(service) && !another) return;
     if (kept.length > 0 && /\b(total|gross)\b/.test(h)) return;
     const priced = share(values, (v) => /[£$€]|\d\.\d\d$/.test(v)) >= 0.6;
-    if (money && (MONEY.test(h) || PAID_BY.test(h) || priced || guessService(header) !== null))
+    if (
+      money &&
+      (beforeMoney(h) !== null || PAID_BY.test(h) || priced || guessService(header) !== null)
+    )
       out.set(i, 'maybe-a-fee');
   });
   return out;
@@ -249,13 +283,13 @@ export function guessRoles(sheet: Sheet): Role[] {
     const often = NOT_THE_FEE.test(h.replace(/\binvoice\b/, '')) ? null : HOW_OFTEN.exec(h);
     if (often) roles[i] = { is: 'frequency', service: serviceIn(often[1], sheet.header[i] ?? '') };
     else {
-      const money = NOT_THE_FEE.test(h) ? null : MONEY.exec(h);
+      const money = NOT_THE_FEE.test(h) ? null : beforeMoney(h);
       // A column with nothing in it yet is still a fee column, as in a blank template.
-      if (money && (isMoney(i) || values[i]?.length === 0))
+      if (money !== null && (isMoney(i) || values[i]?.length === 0))
         roles[i] = {
           is: 'fee',
-          service: serviceIn(money[1], sheet.header[i] ?? ''),
-          every: chargedIn(h, money[1] ?? ''),
+          service: serviceIn(money, sheet.header[i] ?? ''),
+          every: chargedIn(h, money),
         };
     }
   });
@@ -372,8 +406,7 @@ export function mappingFaults(roles: readonly Role[]): MappingFault[] {
 /** The service a heading names when its column is set to a fee by hand. Null for one like "Amount". */
 export function serviceOfHeading(header: string): string | null {
   const h = key(header);
-  const parts = MONEY.exec(h) ?? HOW_OFTEN.exec(h);
-  return serviceIn(parts ? parts[1] : h, header);
+  return serviceIn(beforeMoney(h) ?? HOW_OFTEN.exec(h)?.[1] ?? h, header);
 }
 
 // ---- Mappings kept for next time ----

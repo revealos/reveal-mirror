@@ -82,7 +82,7 @@ export function classifySage(loc: PageLocation): SagePage | null {
   if (!(SAGE_HOSTS as readonly string[]).includes(host)) return null;
   const orgCode = sageBusinessId(queryValue(loc.search, 'bid'));
   if (host === 'payroll.sageone.com') return { orgCode, workflow: 'payroll' };
-  const path = `${loc.pathname.toLowerCase().replace(/\/+$/, '')}/`;
+  const path = `${loc.pathname.toLowerCase().replace(/(?<!\/)\/+$/, '')}/`;
   let workflow: WorkflowId = 'other';
   for (const [pattern, task] of RULES) {
     if (pattern.test(path)) {

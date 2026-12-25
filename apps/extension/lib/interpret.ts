@@ -769,6 +769,10 @@ const LEAVE =
 
 const LEAVE_OR_CHARGE = new RegExp(`${LEAVE.source}|\\b(charge|worth)\\b`);
 
+/** A question with whatever these match taken out of it. */
+const takenOut = (q: string, ...said: RegExp[]) =>
+  said.reduce((left, one) => left.replace(one, ' '), q);
+
 const LAST_YEAR =
   /\b(last year|(a|one) year (ago|earlier|back)|(the )?year before(?! last)|(12|twelve) months (ago|back|earlier|before))\b/g;
 const LAST_MONTH =
@@ -801,13 +805,15 @@ export function periodIn(q: string, shown: string): Period | 'other' | null {
   // What there are figures for, and words that only look like a time, are taken out. Any other time
   // left in the question is one Mirror must not answer for with a month that was not asked about.
   if (has(q, /\b(month|year) before last\b|\b\d\d[ -]\d\d\b/)) return 'other';
-  const left = q
-    .replace(LAST_YEAR, ' ')
-    .replace(LAST_MONTH, ' ')
-    .replace(/\b(this|the|that|same|whole|full|current|each|every|per|a) month( so far)?\b/g, ' ')
-    .replace(/\b(year[- ]?ends?|(annual|statutory|yearly|half-year) accounts)\b/g, ' ')
-    .replace(/\b(a )?quarter (less|fewer|off|of (the|its|their|that))\b|\bby a quarter\b/g, ' ')
-    .replace(/\bspring clean\w*|\bat the end of the day\b/g, ' ');
+  const left = takenOut(
+    q,
+    LAST_YEAR,
+    LAST_MONTH,
+    /\b(this|the|that|same|whole|full|current|each|every|per|a) month( so far)?\b/g,
+    /\b(year[- ]?ends?|(annual|statutory|yearly|half-year) accounts)\b/g,
+    /\b(a )?quarter (less|fewer|off|of (the|its|their|that))\b|\bby a quarter\b/g,
+    /\bspring clean\w*|\bat the end of the day\b/g,
+  );
   if (has(left, OTHER_TIME)) return 'other';
   if (
     has(
@@ -1008,7 +1014,7 @@ const TOPIC = /^(for|regarding|about|on) /;
 /** After an unknown word, that it is someone who did the work. */
 /** A measure and nothing else, or how much was lost. */
 const OF_THE_FIRST =
-  /^(and |so |ok |what about |how about |and what about )*(the |their )?(hours|hrs|time|fees?|costs?|labour|margins?|profits?|rate)$|^(and |so |ok )*(how much|what) (are|were|did|do) (we|they) (los(e|ing|t))( on (it|them|that))?$|^(and |so |ok )*how much (is|was) the loss$/;
+  /^(and |so |ok |what about |how about )*(the |their )?(hours|hrs|time|fees?|costs?|labour|margins?|profits?|rate)$|^(and |so |ok )*(how much|what) (are|were|did|do) (we|they) (los(e|ing|t))( on (it|them|that))?$|^(and |so |ok )*how much (is|was) the loss$/;
 
 /** Where a name stands: "hours for place", "did place take longer", "place margin". */
 const asName = (q: string, word: string): boolean =>
@@ -1248,7 +1254,7 @@ function leftOver(
     op === 'compare' &&
     months.size === 1 &&
     has(q, /\blast year\b/) &&
-    periodIn(q.replace(LAST_YEAR, ''), month.monthKey) !== 'now'
+    periodIn(takenOut(q, LAST_YEAR), month.monthKey) !== 'now'
   )
     return two;
   if (

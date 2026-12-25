@@ -340,7 +340,7 @@ describe('time in QuickBooks tabs', () => {
     permissions: {
       remove: async () => true,
       contains: async ({ origins }: { origins: string[] }) =>
-        origins.every((o) => o.includes('qbo.intuit.com')),
+        origins.every((o) => new URL(o).hostname === 'qbo.intuit.com'),
       onAdded: event('added'),
       onRemoved: event('taken'),
     },

@@ -107,7 +107,7 @@ try {
   await page.goto(`chrome-extension://${id}/help.html#recommend`);
   await page.waitForSelector('#recommend-message');
   const recommended = await page.$eval('#recommend-message', (el) => el.value);
-  assert.ok(recommended.includes('https://revealos.com/mirror'));
+  assert.ok(recommended.split(/\s+/).includes('https://revealos.com/mirror'));
   const email = await page.$eval('#recommend a[href^="mailto:"]', (el) => el.href);
   assert.equal(new URL(email).searchParams.get('body'), recommended);
   assert.equal(outside.length, 1, 'nothing was sent');
