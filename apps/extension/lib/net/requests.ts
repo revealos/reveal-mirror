@@ -1,7 +1,7 @@
-// One of the two places in Mirror that make a network request, with practice.ts beside it. This
-// one runs when a person presses Send on a request form, and at no other time.
+// One of the three places in Mirror that make a network request, with practice.ts and sodium.ts
+// beside it. This one runs when a person presses Send on a request form, and at no other time.
 // scripts/check-network.mjs fails the build if a network API appears in any other file, and the
-// extension's content security policy allows only these two addresses.
+// extension's content security policy allows only the addresses they use.
 import type { MirrorDB } from '../db.ts';
 
 export const REQUESTS_URL = 'https://api.revealos.com/mirror/v1/requests';
@@ -37,7 +37,7 @@ export interface LogEntry {
   at: number;
   host: string;
   what: string;
-  result: 'Sent' | 'Not sent';
+  result: 'Sent' | 'Not sent' | 'Read' | 'Not read' | 'Started';
 }
 
 export async function requestLog(db: MirrorDB, now = Date.now()): Promise<LogEntry[]> {
@@ -53,8 +53,12 @@ export async function pruneLog(db: MirrorDB, now = Date.now()): Promise<void> {
   if (stored && kept.length < stored.length) await db.put('meta', kept, LOG_KEY);
 }
 
+/** Adds an entry, or takes the place of the one made when the same thing began. */
 export async function addToLog(db: MirrorDB, entry: LogEntry): Promise<void> {
-  await db.put('meta', [entry, ...(await requestLog(db, entry.at))], LOG_KEY);
+  const others = (await requestLog(db, entry.at)).filter(
+    (e) => e.at !== entry.at || e.host !== entry.host,
+  );
+  await db.put('meta', [entry, ...others], LOG_KEY);
 }
 
 /** Sends one request and adds it to the log shown in Settings. True when Reveal received it. */

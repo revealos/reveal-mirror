@@ -216,10 +216,39 @@ body {
   }
   .rtable tr,
   .stats,
+  .note,
   .method p {
     break-inside: avoid;
   }
   .sheet h2 {
+    margin: 30px 0 10px;
     break-after: avoid;
+  }
+  /* Room for a client's name, so that a row is not three lines tall. */
+  .rtable th,
+  .rtable td {
+    padding: 8px 6px;
+  }
+  .rtable tbody th {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .rtable th:first-child {
+    width: 32%;
+  }
+  .method p {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  /* The foot goes with the last paragraph, never to a page of its own. */
+  .method p:last-child {
+    break-after: avoid;
+  }
+  .report-foot {
+    margin-top: 24px;
+    gap: 6px 12px;
+    font-size: 10.5px;
+    break-before: avoid;
+    break-inside: avoid;
   }
 }

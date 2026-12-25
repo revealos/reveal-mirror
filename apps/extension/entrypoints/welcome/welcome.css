@@ -119,3 +119,16 @@ body {
   letter-spacing: 0.02em;
   color: var(--mute);
 }
+
+.bring {
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid rgba(10, 10, 25, 0.07);
+}
+
+.bring p {
+  margin: 8px 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mute);
+}

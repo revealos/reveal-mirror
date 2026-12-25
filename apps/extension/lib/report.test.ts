@@ -14,6 +14,7 @@ import {
   setLabel,
   setLabourPence,
   setPracticeZone,
+  setRunState,
   setSoleClient,
   setTargetPence,
   setWeeklyHours,
@@ -26,6 +27,7 @@ let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-report-${++n}`);
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
 
 /** Logs `minutes` of work in one tab, with a checkpoint every minute. */
 function session(
@@ -96,8 +98,8 @@ async function seed() {
 describe('buildReport', () => {
   it('reports the month, its clients and work to check', async () => {
     const { db, dec, now } = await seed();
-    await setFee(db, 'xero.aaa', 30_000);
-    await setFee(db, 'xero.bbb', 9_000);
+    await setFee(db, 'xero.aaa', 30_000, '2026-12');
+    await setFee(db, 'xero.bbb', 9_000, '2026-12');
     const r = await buildReport(db, dec, now);
 
     expect(r.title).toBe('December 2026');
@@ -160,6 +162,18 @@ describe('buildReport', () => {
     expect(later.toCheckMs).toBe(40 * MIN);
   });
 
+  it('lists later time in the same application, within minutes of what was left unplaced', async () => {
+    const db = await freshDB();
+    const start = new Date(2026, 11, 2, 9).getTime();
+    for (const o of session(start, 20, null, 'sales')) await record(db, o);
+    const [item] = (await buildReport(db, start, start + 21 * MIN)).checks;
+    if (item) await dismiss(db, item);
+    for (const o of session(start + 25 * MIN, 15, null, 'sales')) await record(db, o);
+    const later = await buildReport(db, start, start + HOUR);
+    expect(later.checks.map((c) => [c.start, c.ms])).toEqual([[start + 25 * MIN, 15 * MIN]]);
+    expect(later.toCheckMs).toBe(35 * MIN);
+  });
+
   it('takes no time from a client worked on between the stretches of a checked item', async () => {
     const db = await freshDB();
     const start = new Date(2026, 11, 2, 9).getTime();
@@ -218,8 +232,8 @@ describe('buildReport', () => {
 
   it('counts clients below the target the user set', async () => {
     const { db, dec, now } = await seed();
-    await setFee(db, 'xero.aaa', 30_000);
-    await setFee(db, 'xero.bbb', 9_000);
+    await setFee(db, 'xero.aaa', 30_000, '2026-12');
+    await setFee(db, 'xero.bbb', 9_000, '2026-12');
     await setTargetPence(db, 5_000);
     const r = await buildReport(db, dec, now);
     expect(r.targetPence).toBe(5_000);
@@ -228,7 +242,7 @@ describe('buildReport', () => {
 
   it('shows a past month in full, with the whole fee', async () => {
     const { db, nov, now } = await seed();
-    await setFee(db, 'xero.aaa', 30_000);
+    await setFee(db, 'xero.aaa', 30_000, '2026-12');
     const r = await buildReport(db, nov, now);
     expect(r.title).toBe('November 2026');
     expect(r.range).toBe('1–30 Nov');
@@ -276,7 +290,7 @@ async function abc() {
   ] as const) {
     await addFact(db, correction({ kind: 'split', cell, activity, ms: minutes * MIN }));
   }
-  await setFee(db, 'xero.abc', 30_000);
+  await setFee(db, 'xero.abc', 30_000, '2026-12');
   return { db, nov, cell, now: new Date(2026, 11, 18, 12).getTime() };
 }
 
@@ -325,6 +339,41 @@ describe('figures after corrections', () => {
     expect(report.byWorkflow.reduce((ms, t) => ms + t.ms, 0)).toBe(report.activeMs);
     expect(report.months.at(-1)?.ms).toBe(report.activeMs);
     expect(report.confirmedMs).toBe(30 * MIN);
+  });
+});
+
+describe('the median for each month', () => {
+  it('follows corrections, in the chart as in the headline', async () => {
+    const { db, dec, nov, now } = await seed();
+    for (const month of ['2026-11', '2026-12'] as const)
+      await setFee(db, 'xero.aaa', 30_000, month);
+    const shown = async (ts: number) => {
+      const r = await buildReport(db, ts, now);
+      return [r.medianPence, r.months.at(-1)?.medianPence];
+    };
+    const november = async () => (await buildReport(db, dec, now)).months.at(-2)?.medianPence;
+    expect([await shown(nov), await november()]).toEqual([[15_000, 15_000], 15_000]);
+    const cell = { day: dayStart(nov, 'Europe/London'), orgKey: 'xero.aaa', workflow: 'sales' };
+    await addFact(db, { kind: 'exclude', id: 'x', ts: nov + DAY, cell, ms: HOUR } as Correction);
+    expect([await shown(nov), await november()]).toEqual([[30_000, 30_000], 30_000]);
+    const [headline, last] = await shown(dec);
+    expect(last).toBe(headline);
+  });
+});
+
+describe('time without a task that was moved to a client', () => {
+  it('is listed under the application it was in, though the client had nothing open', async () => {
+    const db = await freshDB();
+    const day = zoneTime('Europe/London', 2026, 12, 14);
+    const now = day + 20 * HOUR;
+    for (const key of ['xero.aaa', 'xero.bbb']) await ensureClient(db, key, day);
+    for (const o of session(day + 9 * HOUR, 40, 'xero.aaa', 'other')) await record(db, o);
+    const cell = { day, orgKey: 'xero.aaa', workflow: 'other' } as const;
+    const move = correction({ kind: 'reassign', cell, orgKey: 'xero.bbb', workflow: 'other' });
+    await addFact(db, { ...move, ts: day + 12 * HOUR });
+    expect((await buildReport(db, now, now)).noTask).toMatchObject([
+      { provider: 'xero', ms: 40 * MIN, clients: 1, cells: [{ ...cell, orgKey: 'xero.bbb' }] },
+    ]);
   });
 });
 
@@ -386,9 +435,9 @@ describe('time to check after corrections', () => {
 });
 
 describe('buildReport client economics', () => {
-  it('works out labour, fee less labour and margin for ABC Ltd', async () => {
+  it('works out labour, contribution and margin for ABC Ltd', async () => {
     const { db, nov, now } = await abc();
-    await setLabourPence(db, 2_000);
+    await setLabourPence(db, 2_000, '2026-12');
     await setSoleClient(db, 'xero.abc', '2026-11', true);
     const r = await buildReport(db, nov, now);
     const row = r.clients[0];
@@ -417,14 +466,14 @@ describe('buildReport client economics', () => {
     ]);
     const csv = reportCsv(r).trim().split('\r\n');
     expect(csv[0]).toBe(
-      'Client,Software,Hours,Monthly fee (£),Fee used (£),Per hour (£),Labour cost (£),Fee less labour (£),Margin after labour (%),Coverage',
+      'Client,Software,Hours,Monthly fee (£),Fee used (£),Per hour (£),Labour cost (£),Contribution (£),Margin after labour (%),Coverage',
     );
     expect(csv[1]).toBe('Client 001,xero,10.00,300.00,300.00,30.00,200.00,100.00,33.3,Only me');
   });
 
   it('keeps the margin unavailable for time recorded on this device only', async () => {
     const { db, nov, now } = await abc();
-    await setLabourPence(db, 2_000);
+    await setLabourPence(db, 2_000, '2026-12');
     await setSoleClient(db, 'xero.abc', '2026-10', true);
     const row = (await buildReport(db, nov, now)).clients[0];
     expect(row?.sole).toBe(false);
@@ -474,8 +523,8 @@ describe('buildReport client economics', () => {
 
   it('uses the share of the fee for a month still running', async () => {
     const { db, now } = await seed();
-    await setFee(db, 'xero.aaa', 31_000);
-    await setLabourPence(db, 2_000);
+    await setFee(db, 'xero.aaa', 31_000, '2026-12');
+    await setLabourPence(db, 2_000, '2026-12');
     await setSoleClient(db, 'xero.aaa', '2026-12', true);
     const row = (await buildReport(db, now, now)).clients.find((c) => c.orgKey === 'xero.aaa');
     const share = 18 / 31;
@@ -512,6 +561,17 @@ describe('buildReport work and coverage', () => {
     ]);
     // Last month's work is not listed.
     expect(r.work.some((w) => w.workflow === 'sales')).toBe(false);
+  });
+
+  it('gives a state to the row it was set on, not the newest run of the same work', async () => {
+    const { db, dec, nov, now } = await seed();
+    for (const o of session(dec + 5 * DAY, 30, 'xero.aaa', 'sales')) await record(db, o);
+    const older = (await buildReport(db, nov, now)).work.find((w) => w.workflow === 'sales');
+    if (!older) throw new Error('expected a row');
+    await setRunState(db, older, 'waiting_client', now);
+    const state = async (month: number) =>
+      (await buildReport(db, month, now)).work.find((w) => w.workflow === 'sales')?.state;
+    expect([await state(nov), await state(dec)]).toEqual(['waiting_client', null]);
   });
 
   it('asks whether quiet work is finished, and stops once answered', async () => {
@@ -569,7 +629,7 @@ describe('feeShare', () => {
 describe('summaryRows', () => {
   it('shows the busiest clients, combines the rest and totals', async () => {
     const { db, dec, now } = await seed();
-    await setFee(db, 'xero.aaa', 30_000);
+    await setFee(db, 'xero.aaa', 30_000, '2026-12');
     const r = await buildReport(db, dec, now);
     const share = feeShare(r);
 
@@ -591,13 +651,34 @@ describe('summaryRows', () => {
     expect(all.others).toBeNull();
     expect(all.rows[0]?.label).toBe('Client 001 · Harbour Bakery');
   });
+
+  it('totals contribution and margin only when every client has them', async () => {
+    const { db, dec, now } = await seed();
+    await setFee(db, 'xero.aaa', 31_000, '2026-12');
+    await setFee(db, 'xero.bbb', 15_500, '2026-12');
+    await setLabourPence(db, 2_000, '2026-12');
+    await setSoleClient(db, 'xero.aaa', '2026-12', true);
+    const part = summaryRows(await buildReport(db, dec, now), 0);
+    for (const row of [part.total, part.others])
+      expect(row).toMatchObject({ feeLessLabourPence: null, margin: null });
+
+    await setSoleClient(db, 'xero.bbb', '2026-12', true);
+    const r = await buildReport(db, dec, now);
+    const { rows, total } = summaryRows(r);
+    const left = rows.reduce((s, x) => s + (x.feeLessLabourPence ?? 0), 0);
+    const fees = r.clients.reduce((s, c) => s + (c.economics.feePence ?? 0), 0);
+    expect(total.feeLessLabourPence).toBe(left);
+    // Of the fees counted so far, not the whole month's.
+    expect(total.margin).toBeCloseTo(left / fees, 10);
+    expect(summaryRows(r, 0).others).toMatchObject({ feeLessLabourPence: left });
+  });
 });
 
 describe('reportCsv', () => {
   it('writes one row per client and escapes formulas', async () => {
     const { db, dec, now } = await seed();
     await setLabel(db, 'xero.bbb', '=HYPERLINK("x")');
-    await setFee(db, 'xero.bbb', 9_000);
+    await setFee(db, 'xero.bbb', 9_000, '2026-12');
     const csv = reportCsv(await buildReport(db, dec, now), true);
     const lines = csv.trim().split('\r\n');
     expect(lines[0]?.startsWith('Client,Name,Software,')).toBe(true);

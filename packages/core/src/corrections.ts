@@ -64,6 +64,13 @@ export interface ReassignFact extends Base {
   cell: CellRef;
   orgKey: string;
   workflow: WorkflowId;
+  /** Filled in by Mirror from earlier answers. Absent on the person's own corrections. */
+  by?: 'mirror';
+  /**
+   * Where some of the cell had been moved from there, only that goes back. Absent on moves made
+   * before this was so: they take the whole cell, and the figures they gave stay as they were.
+   */
+  onlyMoved?: true;
 }
 
 /** Leaves time out of every figure: the whole cell as it stood, or `ms` of it. */
@@ -99,6 +106,8 @@ export interface ReasonFact extends Base {
 export interface WithdrawFact extends Base {
   kind: 'withdraw';
   target: string;
+  /** The import that did it, if not the person. */
+  source?: string;
 }
 
 export type Correction =
@@ -136,7 +145,7 @@ export function correctionsIn(facts: readonly { kind: string }[], zone: string):
   return liveCorrections(facts).map((c) => dated(c, zone));
 }
 
-function dated(c: Correction, zone: string): Correction {
+export function dated(c: Correction, zone: string): Correction {
   if ('cell' in c) return { ...c, cell: { ...c.cell, day: correctionDay(c.cell.day, zone) } };
   return 'day' in c ? { ...c, day: correctionDay(c.day, zone) } : c;
 }
@@ -177,6 +186,8 @@ export interface CorrectedWork {
   excludedMs: number;
   /** Recorded time replaced by offline work given a start time. */
   replacedMs: number;
+  /** Offline work entered over offline work entered before it. It is counted once, as the first. */
+  overlapMs: number;
   reasons: ReasonFact[];
 }
 
@@ -228,7 +239,26 @@ interface Place {
   activity: Activity;
   source: LineSource;
   moved: boolean;
+  /**
+   * The clients and the tasks it was moved from to be where it is, the latest last. Empty where it
+   * was not moved, or is back as it was recorded: there is then nothing to return.
+   */
+  clients: readonly (string | null)[];
+  tasks: readonly WorkflowId[];
 }
+
+/** Where a stretch has been, once moved. Taken back to one of those, it is as it was there. */
+function trail<T>(been: readonly T[], from: T, to: T): readonly T[] {
+  if (from === to) return been;
+  const before = been.indexOf(to);
+  return before < 0 ? [...been, from] : been.slice(0, before);
+}
+
+/** Whether a move takes a stretch back to where the latest move of it came from. */
+const returns = (at: Place, c: ReassignFact) =>
+  c.orgKey !== at.orgKey
+    ? at.clients.at(-1) === c.orgKey
+    : c.workflow !== at.workflow && at.tasks.at(-1) === c.workflow;
 
 /** Where a stretch is now, or was at `ts`. Null when it is left out or replaced. */
 function placeOf(p: Piece, ts?: Timestamp): Place | null {
@@ -241,6 +271,8 @@ function placeOf(p: Piece, ts?: Timestamp): Place | null {
     activity: workflow,
     source: 'recorded',
     moved: false,
+    clients: [],
+    tasks: [],
   };
   for (const { c, undone } of p.by) {
     if (undone !== undefined && (ts === undefined || undone <= ts)) continue;
@@ -248,7 +280,15 @@ function placeOf(p: Piece, ts?: Timestamp): Place | null {
     if (c.kind === 'exclude') return null;
     if (c.kind === 'reassign') {
       const activity = at.activity === at.workflow ? c.workflow : at.activity;
-      at = { ...at, orgKey: c.orgKey, workflow: c.workflow, activity, moved: true };
+      at = {
+        ...at,
+        orgKey: c.orgKey,
+        workflow: c.workflow,
+        activity,
+        moved: true,
+        clients: trail(at.clients, at.orgKey, c.orgKey),
+        tasks: trail(at.tasks, at.workflow, c.workflow),
+      };
     } else if (at.activity === at.workflow && at.source === 'recorded') {
       at = { ...at, activity: c.activity, source: 'allocated' };
     }
@@ -327,9 +367,16 @@ function settle(
         }
         // Some minutes of a cell are taken from time that is still in it before any that was only
         // passing through, so that undoing what brought that time in leaves the number as it was.
-        return [{ p, named, passing: p.replaced.length > 0 || !inCell(placeOf(p)) }];
+        const back = c.kind === 'reassign' && c.onlyMoved === true && returns(then, c);
+        return [{ p, named, back, passing: p.replaced.length > 0 || !inCell(placeOf(p)) }];
       });
-      if (c.kind === 'reassign' || (c.kind === 'exclude' && c.ms === null)) {
+      if (c.kind === 'reassign') {
+        // Moving time back returns what was moved, and leaves the time that was there before it.
+        const back = found.filter((f) => f.back);
+        for (const { p } of back.length > 0 ? back : found) p.by.push(step);
+        continue;
+      }
+      if (c.kind === 'exclude' && c.ms === null) {
         for (const { p } of found) p.by.push(step);
         continue;
       }
@@ -368,6 +415,26 @@ function settle(
 }
 
 /**
+ * The recorded time each move of a cell covered when it was made, as Mirror measured it, by the
+ * move's id. Moves since undone are included.
+ */
+export function timeMoved(
+  intervals: readonly Interval[],
+  facts: readonly { kind: string }[],
+  zone: string,
+): Map<string, Interval[]> {
+  const out = new Map<string, Interval[]>();
+  for (const { i, by } of settle(intervals, steps(facts, zone), zone).pieces)
+    for (const { c } of by) {
+      if (c.kind !== 'reassign') continue;
+      const list = out.get(c.id);
+      if (list) list.push(i);
+      else out.set(c.id, [i]);
+    }
+  return out;
+}
+
+/**
  * Intervals with corrections applied, for figures that need to know when work happened. They add
  * up to the recorded time in `correctedWork`. Time moved by hand is `confirmed`. A number of
  * minutes left out does not say which minutes: the latest are taken. Splits change what work was,
@@ -401,7 +468,11 @@ export function correctedIntervals(
     const at = placeOf(p);
     if (!at) return [];
     if (!at.moved) return [p.i];
-    return [{ ...p.i, orgKey: at.orgKey, workflow: at.workflow, attribution: 'confirmed' }];
+    const { filled: _, ...i } = p.i;
+    const last = p.by.filter((s) => s.undone === undefined && s.c.kind === 'reassign').at(-1)?.c;
+    const filled = last?.kind === 'reassign' && last.by ? { filled: true as const } : {};
+    const { orgKey, workflow } = at;
+    return [{ ...i, orgKey, workflow, attribution: 'confirmed', ...filled }];
   });
   const inOrder = [...untouched, ...corrected].sort((a, b) => a.start - b.start);
   return normalise([...inOrder, ...underCalls]);
@@ -450,19 +521,35 @@ export function correctedWork(
   }
   const replacedMs = total(workCells(recorded, from, to, zone)) - total(lines) - excludedMs;
   const reasons: ReasonFact[] = [];
+  let overlapMs = 0;
+  let entered: [number, number][] = [];
+  /** The part of a stretch of offline work that no earlier entry covers. */
+  const notYetEntered = (from: Timestamp, to: Timestamp): number => {
+    let free: [number, number][] = [[from, to]];
+    for (const [a, b] of entered) {
+      free = free.flatMap(([x, y]): [number, number][] =>
+        b <= x || a >= y ? [[x, y]] : [[x, a] as [number, number], [b, y] as [number, number]],
+      );
+      free = free.filter(([x, y]) => y > x);
+    }
+    entered = [...entered, [from, to]];
+    return free.reduce((s, [x, y]) => s + y - x, 0);
+  };
 
   for (const c of live) {
     switch (c.kind) {
       case 'manual': {
         const day = c.start === null ? c.day : dayStart(c.start, zone);
         if (!inPeriod(day) || !(c.ms > 0)) break;
+        const ms = c.start === null ? c.ms : notYetEntered(c.start, c.start + c.ms);
+        overlapMs += c.ms - ms;
         lines.push({
           day,
           orgKey: c.orgKey,
           workflow: isWorkflowActivity(c.activity) ? c.activity : 'other',
           activity: c.activity,
           source: 'manual',
-          ms: c.ms,
+          ms,
         });
         break;
       }
@@ -493,6 +580,7 @@ export function correctedWork(
     ),
     excludedMs,
     replacedMs,
+    overlapMs,
     reasons,
   };
 }

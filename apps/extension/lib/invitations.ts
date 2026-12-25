@@ -102,6 +102,30 @@ export function showBand(s: InvitationState, f: VisitFacts, invitation: Invitati
   return !s.bandHidden && f.hasClientData && invitation === null;
 }
 
+/**
+ * Whether an answer in the chat may offer a question about Reveal. That is an invitation too, so it
+ * keeps to the same limits, and it stops for good when the review invitation has.
+ */
+export function mayMention(
+  s: InvitationState,
+  f: Pick<VisitFacts, 'now' | 'firstRecordedAt' | 'zone'>,
+) {
+  return (
+    s.on &&
+    !s.bandHidden &&
+    !s.review.ended &&
+    dayOfRecording(f.firstRecordedAt, f.now, f.zone) > QUIET_START_DAYS &&
+    (s.review.snoozedUntil === null || s.review.snoozedUntil <= f.now) &&
+    (s.lastShownAt === null || f.now - s.lastShownAt >= GAP_MS)
+  );
+}
+
+/** The state after the chat offered it, which the next invitation waits a week from. */
+export const afterMention = (s: InvitationState, now: number): InvitationState => ({
+  ...s,
+  lastShownAt: now,
+});
+
 /** The state after a visit that showed `invitation`. */
 export function afterVisit(
   s: InvitationState,

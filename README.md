@@ -51,15 +51,19 @@ Mirror runs in Chrome and Microsoft Edge, version 120 or later.
 - No screenshots, screen recordings or record of what you type.
 - No contents of invoices, receipts, emails or files, and no passwords.
 - No browsing history: pages outside the applications you allowed are not identified.
-- Smart mode's model ships inside Mirror and runs on your computer.
+- Mirror's two small language models ship inside it and run on your computer: one helps read the questions you
+  type, and one recognises pages in smart mode.
 - You can pause, correct, export and delete.
 
-Mirror sends something in two cases only:
+Mirror sends something in three cases only:
 
 - **You press Send** on a form to contact Reveal. The form has none of your figures in it.
 - **Your practice's owner starts a practice total.** Once a day each Mirror in the practice adds its
   client time to a total, with the owner's names for clients. It is encrypted so that Reveal cannot
   open it.
+- **You ask it to read your client list from Sodium or Senta.** It asks Sodium for your clients,
+  services and prices, or your practice's own Senta address for one saved list, with a key you made
+  there. Reveal is sent none of it.
 
 The [privacy model](docs/PRIVACY-MODEL.md) sets out exactly what is read, stored and sent. Checks on
 every change compare the permissions Mirror asks for, and the addresses it can contact, with an
@@ -103,8 +107,7 @@ Reveal. Find out more at [revealos.com](https://www.revealos.com).
 
 ## Project status
 
-Version 1.0.0 is the first version of Mirror. It is not in the Chrome Web Store or Microsoft Edge
-Add-ons yet.
+The current version is 1.2.0. Mirror is not in the Chrome Web Store or Microsoft Edge Add-ons yet.
 
 To try it now, follow [CONTRIBUTING.md](CONTRIBUTING.md) to build it. Then open
 `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select

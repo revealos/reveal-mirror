@@ -25,7 +25,7 @@ const apis = [
   'importScripts',
 ];
 const codeHosts = ['jsdelivr.net', 'unpkg.com', 'cdnjs.cloudflare.com', 'esm.sh', 'skypack.dev'];
-const skip = new Set(['node_modules', '.output', '.output-e2e', '.wxt']);
+const skip = new Set(['node_modules', '.output', '.output-e2e', '.output-bench', '.wxt']);
 
 const walk = (dir) =>
   readdirSync(dir).flatMap((name) => {
@@ -90,6 +90,10 @@ for (const target of targets) {
   for (const file of scripts) {
     const source = readFileSync(file, 'utf8');
     const path = relative(dir, file);
+    // The service for comparing practices has no address in a release, and its test build's
+    // address and made-up practices must never reach one.
+    if (!isLocalOnly(path) && /127\.0\.0\.1|\/mirror\/v1\/benchmarks|made-up-/.test(source))
+      fail(`${target}: ${path} holds something from the test build`);
     for (const host of codeHosts)
       if (source.includes(host)) fail(`${target}: ${path} names ${host}`);
     if (isLocalOnly(path)) {

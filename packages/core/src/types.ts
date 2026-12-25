@@ -1,3 +1,4 @@
+import type { FamilyId } from './bench/contract.ts';
 import type { HostToolId } from './providers/byhost.ts';
 
 /** Applications Mirror can observe: those with their own address rules, then those read by host. */
@@ -52,7 +53,7 @@ export type Attribution = 'observed' | 'inferred' | 'confirmed' | 'unknown';
  * apart, reviewed or left out.
  *
  * - `address`: the page's address said it.
- * - `layout`: the page matched a known page layout.
+ * - `layout`: the page matched a known page layout, or an approved mapping for its kind of page.
  * - `model`: smart mode's on-device model recognised it from the page's labels.
  * - `none`: nothing said; the task is `other`.
  * - `unknown`: recorded before Mirror kept this.
@@ -61,9 +62,10 @@ export type TaskSource = 'address' | 'layout' | 'model' | 'none' | 'unknown';
 
 /**
  * Format of the records Mirror writes. Records without a version were written by version 1, which
- * kept neither the task source nor whether there was input each minute.
+ * kept neither the task source nor whether there was input each minute. Version 3 added the kind of
+ * page (`family`). Older records are read as they always were.
  */
-export const RECORD_VERSION = 2;
+export const RECORD_VERSION = 3;
 
 /** Milliseconds since the Unix epoch. */
 export type Timestamp = number;
@@ -100,6 +102,11 @@ export type Observation =
        * and a keyed hash of its identifier, never the identifier itself.
        */
       record?: { type: string; key: string };
+      /**
+       * The kind of page, when its address gives no task and it is one of the few in PAGE_FAMILIES.
+       * Only this name is kept, never the address it came from.
+       */
+      family?: FamilyId;
     }
   | { kind: 'focus'; ts: Timestamp; windowFocused: boolean }
   | { kind: 'activeTab'; ts: Timestamp; tabId: number }
@@ -127,15 +134,22 @@ export interface Interval {
   workflow: WorkflowId;
   attribution: Attribution;
   taskSource: TaskSource;
+  /** The kind of page, where its address gave no task and Mirror knows the kind. */
+  family?: FamilyId;
   /** When the person placed this time with its client, where they did and it is known. */
   placedAt?: Timestamp;
+  /** Mirror filled in the client or the task from the person's earlier answers, as they asked. */
+  filled?: true;
 }
 
-/** A user's decision to assign the unplaced time in a span to an organisation. */
+/** A decision to assign the unplaced time in a span to an organisation. */
 export interface Resolution {
   start: Timestamp;
   end: Timestamp;
-  orgKey: string;
+  /** Null takes back an earlier decision about the same time. */
+  orgKey: string | null;
+  /** Filled in by Mirror from earlier answers. Absent on the person's own decisions. */
+  by?: 'mirror';
   /** When it was decided. Absent on decisions kept before this was. */
   ts?: Timestamp;
 }

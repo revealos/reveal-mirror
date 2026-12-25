@@ -241,6 +241,7 @@ try {
 
   step('a site that is not enabled');
   await tabB.goto('https://other.test/anything');
+  const elsewhere = Date.now();
   await sleep(6_000);
   await snapPopup('elsewhere');
 
@@ -287,7 +288,7 @@ try {
 
   const contexts = stored.observations.filter((o) => o.kind === 'context');
   assert(
-    contexts.every((o) => o.v === 2 && typeof o.taskSource === 'string'),
+    contexts.every((o) => o.v === 3 && typeof o.taskSource === 'string'),
     'every context record says its format and where its task came from',
   );
   assert(
@@ -362,11 +363,14 @@ try {
   assert(summary.activeSeconds > 40, 'active time recorded');
   assert(Object.keys(perClient).length === 2, 'time placed on both clients');
   assert(attributions.inferred > 0, 'the page without an organisation is inferred, not placed');
-  // The last 6 seconds were on a site that is not enabled and must not be counted at all.
-  assert(
-    attributions.inferred <= 10,
-    `time on a site that is not enabled was counted (${attributions.inferred}s inferred)`,
+  // The 6 seconds on a site that is not enabled must not be counted at all, however long the pages
+  // before it took to open. Hearing of the new page can take a moment.
+  const counted = intervals.reduce(
+    (sum, i) =>
+      sum + Math.max(0, Math.min(i.end, elsewhere + 6_000) - Math.max(i.start, elsewhere)),
+    0,
   );
+  assert(counted < 1_000, `time on a site that is not enabled was counted (${counted}ms)`);
   assert((byWorkflow.bank_reconciliation ?? 0) > 5, 'bank reconciliation time recorded');
   assert((byWorkflow.reporting ?? 0) > 3, 'reporting time recorded');
 

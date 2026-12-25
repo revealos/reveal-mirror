@@ -618,32 +618,8 @@ a:hover,
   cursor: default;
 }
 
-/* Fee import */
-
-.import {
-  box-shadow:
-    0 0 0 1.5px var(--green),
-    0 12px 32px rgba(10, 10, 25, 0.1);
-}
-
-.import-scroll {
-  max-height: 420px;
-  overflow: auto;
-}
-
 .import-text {
   font: 600 14px / 1.2 var(--sans);
-}
-
-.import .table .muted {
-  color: var(--mute-2);
-}
-
-.import-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
 }
 
 .notice {
@@ -653,10 +629,6 @@ a:hover,
   background: #e7f4ea;
   color: var(--green-dark);
   font-size: 13px;
-}
-
-.import select.cell-input {
-  max-width: 280px;
 }
 
 .table tbody th[scope="row"] {
@@ -797,6 +769,18 @@ a:hover,
 
   .work-table .ask span {
     flex-basis: auto;
+  }
+}
+
+/* A phone's width: the longest task needs the room the number of sittings takes. */
+@container (width <= 460px) {
+  .work-table tr {
+    grid-template-columns: minmax(0, 10fr) minmax(0, 13fr) minmax(0, 9fr) 56px;
+    column-gap: 8px;
+  }
+
+  .work-table tr > :nth-child(4) {
+    display: none;
   }
 }
 

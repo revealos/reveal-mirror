@@ -1,12 +1,14 @@
+import type { Reading } from './shared-company.ts';
 import type { TodaySummary } from './summary.ts';
 
 /** Messages between the popup, Mirror's readers on accounting pages and the background worker. */
 export type Message =
   /**
    * From a reader on an accounting page: the business the page shows, if it can tell, and the
-   * moment since when the page has been for that business.
+   * moment since when the page has been for that business. The rest is given when it was read from a
+   * value all tabs share: see `Reading` in shared-company.ts.
    */
-  | { type: 'page-org'; provider: string; code: string | null; since: number }
+  | ({ type: 'page-org'; provider: string; code: string | null; since: number } & Partial<Reading>)
   | { type: 'report-org' }
   /** To every tab: the sites Mirror's readers may still run on. A reader on any other stops. */
   | { type: 'allowed-sites'; sites: string[] }
@@ -17,8 +19,11 @@ export type Message =
   | { type: 'open-welcome' }
   | { type: 'open-dashboard' }
   | { type: 'open-week' }
-  /** From the panel or popup: mark the client's task in front of the person. */
-  | { type: 'mark-state'; state: string }
+  /**
+   * From the panel or popup: mark a client's task. It names the client and task shown when the
+   * person pressed, as another page may be open by the time this arrives.
+   */
+  | { type: 'mark-state'; state: string; client: number; workflow: string }
   /** From the panel or popup: name the client with this number; answered true once kept. */
   | { type: 'name-client'; client: number; name: string }
   | { type: 'pause' }

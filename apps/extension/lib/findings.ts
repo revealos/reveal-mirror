@@ -89,7 +89,8 @@ function icsDate(d: Date): string {
 }
 
 /** A calendar file with one 30-minute event. Saved on the computer; nothing is sent. */
-export function reminderIcs(at: Date, now: number): string {
+export function reminderIcs(at: Date, now: number, about?: string): string {
+  const summary = about?.replace(/[\\;,]/g, '\\$&').replace(/\s+/g, ' ');
   const end = new Date(at.getTime() + 30 * 60_000);
   const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   return [
@@ -101,8 +102,12 @@ export function reminderIcs(at: Date, now: number): string {
     `DTSTAMP:${stamp}`,
     `DTSTART:${icsDate(at)}`,
     `DTEND:${icsDate(end)}`,
-    'SUMMARY:Review Mirror figures',
-    'DESCRIPTION:Open Mirror from your browser toolbar to see this month’s per-hour figures.',
+    `SUMMARY:${summary ?? 'Review Mirror figures'}`,
+    ...(summary
+      ? []
+      : [
+          'DESCRIPTION:Open Mirror from your browser toolbar to see this month’s per-hour figures.',
+        ]),
     'END:VEVENT',
     'END:VCALENDAR',
     '',

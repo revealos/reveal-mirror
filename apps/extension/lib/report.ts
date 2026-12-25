@@ -2,10 +2,12 @@ import {
   applyResolutions,
   belowTarget,
   buildIntervals,
+  type CellRef,
   clientRates,
   clientSwitches,
   correctedIntervals,
   correctedWork,
+  correctionsIn,
   DEFAULT_ZONE,
   daysIn,
   effectiveHourly,
@@ -19,6 +21,7 @@ import {
   type Question,
   questionFor,
   quietTime,
+  type Resolution,
   monthStart as startOfMonth,
   type WorkflowId,
   type WorkLine,
@@ -29,10 +32,11 @@ import {
   allFacts,
   type ClientRecord,
   clientRef,
+  datedLabour,
   dismissed,
   feesByClient,
-  labourPence,
   type MirrorDB,
+  monthKeyOf,
   observationsBetween,
   practiceZone,
   type ReadObservations,
@@ -41,18 +45,35 @@ import {
   weeklyHours,
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
+import {
+  appAt,
+  decisions,
+  type Learning,
+  learnFromAnswers,
+  MERGE_GAP_MS,
+  together,
+  whyClient,
+} from './learn.ts';
+import {
+  type Links,
+  linkFacts,
+  linkIntervals,
+  linkLines,
+  linksIn,
+  membersOf,
+  shownAs,
+  soleIn,
+} from './linked.ts';
 import { type Membership, practiceKeys, practiceRole } from './practice.ts';
 import { PROVIDER_LABELS, totalsOf } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
-const LOOKBACK_MS = 24 * 3_600_000;
+export const LOOKBACK_MS = 24 * 3_600_000;
 /** How far past the end of a past month to read, so the last interval closes properly. */
 const LOOKAHEAD_MS = 2 * 60_000;
-/** Unplaced stretches closer than this, with the same suggestion, are listed as one item. */
-const MERGE_GAP_MS = 10 * 60_000;
 /** Shorter unplaced stretches still count towards the total but are not listed. */
 const MIN_CHECK_MS = 60_000;
-const MONTHS_SHOWN = 6;
+export const MONTHS_SHOWN = 6;
 
 export interface ClientName {
   orgKey: string;
@@ -84,10 +105,55 @@ export interface CheckItem {
   end: number;
   ms: number;
   provider: ProviderId;
-  /** The client open in the same tab just before, offered as a suggestion only. */
+  /** Mirror's best guess at the client, offered as a suggestion only. */
   suggestion: ClientName | null;
+  /** What the guess rests on. */
+  why: string | null;
+  /** Earlier answers leave no doubt about it. */
+  sure: boolean;
   /** The time itself. Between these, the person may have worked elsewhere or corrected some. */
   stretches: { start: number; end: number }[];
+}
+
+/** Time in one application whose pages did not say the task, to be answered together. */
+export interface NoTaskItem {
+  provider: ProviderId;
+  ms: number;
+  clients: number;
+  suggestion: WorkflowId | null;
+  cells: CellRef[];
+}
+
+/** Time placed with a client by Mirror, from the person's earlier answers. */
+export interface FilledItem {
+  id: string;
+  start: number;
+  end: number;
+  ms: number;
+  provider: ProviderId;
+  client: ClientName;
+  stretches: { start: number; end: number }[];
+}
+
+/** Tasks Mirror filled in for one application. */
+export interface FilledTask {
+  provider: ProviderId;
+  workflow: WorkflowId;
+  days: number;
+  /** The corrections that did it. */
+  ids: string[];
+}
+
+/** How filling in is going. */
+export interface Filling {
+  on: boolean;
+  /** How Mirror's latest guesses compare with the person's answers. */
+  record: { right: number; tried: number };
+  /** Its guesses have been right often enough to offer to fill them in. */
+  ready: boolean;
+  ms: number;
+  items: FilledItem[];
+  tasks: FilledTask[];
 }
 
 /** A run of work on one client's task that touched the month shown. */
@@ -157,6 +223,10 @@ export interface Report {
   allClients: ClientName[];
   /** Placed time the user assigned by hand. */
   confirmedMs: number;
+  /** Time without a task, by application, most first. */
+  noTask: NoTaskItem[];
+  /** What Mirror filled in from earlier answers, and whether it may. */
+  filling: Filling;
   /** Days in the month with any measured time, and weekdays in the month so far. */
   daysRecorded: number;
   workingDays: number;
@@ -182,9 +252,10 @@ export function monthStart(ts: number, offset = 0, zone = DEFAULT_ZONE): number 
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const shortMonth = (ts: number, zone: string) => MONTHS[zoneParts(ts, zone).month - 1] as string;
+export const shortMonth = (ts: number, zone: string) =>
+  MONTHS[zoneParts(ts, zone).month - 1] as string;
 
-function nameOf(orgKey: string, clients: Map<string, ClientRecord>): ClientName {
+export function nameOf(orgKey: string, clients: Map<string, ClientRecord>): ClientName {
   const client = clients.get(orgKey);
   return {
     orgKey,
@@ -198,12 +269,13 @@ function providerOf(orgKey: string): ProviderId {
 }
 
 /** Unplaced time in [from, to), merged into items a person can decide on. */
-function checkItems(
+export function checkItems(
   intervals: readonly Interval[],
   from: number,
   to: number,
   clients: Map<string, ClientRecord>,
   hidden: Map<string, number | null>,
+  learned: Learning,
 ): CheckItem[] {
   const items: CheckItem[] = [];
   // Time left unplaced stays off the list, even when some of it is corrected later. What comes
@@ -215,7 +287,17 @@ function checkItems(
   let open: (CheckItem & { suggestionKey: string | null }) | null = null;
   const close = () => {
     if (open && open.ms >= MIN_CHECK_MS && !hidden.has(open.id)) {
-      const { suggestionKey: _, ...item } = open;
+      const { suggestionKey, ...item } = open;
+      const guess = learned.clients.guess({
+        provider: item.provider,
+        before: suggestionKey,
+        after: learned.after(item.end),
+      });
+      if (guess && clients.has(guess.value)) {
+        item.suggestion = nameOf(guess.value, clients);
+        item.why = whyClient(guess, item.provider, item.suggestion.label ?? item.suggestion.name);
+        item.sure = guess.sure;
+      }
       items.push(item);
     }
     open = null;
@@ -244,12 +326,16 @@ function checkItems(
     if (
       current &&
       current.provider === i.provider &&
-      current.suggestionKey === suggestionKey &&
+      // After a while Mirror stops carrying the client on, but it is still the same sitting.
+      (current.suggestionKey === suggestionKey ||
+        (suggestionKey === null && start === current.end)) &&
       start - current.end <= MERGE_GAP_MS
     ) {
       current.end = end;
       current.ms += end - start;
-      current.stretches.push({ start, end });
+      const last = current.stretches[current.stretches.length - 1];
+      if (last?.end === start) last.end = end;
+      else current.stretches.push({ start, end });
       continue;
     }
     close();
@@ -259,7 +345,9 @@ function checkItems(
       end,
       ms: end - start,
       provider: i.provider,
-      suggestion: suggestionKey ? nameOf(suggestionKey, clients) : null,
+      suggestion: null,
+      why: null,
+      sure: false,
       stretches: [{ start, end }],
       suggestionKey,
     };
@@ -268,8 +356,121 @@ function checkItems(
   return items.sort((a, b) => b.start - a.start);
 }
 
+/** Less than this without a task, in one application, is not worth asking about. */
+const MIN_NO_TASK_MS = 15 * 60_000;
+/** Answers Mirror's guesses are compared with before it offers to fill in, and how many must agree. */
+const READY_AFTER = 10;
+const READY_AT = 0.9;
+
+export const readyToFill = (r: { right: number; tried: number }): boolean =>
+  r.tried >= READY_AFTER && r.right / r.tried >= READY_AT;
+
+/** Placed time in [from, to) whose pages did not say the task, by application. */
+function noTaskItems(
+  measured: readonly Interval[],
+  facts: readonly { kind: string }[],
+  from: number,
+  to: number,
+  zone: string,
+  links: Links,
+  learned: Learning,
+): NoTaskItem[] {
+  const out = new Map<ProviderId, NoTaskItem & { keys: Set<string> }>();
+  for (const l of correctedWork(measured, facts, from, to, zone).lines) {
+    if (l.source !== 'recorded' || l.activity !== 'other' || l.orgKey === null) continue;
+    const provider = learned.appOf(l.day, l.orgKey);
+    if (!provider) continue;
+    const item = out.get(provider) ?? {
+      provider,
+      ms: 0,
+      clients: 0,
+      suggestion: learned.tasks.guess({ provider, client: null })?.value ?? null,
+      cells: [],
+      keys: new Set<string>(),
+    };
+    item.ms += l.ms;
+    item.keys.add(shownAs(links, l.orgKey));
+    item.clients = item.keys.size;
+    item.cells.push({ day: l.day, orgKey: l.orgKey, workflow: 'other' });
+    out.set(provider, item);
+  }
+  return [...out.values()]
+    .filter((i) => i.ms >= MIN_NO_TASK_MS)
+    .sort((a, b) => b.ms - a.ms)
+    .map(({ keys: _, ...item }) => item);
+}
+
+/** Placings by Mirror still in force that touch [from, to), newest first. */
+function filledItems(
+  raw: readonly Interval[],
+  resolutions: readonly Resolution[],
+  from: number,
+  to: number,
+  clients: Map<string, ClientRecord>,
+  links: Links,
+): FilledItem[] {
+  const own = decisions(resolutions).filter((r) => r.by && r.end > from && r.start < to);
+  return together(own, raw)
+    .flatMap((group): FilledItem[] => {
+      const [first, last] = [group[0] as Resolution, group[group.length - 1] as Resolution];
+      const provider = appAt(raw, first);
+      if (!provider || first.orgKey === null) return [];
+      return [
+        {
+          id: `${provider}:${first.start}`,
+          start: first.start,
+          end: last.end,
+          ms: group.reduce((s, r) => s + Math.min(r.end, to) - Math.max(r.start, from), 0),
+          provider,
+          client: nameOf(shownAs(links, first.orgKey), clients),
+          stretches: group.map(({ start, end }) => ({ start, end })),
+        },
+      ];
+    })
+    .sort((a, b) => b.start - a.start);
+}
+
+/** Tasks filled in by Mirror and still in force in [from, to), by application and task. */
+function filledTasks(
+  facts: readonly { kind: string }[],
+  from: number,
+  to: number,
+  zone: string,
+  learned: Learning,
+): FilledTask[] {
+  const out = new Map<string, FilledTask & { on: Set<number> }>();
+  const live = correctionsIn(facts, zone);
+  for (const f of live) {
+    if (f.kind !== 'reassign' || !f.by || f.cell.day < from || f.cell.day >= to) continue;
+    const provider = f.cell.orgKey === null ? null : learned.appOf(f.cell.day, f.cell.orgKey);
+    if (!provider) continue;
+    // Changed by the person since: undoing it here would undo their answer too.
+    const changed = live.some(
+      (c) =>
+        'cell' in c &&
+        c.ts > f.ts &&
+        c.cell.day === f.cell.day &&
+        c.cell.orgKey === f.orgKey &&
+        c.cell.workflow === f.workflow,
+    );
+    if (changed) continue;
+    const key = `${provider}|${f.workflow}`;
+    const item = out.get(key) ?? {
+      provider,
+      workflow: f.workflow,
+      days: 0,
+      ids: [],
+      on: new Set<number>(),
+    };
+    item.ids.push(f.id);
+    item.days = item.on.add(f.cell.day).size;
+    out.set(key, item);
+  }
+  return [...out.values()].map(({ on: _, ...item }) => item);
+}
+
 /** The part of a month's fee that [from, to) earns, in whole days: today counts as a day. */
-function daysShare(from: number, to: number, zone: string): number {
+export function daysShare(from: number, to: number, zone: string): number {
   if (to <= from) return 0;
   const days = zoneParts(monthStart(from, 1, zone) - 1, zone).day;
   return Math.min(1, zoneParts(to - 1, zone).day / days);
@@ -310,21 +511,27 @@ export async function buildReport(
   );
   // Time still being counted runs up to now.
   if (current) observations.push({ kind: 'checkpoint', ts: now });
-  const measured = applyResolutions(buildIntervals(observations), await db.getAll('resolutions'));
+  const raw = buildIntervals(observations);
+  const resolutions = await db.getAll('resolutions');
+  const measured = applyResolutions(raw, resolutions);
 
   const clients = new Map((await db.getAll('clients')).map((c) => [c.orgKey, c]));
-  const fees = await feesByClient(db);
   const target = await targetPence(db);
-  const labour = await labourPence(db);
   const sole = await soleClients(db);
   const facts = await allFacts(db);
-  const start = zoneParts(from, zone);
-  const monthKey = `${start.year}-${String(start.month).padStart(2, '0')}`;
+  const links = linksIn(facts);
+  const learned = learnFromAnswers(raw, measured, resolutions, facts, links, zone);
+  const monthKey = monthKeyOf(from, zone);
+  const labour = (await datedLabour(db, monthKey, now))?.pence ?? null;
+  /** The fees of the month that starts at `ts`, one for each client shown. */
+  const feesOf = async (ts: number) => {
+    return feesByClient(db, monthKeyOf(ts, zone), now);
+  };
 
   // Every figure includes the person's own corrections, so that they agree with each other and with
   // the week page. What was measured is unchanged underneath.
-  const intervals = correctedIntervals(measured, facts, zone);
-  const { lines } = correctedWork(measured, facts, from, to, zone);
+  const intervals = linkIntervals(correctedIntervals(measured, facts, zone), links);
+  const lines = linkLines(correctedWork(measured, facts, from, to, zone).lines, links);
   const r = totalsOf(lines);
   const linesBy = new Map<string, WorkLine[]>();
   for (const line of lines) {
@@ -336,6 +543,7 @@ export async function buildReport(
   const { byClient } = r;
   const byTask = new Map<WorkflowId, number>();
   for (const l of lines) byTask.set(l.workflow, (byTask.get(l.workflow) ?? 0) + l.ms);
+  const fees = await feesOf(from);
   const feesUsed = feesFor(fees, from, to, zone);
   const rates = clientRates(byClient, feesUsed);
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
@@ -345,10 +553,13 @@ export async function buildReport(
   const inPractice = role === 'owner' ? await practiceKeys(db) : new Map<string, string>();
   const rows: ClientRow[] = [...byClient].map(([orgKey, ms]) => {
     const used = feesUsed.get(orgKey);
-    const isSole = sole.has(`${orgKey}|${monthKey}`);
+    const isSole = soleIn(sole, links, orgKey, monthKey);
     return {
       ...nameOf(orgKey, clients),
-      provider: providerOf(orgKey),
+      // A client from the owner's list is shown with the software its time was measured in.
+      provider: providerOf(
+        (orgKey.startsWith('import.') ? membersOf(links, orgKey)[1] : null) ?? orgKey,
+      ),
       ms,
       feePence: fees.get(orgKey) ?? null,
       feeUsedPence: used === undefined ? null : Math.round(used),
@@ -372,29 +583,39 @@ export async function buildReport(
     const m =
       k === 0
         ? r
-        : totalsOf(correctedWork(measured, facts, mFrom, Math.max(mFrom, mTo), zone).lines);
+        : totalsOf(
+            linkLines(
+              correctedWork(measured, facts, mFrom, Math.max(mFrom, mTo), zone).lines,
+              links,
+            ),
+          );
     months.push({
       label: shortMonth(mFrom, zone),
       ms: m.activeMs,
-      medianPence: medianRate(clientRates(m.byClient, feesFor(fees, mFrom, mTo, zone))),
+      medianPence: medianRate(
+        clientRates(m.byClient, feesFor(await feesOf(mFrom), mFrom, mTo, zone)),
+      ),
       toDate: mTo === now && now < monthStart(from, k + 1, zone),
     });
   }
 
   let confirmedMs = 0;
+  let filledMs = 0;
   const days = new Set<number>();
   for (const i of normalise(intervals)) {
     const start = Math.max(i.start, from);
     const end = Math.min(i.end, to);
     if (end <= start) continue;
-    if (i.attribution === 'confirmed') confirmedMs += end - start;
+    if (i.filled) filledMs += end - start;
+    else if (i.attribution === 'confirmed') confirmedMs += end - start;
     for (const d of daysIn(start, end, zone)) days.add(d);
   }
   const quiet = quietTime(intervals, observations, from, to);
   const switches = clientSwitches(intervals, from, to);
+  const said = linkFacts(facts, links);
   const work: WorkRow[] = episodes(
-    correctedIntervals(measured, facts, zone, { sittings: true }),
-    facts,
+    linkIntervals(correctedIntervals(measured, facts, zone, { sittings: true }), links),
+    said,
   )
     .filter((e) => e.end > from && e.start < to)
     .sort((a, b) => b.end - a.end)
@@ -409,7 +630,7 @@ export async function buildReport(
       stateTs: e.stateTs,
       waitingMs: e.waitingMs,
       // Only the month still running asks anything; past months are a record.
-      question: current ? questionFor(e, facts, now) : null,
+      question: current ? questionFor(e, said, now) : null,
     }));
   const hours = await weeklyHours(db);
   const workingDays = daysIn(from, to, zone).filter((d) => isWeekday(d, zone)).length;
@@ -435,7 +656,16 @@ export async function buildReport(
     labourPence: labour,
     monthKey,
     byWorkflow: [...byTask].map(([workflow, ms]) => ({ workflow, ms })).sort((a, b) => b.ms - a.ms),
-    checks: checkItems(intervals, from, to, clients, await dismissed(db)),
+    checks: checkItems(intervals, from, to, clients, await dismissed(db), learned),
+    noTask: noTaskItems(measured, facts, from, to, zone, links, learned),
+    filling: {
+      on: (await db.get('meta', 'fillIn')) === true,
+      record: learned.clients.record,
+      ready: readyToFill(learned.clients.record),
+      ms: filledMs,
+      items: filledItems(raw, resolutions, from, to, clients, links),
+      tasks: filledTasks(facts, from, to, zone, learned),
+    },
     months,
     confirmedMs,
     daysRecorded: days.size,
@@ -449,6 +679,7 @@ export async function buildReport(
     feeDays: lastDay,
     monthDays: zoneParts(monthEnd - 1, zone).day,
     allClients: [...clients.values()]
+      .filter((c) => shownAs(links, c.orgKey) === c.orgKey)
       .sort((a, b) => a.ref - b.ref)
       .map((c) => nameOf(c.orgKey, clients)),
   };
@@ -463,7 +694,8 @@ export function pounds(pence: number): string {
 export function csvCell(value: string | number | null): string {
   if (value === null) return '';
   let s = String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // A loss is written with a minus sign and has to arrive as a number.
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -481,7 +713,7 @@ export function reportCsv(report: Report, withNames = false): string {
       'Fee used (£)',
       'Per hour (£)',
       'Labour cost (£)',
-      'Fee less labour (£)',
+      'Contribution (£)',
       'Margin after labour (%)',
       'Coverage',
     ],
@@ -516,7 +748,7 @@ export interface SummaryRow {
   perHourPence: number | null;
   /** Null without a staff cost. */
   labourPence: number | null;
-  /** Only for one client the person said only they work on; never for combined rows. */
+  /** For a client one person works on, and for combined rows when every client in them has it. */
   feeLessLabourPence: number | null;
   margin: number | null;
 }
@@ -535,6 +767,18 @@ export function summaryRows(
     const priced = clients.filter((c) => c.feePence !== null);
     const fee = priced.reduce((s, c) => s + (c.feePence ?? 0), 0);
     const pricedMs = priced.reduce((s, c) => s + c.ms, 0);
+    const labour =
+      report.labourPence === null
+        ? null
+        : clients.reduce((s, c) => s + (c.economics.labourPence ?? 0), 0);
+    // Part of a total could read as all of it, so one client without a figure leaves it out.
+    const left = clients.map((c) => c.economics.feeLessLabourPence);
+    const contribution =
+      left.length > 0 && left.every((p) => p !== null)
+        ? left.reduce<number>((s, p) => s + (p as number), 0)
+        : null;
+    // The fees for the period, which are what each client's own figure was worked out from.
+    const charged = contribution === null ? 0 : contribution + (labour ?? 0);
     const software = [...new Set(clients.map((c) => PROVIDER_NAMES[c.provider] ?? c.provider))];
     return {
       label,
@@ -542,12 +786,9 @@ export function summaryRows(
       ms: clients.reduce((s, c) => s + c.ms, 0),
       feePence: priced.length ? fee : null,
       perHourPence: priced.length ? effectiveHourly(fee * share, pricedMs) : null,
-      labourPence:
-        report.labourPence === null
-          ? null
-          : clients.reduce((s, c) => s + (c.economics.labourPence ?? 0), 0),
-      feeLessLabourPence: null,
-      margin: null,
+      labourPence: labour,
+      feeLessLabourPence: contribution,
+      margin: contribution !== null && charged > 0 ? contribution / charged : null,
     };
   };
   const byTime = [...report.clients].sort((a, b) => b.ms - a.ms);

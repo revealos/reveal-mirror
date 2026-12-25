@@ -71,3 +71,59 @@
   flex-wrap: wrap;
   gap: 8px 20px;
 }
+
+/* Taking part in comparisons */
+
+.setting h3 {
+  margin: 8px 0 0;
+  font: 600 14px / 1.3 var(--sans);
+}
+
+.about-practice,
+.part-choices,
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.terms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.terms strong {
+  color: var(--ink);
+}
+
+.part-choices {
+  align-items: flex-start;
+  padding: 10px 0;
+}
+
+.setting details > summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.sent-body ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sent-body pre {
+  margin: 8px 0;
+  padding: 12px;
+  /* Every figure is seen on a narrow screen without scrolling sideways. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 12px / 1.5 var(--mono, monospace);
+}

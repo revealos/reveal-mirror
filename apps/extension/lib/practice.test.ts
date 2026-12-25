@@ -11,11 +11,14 @@ import {
   setLabel,
 } from './db.ts';
 import {
+  answerPeers,
   closePractice,
   joinPractice,
   membership,
   notePracticeClient,
+  PEER_ASKED,
   type PracticeTransport,
+  peersAsked,
   practiceView,
   renewPractice,
   syncPractice,
@@ -24,6 +27,7 @@ import {
 import { newPractice, openMonth, sealMonth } from './practice-crypto.ts';
 import { buildReport } from './report.ts';
 import { todaySummary } from './summary.ts';
+import { TAKING_PART } from './taking-part.ts';
 
 let n = 0;
 const freshDB = () => openMirrorDB(`${DB_NAME}-practice-${++n}`);
@@ -153,7 +157,7 @@ describe('syncPractice', () => {
     });
     // Only the owner keeps the practice's months.
     expect(await practiceView(member)).toEqual({});
-    expect(await syncStatus(member)).toEqual({ at: NOW, ok: true });
+    expect(await syncStatus(member)).toEqual({ at: NOW, ok: true, okAt: NOW });
   });
 
   it('adds return visits and reasons given, as counts with no per-person figure', async () => {
@@ -589,5 +593,271 @@ describe('syncPractice', () => {
 
   it('does nothing outside a practice', async () => {
     expect(await syncPractice(await freshDB(), fakeServer().transport, NOW)).toBe(false);
+  });
+});
+
+describe('agreeing to comparisons with other practices', () => {
+  const view = async (db: MirrorDB) => {
+    const month = (await practiceView(db))['2026-12'];
+    return month && { contributors: month.contributors, agreed: month.agreed, asks: month.asks };
+  };
+
+  /** What taking part leaves on the owner's Mirror. */
+  const asking = (of: MirrorDB, on: boolean) =>
+    on ? of.put('meta', true, PEER_ASKED) : of.delete('meta', PEER_ASKED);
+
+  it('leaves nothing in the total of a practice that takes no part', async () => {
+    const { owner, member } = await practice();
+    const { transport } = fakeServer();
+    await syncPractice(member, transport, NOW);
+    await syncPractice(owner, transport, NOW);
+    expect(await view(owner)).toEqual({ contributors: 2, agreed: undefined, asks: undefined });
+    expect(await peersAsked(member)).toBe(false);
+  });
+
+  it('asks each person, and counts those who agreed before the month without saying who', async () => {
+    const { owner, member } = await practice();
+    const { transport } = fakeServer();
+    const november = DEC - 10 * 24 * HOUR;
+    await asking(owner, true);
+    await answerPeers(owner, true, november);
+    await syncPractice(owner, transport, NOW);
+    await syncPractice(member, transport, NOW);
+    expect(await peersAsked(member)).toBe(true);
+    await syncPractice(owner, transport, NOW);
+    expect(await view(owner)).toEqual({ contributors: 2, agreed: 1, asks: true });
+
+    // Agreeing once the month has begun counts from the next one.
+    await answerPeers(member, true, DEC);
+    await syncPractice(member, transport, NOW);
+    await syncPractice(owner, transport, NOW);
+    expect((await view(owner))?.agreed).toBe(1);
+
+    await answerPeers(member, false, november);
+    await answerPeers(member, true, november);
+    await syncPractice(member, transport, NOW);
+    await syncPractice(member, transport, NOW + HOUR);
+    await syncPractice(owner, transport, NOW);
+    expect((await view(owner))?.agreed).toBe(2);
+
+    // Changing one's mind takes it back out, and the owner can stop asking.
+    await answerPeers(member, false, NOW);
+    await syncPractice(member, transport, NOW);
+    await asking(owner, false);
+    await syncPractice(owner, transport, NOW);
+    await syncPractice(member, transport, NOW);
+    expect(await view(owner)).toEqual({ contributors: 2, agreed: 1, asks: undefined });
+    expect(await peersAsked(member)).toBe(false);
+  });
+
+  it('hears of a no from a month in which the owner’s Mirror was not opened', async () => {
+    const { owner, member } = await practice();
+    const server = fakeServer();
+    const november = DEC - 10 * 24 * HOUR;
+    await asking(owner, true);
+    for (const db of [owner, member]) await answerPeers(db, true, november);
+    const january = (day: number) => Date.UTC(2027, 0, day, 12);
+    await syncPractice(owner, server.transport, NOW);
+    await syncPractice(member, server.transport, january(9));
+    await syncPractice(owner, server.transport, january(10));
+    expect((await view(owner))?.agreed).toBe(2);
+    await answerPeers(member, false, january(20));
+    await syncPractice(member, server.transport, january(20));
+
+    const march = Date.UTC(2027, 2, 3, 12);
+    // Nothing was sent, so there is nothing to look at again.
+    const read: string[] = [];
+    const noting: PracticeTransport = {
+      ...server.transport,
+      read: (id, month, token) => {
+        read.push(month);
+        return server.transport.read(id, month, token);
+      },
+    };
+    await syncPractice(owner, noting, march);
+    expect((await view(owner))?.agreed).toBe(2);
+    expect(read).not.toContain('2026-12');
+    const sent = [{ at: january(10), purpose: 'peer', period: '2026-12', body: {} }];
+    await owner.put('meta', { state: 'on', parts: { peer: november }, sent }, TAKING_PART);
+    await syncPractice(owner, noting, march);
+    expect((await view(owner))?.agreed).toBe(1);
+    // A no given in time may arrive for as long as a colleague's Mirror remembers the month.
+    const reads = async (at: number) => {
+      read.length = 0;
+      await syncPractice(owner, noting, at);
+      return read.filter((month) => month === '2026-12').length;
+    };
+    expect(await reads(march + HOUR)).toBe(1);
+    expect(await reads(Date.UTC(2027, 6, 2, 12))).toBe(1);
+    // Once more after that is enough: nobody can change it any more.
+    expect(await reads(Date.UTC(2027, 6, 3, 12))).toBe(0);
+  });
+
+  describe('when a no cannot be sent before the month after is over', () => {
+    const november = DEC - 10 * 24 * HOUR;
+    const january = (day: number, hour = 12) => Date.UTC(2027, 0, day, hour);
+    const february = (day: number, hour = 12) => Date.UTC(2027, 1, day, hour);
+    const offline: PracticeTransport = {
+      read: async () => {
+        throw new Error('connection');
+      },
+      write: async () => {
+        throw new Error('connection');
+      },
+      close: async () => false,
+    };
+
+    /** Both agreed in time, December is added up, and the owner has sent its figures. */
+    async function sentDecember() {
+      const { secret, owner, member } = await practice();
+      const server = fakeServer();
+      await asking(owner, true);
+      for (const db of [owner, member]) await answerPeers(db, true, november);
+      await syncPractice(owner, server.transport, NOW);
+      await syncPractice(member, server.transport, january(9));
+      await syncPractice(owner, server.transport, january(10));
+      expect(await view(owner)).toEqual({ contributors: 2, agreed: 2, asks: true });
+      const sent = [{ at: january(10), purpose: 'peer', period: '2026-12', body: {} }];
+      await owner.put('meta', { state: 'on', parts: { peer: november }, sent }, TAKING_PART);
+      return { secret, owner, member, server };
+    }
+
+    for (const how of ['offline', 'not saved', 'reply lost'] as const) {
+      it(`still arrives, and takes nothing else away: ${how}`, async () => {
+        const { owner, member, server } = await sentDecember();
+        const before = await total(owner);
+        await answerPeers(member, false, january(31, 18));
+        const broken = how === 'offline' ? offline : failing(server, 1, how).transport;
+        await expect(syncPractice(member, broken, january(31, 18))).rejects.toThrow('connection');
+        // The owner's Mirror reads the month after it can last be added to, and before the no.
+        if (how !== 'reply lost') {
+          await syncPractice(owner, server.transport, february(1, 9));
+          expect((await view(owner))?.agreed).toBe(2);
+        }
+        expect(await syncPractice(member, server.transport, february(1, 18))).toBe(true);
+        await syncPractice(owner, server.transport, february(2));
+        expect((await view(owner))?.agreed).toBe(1);
+        expect(await total(owner)).toEqual(before);
+        // It is taken off once.
+        await syncPractice(member, server.transport, february(3));
+        await syncPractice(owner, server.transport, february(4));
+        expect((await view(owner))?.agreed).toBe(1);
+      });
+    }
+
+    it('still arrives when the person has since said yes for later months', async () => {
+      const { owner, member, server } = await sentDecember();
+      await answerPeers(member, false, january(31, 18));
+      await answerPeers(member, true, february(3));
+      await syncPractice(member, server.transport, february(4));
+      await syncPractice(owner, server.transport, february(5));
+      expect((await view(owner))?.agreed).toBe(1);
+    });
+
+    it('still arrives when the person has said yes and no again before it could be sent', async () => {
+      const { owner, member, server } = await sentDecember();
+      await answerPeers(member, false, january(31, 18));
+      await answerPeers(member, true, february(3));
+      await answerPeers(member, false, february(10));
+      await syncPractice(member, server.transport, february(10));
+      await syncPractice(owner, server.transport, february(11));
+      expect((await view(owner))?.agreed).toBe(1);
+    });
+
+    it('leaves the month alone when the no came after that', async () => {
+      const { owner, member, server } = await sentDecember();
+      await answerPeers(member, false, february(1, 9));
+      await syncPractice(member, server.transport, february(1, 9));
+      await syncPractice(owner, server.transport, february(2));
+      expect((await view(owner))?.agreed).toBe(2);
+    });
+
+    it('still adds new time, and reads it, when the old month cannot be reached', async () => {
+      const { owner, member, server } = await sentDecember();
+      await answerPeers(member, false, january(31, 18));
+      const work = session(february(1, 9), 45, 'xero.memberKey', 'sales');
+      for (const o of work) await record(member, o);
+      const stuck: PracticeTransport = {
+        ...server.transport,
+        read: async (id, month, token) => {
+          if (month === '2026-12') throw new Error('read 500');
+          return server.transport.read(id, month, token);
+        },
+      };
+      await expect(syncPractice(member, stuck, february(1))).rejects.toThrow('read 500');
+      expect(await syncPractice(owner, stuck, february(2))).toBe(true);
+      const held = await practiceView(owner);
+      expect(Object.values(held['2027-02']?.clients ?? {})).toEqual([{ sales: 45 * MIN }]);
+      expect(held['2026-12']?.agreed).toBe(2);
+      // Once it can be reached, the no arrives and is heard.
+      await syncPractice(member, server.transport, february(3));
+      await syncPractice(owner, server.transport, february(4));
+      expect((await view(owner))?.agreed).toBe(1);
+    });
+
+    it('writes nothing to a month the server no longer has', async () => {
+      const { secret, member, server } = await sentDecember();
+      server.months.clear();
+      await answerPeers(member, false, january(31, 18));
+      expect(await syncPractice(member, server.transport, february(1))).toBe(true);
+      expect(server.months.has(`${secret.id}/2026-12`)).toBe(false);
+      const added = (await member.get('meta', 'practiceAdded')) as Record<string, object>;
+      expect(added['2026-12']).not.toHaveProperty('agreed');
+    });
+
+    for (const what of ['gone', 'damaged'] as const) {
+      it(`asks once, long after, for a month that is ${what}, and keeps what it had`, async () => {
+        const { secret, owner, server } = await sentDecember();
+        const key = `${secret.id}/2026-12`;
+        if (what === 'gone') server.months.delete(key);
+        else server.months.set(key, { version: 9, ciphertext: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA' });
+        const read: string[] = [];
+        const noting: PracticeTransport = {
+          ...server.transport,
+          read: (id, month, token) => {
+            read.push(month);
+            return server.transport.read(id, month, token);
+          },
+        };
+        for (const day of [1, 2, 3]) await syncPractice(owner, noting, Date.UTC(2028, 2, day, 12));
+        expect(read.filter((month) => month === '2026-12')).toHaveLength(1);
+        expect(await view(owner)).toEqual({ contributors: 2, agreed: 2, asks: true });
+      });
+    }
+  });
+
+  it('counts nobody’s answer once the practice has stopped asking', async () => {
+    const { owner, member } = await practice();
+    const { transport } = fakeServer();
+    const november = DEC - 10 * 24 * HOUR;
+    await answerPeers(owner, true, november);
+    await answerPeers(member, true, november);
+    await syncPractice(owner, transport, NOW);
+    await syncPractice(member, transport, NOW);
+    await syncPractice(owner, transport, NOW);
+    expect(await view(owner)).toEqual({ contributors: 2, agreed: undefined, asks: undefined });
+  });
+
+  it('asks even when the owner has no time of their own in the month', async () => {
+    const { owner, member } = await practice();
+    const { transport } = fakeServer();
+    await owner.clear('observations');
+    await asking(owner, true);
+    await syncPractice(owner, transport, NOW);
+    await syncPractice(member, transport, NOW);
+    expect(await peersAsked(member)).toBe(true);
+    await syncPractice(owner, transport, NOW);
+    expect(await view(owner)).toMatchObject({ contributors: 1, asks: true });
+  });
+
+  it('remembers when the total was last read in full', async () => {
+    const { owner } = await practice();
+    const { transport } = fakeServer();
+    await syncPractice(owner, transport, NOW);
+    expect(await syncStatus(owner)).toEqual({ at: NOW, ok: true, okAt: NOW });
+    const busy = { ...transport, write: async () => ({ status: 'refused' }) as const };
+    await owner.clear('observations');
+    await syncPractice(owner, busy, NOW + HOUR);
+    expect(await syncStatus(owner)).toEqual({ at: NOW + HOUR, ok: false, okAt: NOW });
   });
 });

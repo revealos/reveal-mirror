@@ -87,7 +87,6 @@ try {
 
   /** The page's text on one line, in lower case: some labels are shown in capitals by style. */
   const text = async () =>
-    // biome-ignore lint/performance/useDomNodeTextContent: the text as shown, with cells apart.
     (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').toLowerCase();
   const until = async (what, test) => {
     let seen = '';
@@ -115,7 +114,11 @@ try {
   };
 
   step('asks about a long pause and a quiet task, and nothing else');
-  const first = await until('the work is listed', (t) => t.includes('finished?'));
+  // The profit section is worked out after the list of work, so both are waited for.
+  const first = await until(
+    'the work and what it made are listed',
+    (t) => t.includes('finished?') && t.includes('days of each fee'),
+  );
   assert.match(first, /paused 7 days\. waiting on the client\?/);
   assert.match(first, /nothing for 21 days\. finished\?/);
   assert.equal(await page.$$eval('.ask', (e) => e.length), 2, 'two questions only');

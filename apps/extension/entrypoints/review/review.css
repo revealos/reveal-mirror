@@ -1,5 +1,20 @@
+.more ul,
+.measured ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.row-links .link {
+  margin-right: 12px;
+}
+
 .review-table tbody.job + tbody.job {
   border-top: 1px solid var(--line);
+}
+
+/* A figure and what is said about it read as one. */
+.review-table tr:has(+ .job-more) > * {
+  border-bottom: 0;
 }
 
 .review-table .job-more td {
@@ -73,7 +88,8 @@
   }
 }
 
-.actions .link {
+.actions .link,
+.impact .link {
   padding: 0;
   border: 0;
   background: none;
@@ -90,4 +106,135 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.marked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.marked span {
+  flex: 1 1 320px;
+}
+
+.marked select,
+.measure-form select {
+  max-width: 100%;
+}
+
+.marked select {
+  padding: 7px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.more,
+.measured {
+  margin-top: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.more summary,
+.measured summary {
+  cursor: pointer;
+}
+
+.more p,
+.measured .next {
+  margin: 8px 0;
+}
+
+.measured {
+  padding: 12px 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.measured > summary {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.measured > summary span {
+  color: var(--ink-2);
+}
+
+.measured .rtable .part td:first-child {
+  padding-left: 22px;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0 0;
+}
+
+.measure-form h3,
+.measure-form .note {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.measure-form h3 {
+  font: 600 15px / 1.4 var(--sans);
+}
+
+.action-form .check,
+.client-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.client-choice {
+  flex: 1 1 100%;
+  max-height: 200px;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+}
+
+@media (max-width: 640px) {
+  .sheet {
+    margin: 12px 0 0;
+    padding: 28px 18px;
+  }
+
+  .toolbar {
+    padding: 0 18px;
+  }
+
+  .report-head {
+    flex-wrap: wrap;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  /* A wide table scrolls by itself, so that the page never does. */
+  .sheet section {
+    overflow-x: auto;
+  }
+}
+
+/* A second choice beside the main one, so it does not compete with it. */
+.sheet .quiet-button {
+  border: 1px solid rgba(10, 10, 25, 0.16);
+  background: transparent;
+  color: var(--ink);
 }

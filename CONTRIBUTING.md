@@ -48,7 +48,7 @@ Mirror's privacy guarantees are part of its design, so they apply to every contr
 
 - Do not add browser permissions, host permissions or network requests without prior discussion in
   an issue. CI enforces the approved permission set and the content security policy, and rejects
-  network code outside `apps/extension/lib/net/requests.ts`.
+  network code outside `apps/extension/lib/net/`.
 - Never read tab titles, page text or form contents beyond what [docs/PRIVACY-MODEL.md](docs/PRIVACY-MODEL.md) describes.
 - Never persist URLs, query strings, record identifiers or client names.
 - Do not add analytics, telemetry or error-reporting services.

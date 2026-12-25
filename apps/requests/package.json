@@ -10,6 +10,8 @@
   },
   "scripts": {
     "start": "node src/main.ts",
+    "bench": "node --disable-warning=ExperimentalWarning src/bench/main.ts",
+    "bench:operator": "node --disable-warning=ExperimentalWarning src/bench/operator.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

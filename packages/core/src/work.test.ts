@@ -79,6 +79,20 @@ describe('episodes', () => {
     expect(work(15 * MIN)).toHaveLength(2);
   });
 
+  it('gives a state to the run it was said of, not the newest one', () => {
+    const bank = { orgKey: 'xero.a', workflow: 'bank_reconciliation' as const };
+    const work = [iv(0, 10 * MIN, 'xero.a'), iv(30 * DAY, 30 * DAY + MIN, 'xero.a')];
+    const later = iv(32 * DAY, 32 * DAY + HOUR, 'xero.a');
+    const said = (state: 'done' | 'waiting_client', at: number): Fact[] => [
+      { kind: 'state', ts: 31 * DAY, ...bank, state, at },
+    ];
+    const states = (facts: Fact[]) => episodes([...work, later], facts).map((e) => e.state);
+    expect(states(said('waiting_client', 10 * MIN))).toEqual(['waiting_client', null]);
+    // Finishing the earlier run does not divide the one after it.
+    expect(states(said('done', 10 * MIN))).toEqual(['done', null]);
+    expect(states(said('done', 30 * DAY + MIN))).toEqual([null, 'done', null]);
+  });
+
   it('leaves out time that is not placed on a client', () => {
     const list = episodes([
       iv(0, MIN, 'xero.a', { attribution: 'inferred' }),

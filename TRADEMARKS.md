@@ -13,4 +13,9 @@ distribute a modified version, please:
 - do not present it as an official Mirror or Reveal product, or imply endorsement by Reveal; and
 - you may state accurately that your project is based on Mirror.
 
+Mirror shows the names and logos of other companies' software to say which application a client list
+comes from. They belong to their owners, are not covered by the MIT Licence and do not mean that
+those companies endorse Mirror or are connected with it. They are in
+`apps/extension/public/providers`; check their owners' terms before using them in another project.
+
 For questions about using these trademarks, contact [hello@revealos.com](mailto:hello@revealos.com).

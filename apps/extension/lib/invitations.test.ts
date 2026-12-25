@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  afterMention,
   afterVisit,
   chooseInvitation,
   closeReminder,
@@ -7,6 +8,7 @@ import {
   dayOfRecording,
   INITIAL_STATE,
   type InvitationState,
+  mayMention,
   reviewRequested,
   showBand,
   type VisitFacts,
@@ -147,6 +149,45 @@ describe('chooseInvitation', () => {
     expect(closeReminder(INITIAL_STATE, false).reminder).toBe('ended');
     expect(closeReminder(INITIAL_STATE, true).reminder).toBe('saved');
     expect(chooseInvitation(closeReminder(INITIAL_STATE, false), facts(4))).toBeNull();
+  });
+});
+
+describe('mayMention', () => {
+  const may = (s: Partial<InvitationState>, day = 4) =>
+    mayMention({ ...INITIAL_STATE, ...s }, facts(day));
+
+  it('waits out the first three days, and says nothing before any time is measured', () => {
+    expect([1, 2, 3, 4].map((day) => may({}, day))).toEqual([false, false, false, true]);
+    expect(mayMention(INITIAL_STATE, facts(9, { firstRecordedAt: null }))).toBe(false);
+  });
+
+  it('keeps a week from any invitation, and the next one a week from it', () => {
+    const invited = visits([[4]]).state;
+    expect(mayMention(invited, facts(4))).toBe(false);
+    expect(mayMention(invited, facts(10))).toBe(false);
+    expect(mayMention(invited, facts(11))).toBe(true);
+    const said = afterMention({ ...INITIAL_STATE, reminder: 'ended' }, facts(11).now);
+    expect(mayMention(said, facts(17))).toBe(false);
+    expect(
+      visits(
+        [
+          [11, ready],
+          [17, ready],
+          [18, ready],
+        ],
+        said,
+      ).shown,
+    ).toEqual([null, null, 'review']);
+  });
+
+  it('follows Settings and an invitation that was closed', () => {
+    expect(may({ on: false })).toBe(false);
+    expect(may({ bandHidden: true })).toBe(false);
+    const once = closeReview(INITIAL_STATE, facts(4).now);
+    expect(mayMention(once, facts(30))).toBe(false);
+    expect(mayMention(once, facts(40))).toBe(true);
+    expect(mayMention(closeReview(once, facts(40).now), facts(400))).toBe(false);
+    expect(mayMention(reviewRequested(INITIAL_STATE), facts(400))).toBe(false);
   });
 });
 

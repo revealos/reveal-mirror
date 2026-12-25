@@ -490,3 +490,43 @@ describe('buildIntervals: properties over random logs', () => {
     }
   });
 });
+
+describe('the kind of page', () => {
+  const page = (sec: number, family?: 'xero_files' | 'xero_home', v = 3): Observation => ({
+    kind: 'context',
+    ts: at(sec),
+    tabId: 1,
+    provider: 'xero',
+    orgKey: 'A',
+    workflow: 'other',
+    source: 'url',
+    v,
+    taskSource: 'none',
+    ...(family ? { family } : {}),
+  });
+
+  it('goes with the time spent on it', () => {
+    const out = buildIntervals([
+      tab(0, 1),
+      page(0, 'xero_home'),
+      page(30, 'xero_files'),
+      page(60),
+      tick(90),
+    ]);
+    expect(out.map((i) => i.family)).toEqual(['xero_home', 'xero_files', undefined]);
+  });
+
+  it('leaves records from before it was kept reading as they did', () => {
+    const [old] = buildIntervals([tab(0, 1), page(0, undefined, 2), tick(60)]);
+    expect(old).toEqual({
+      id: old?.id,
+      start: at(0),
+      end: at(60),
+      provider: 'xero',
+      orgKey: 'A',
+      workflow: 'other',
+      attribution: 'observed',
+      taskSource: 'none',
+    });
+  });
+});

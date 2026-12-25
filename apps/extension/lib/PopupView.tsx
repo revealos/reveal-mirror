@@ -33,8 +33,8 @@ export interface ViewProps {
   className?: string;
   /** Shown in the header, after the status. */
   headerEnd?: ReactNode;
-  /** Marks the client's task in front of the person. Optional: nothing needs marking. */
-  onMark?: (state: JobState) => void;
+  /** Marks the client's task shown. Optional: nothing needs marking. */
+  onMark?: (state: JobState, shown: { client: number; workflow: string }) => void;
   onName: NameClient;
 }
 
@@ -61,6 +61,10 @@ export function PopupView({
       : { text: 'Not set up', colour: 'var(--mute)', dot: 'var(--mute-2)' };
 
   const current = summary?.current ?? null;
+  const shown =
+    current && current.clientRef !== null
+      ? { client: current.clientRef, workflow: current.workflow }
+      : null;
 
   return (
     <main className={`popup${className ? ` ${className}` : ''}`}>
@@ -103,16 +107,16 @@ export function PopupView({
               </div>
             )}
           </div>
-          {current?.clientName && onMark && !paused && (
+          {shown && onMark && !paused && (
             <fieldset className="mark-line" aria-label="Mark this client's task">
               {QUICK_STATES.map((state) => (
                 <button
                   key={state}
                   type="button"
-                  className={`mark${current.state === state ? ' on' : ''}`}
-                  aria-pressed={current.state === state}
+                  className={`mark${current?.state === state ? ' on' : ''}`}
+                  aria-pressed={current?.state === state}
                   title={STATE_LABELS[state]}
-                  onClick={() => onMark(state)}
+                  onClick={() => onMark(state, shown)}
                 >
                   {QUICK_LABELS[state] ?? STATE_LABELS[state]}
                 </button>

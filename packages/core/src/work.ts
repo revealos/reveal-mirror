@@ -1,5 +1,7 @@
 import type { Correction } from './corrections.ts';
 import { normalise } from './normalise.ts';
+import type { PlanFact } from './plan.ts';
+import type { LearningFact } from './predict/rules.ts';
 import type { Interval, Observation, ProviderId, Timestamp, WorkflowId } from './types.ts';
 
 /**
@@ -41,6 +43,11 @@ export interface StateFact {
   orgKey: string;
   workflow: WorkflowId;
   state: JobState;
+  /**
+   * The last activity of the run it was given to, where the person picked one. Without it the state
+   * is about the work in front of them at `ts`.
+   */
+  at?: Timestamp;
 }
 
 /** The person confirmed that a pause in a client's task was spent waiting on the client. */
@@ -65,7 +72,7 @@ export interface DismissFact {
   at: Timestamp;
 }
 
-export type Fact = StateFact | WaitFact | DismissFact | Correction;
+export type Fact = StateFact | WaitFact | DismissFact | Correction | PlanFact | LearningFact;
 
 /**
  * Questions Mirror may ask about a run of work. They come from when work happened, never from
@@ -175,6 +182,8 @@ export function episodes(
             s.state === 'done' &&
             s.ts >= open.start &&
             s.ts <= i.start &&
+            // Said of an earlier run, it does not end this one.
+            (s.at === undefined || s.at > open.start) &&
             i.end > s.ts + DONE_GRACE_MS,
         );
       if (open && (i.start - open.end > options.episodeGapMs || doneBetween)) close();
@@ -207,12 +216,15 @@ export function episodes(
     close();
   }
 
-  // A state belongs to the episode it was given during or after, up to the next one's start.
+  // A state belongs to the episode it was given to, or otherwise the one it was given during or
+  // after, up to the next one's start.
   out.sort((a, b) => a.start - b.start);
   for (const [key, states] of statesFor) {
     const mine = out.filter((e) => `${e.orgKey}|${e.workflow}` === key);
     for (const s of states) {
-      const target = [...mine].reverse().find((e) => e.start <= s.ts);
+      const target = [...mine]
+        .reverse()
+        .find((e) => (s.at === undefined ? e.start <= s.ts : e.start < s.at));
       if (target && (target.stateTs === null || s.ts >= target.stateTs)) {
         target.state = s.state;
         target.stateTs = s.ts;

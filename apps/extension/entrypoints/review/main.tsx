@@ -2,17 +2,25 @@ import '../../lib/fonts.css';
 import '../../lib/theme.css';
 import '../report/report.css';
 import './review.css';
-import type { Activity } from '@mirror/core';
+import type { Marked, Reason, Traits } from '@mirror/core';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { activityLabel } from '../../lib/activities.ts';
+import { REASON_LABELS } from '../../lib/activities.ts';
 import { type MirrorDB, openMirrorDB, practiceZone } from '../../lib/db.ts';
+import { type Measurement, measurements } from '../../lib/impact.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { Lockup, Mark } from '../../lib/Mark.tsx';
+import {
+  joinedClients,
+  type PracticeHistory,
+  practiceHistory,
+  practiceTraits,
+  setMarked,
+  wholeTraits,
+} from '../../lib/metrics.ts';
 import { monthKeyOf } from '../../lib/practice.ts';
 import {
   actionsFor,
-  beforeAndAfter,
   buildReview,
   type Review,
   type ReviewAction,
@@ -20,8 +28,12 @@ import {
   removeAction,
   reviewActions,
   saveAction,
+  updateAction,
 } from '../../lib/review.ts';
 import { minutes } from '../../lib/summary.ts';
+import { OwnHistory, SimilarPractices } from './Compare.tsx';
+import { Impact } from './Impact.tsx';
+import { usePeerData } from './usePeerData.ts';
 
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
 const SHORT = new Intl.DateTimeFormat('en-GB', { month: 'short' });
@@ -34,23 +46,7 @@ function requested(): string | null {
   return m && /^\d{4}-\d{2}$/.test(m) ? m : null;
 }
 
-function JobRow({
-  job,
-  month,
-  actions,
-  zone,
-}: {
-  job: ReviewJob;
-  month: string;
-  actions: ReviewAction[];
-  zone: string;
-}) {
-  const done = actions.find((a) => a.client === job.key && a.status === 'done' && a.done);
-  const change =
-    done?.done !== undefined
-      ? beforeAndAfter([...job.history, { month, ms: job.ms }], monthKeyOf(done.done, zone))
-      : null;
-  const activities = Object.entries(job.byActivity).sort((a, b) => b[1] - a[1]);
+function JobRow({ job }: { job: ReviewJob }) {
   return (
     <tbody className="job">
       <tr>
@@ -77,13 +73,6 @@ function JobRow({
             <summary>What this is based on</summary>
             <ul>
               <li>
-                Time by activity:{' '}
-                {activities
-                  .map(([a, ms]) => `${activityLabel(a as Activity)} ${minutes(ms)}`)
-                  .join(', ')}
-                .
-              </li>
-              <li>
                 {job.budgetMs === null
                   ? 'No budget is set for this client on this computer.'
                   : `Budget for the period: ${minutes(job.budgetMs)}, from the budget set on this computer.`}
@@ -94,7 +83,10 @@ function JobRow({
               </li>
               <li>
                 Reasons given when returning to the work:{' '}
-                {Object.keys(job.reasons).length ? job.flags.at(-1) : 'none'}.
+                {Object.entries(job.reasons)
+                  .map(([r, n]) => `${REASON_LABELS[r as Reason]}: ${n}`)
+                  .join('; ') || 'none'}
+                .
               </li>
               {job.history.length > 0 && (
                 <li>
@@ -105,12 +97,10 @@ function JobRow({
                   .
                 </li>
               )}
-              {change && done?.done !== undefined && (
-                <li>
-                  Since “{done.decision}” was done on {DAY.format(done.done)}:{' '}
-                  {minutes(change.after)} a month, against {minutes(change.before)} a month before.
-                </li>
-              )}
+              <li>
+                What the time went on is not shown for one client, because in the practice total it
+                may be one person’s work.
+              </li>
             </ul>
           </details>
         </td>
@@ -124,17 +114,19 @@ function Actions({
   review,
   actions,
   onChange,
+  onMeasure,
 }: {
   db: () => Promise<MirrorDB>;
   review: Review;
   actions: ReviewAction[];
   onChange: () => Promise<void>;
+  onMeasure: (action: ReviewAction) => void;
 }) {
   const [client, setClient] = useState(review.jobs[0]?.key ?? '');
   const [decision, setDecision] = useState('');
   const [owner, setOwner] = useState('');
   const [due, setDue] = useState('');
-  const names = new Map(review.jobs.map((j) => [j.key, j.name]));
+  const names = new Map(review.names.map((n) => [n.key, n.name]));
   return (
     <section className="actions">
       <h2>Actions</h2>
@@ -148,7 +140,7 @@ function Actions({
               <th scope="col">Who</th>
               <th scope="col">Due</th>
               <th scope="col" className="no-print">
-                <span className="visually-hidden">Remove</span>
+                <span className="visually-hidden">Change</span>
               </th>
             </tr>
           </thead>
@@ -162,21 +154,26 @@ function Actions({
                     checked={a.status === 'done'}
                     onChange={async (e) => {
                       const doneNow = e.target.checked;
-                      await saveAction(
-                        await db(),
+                      // Only this is changed, so a result kept since the page opened stays.
+                      await updateAction(await db(), a.id, (kept) =>
                         doneNow
-                          ? { ...a, status: 'done', done: Date.now() }
-                          : { ...a, status: 'open', done: undefined },
+                          ? { ...kept, status: 'done', done: Date.now() }
+                          : { ...kept, status: 'open', done: undefined },
                       );
                       await onChange();
                     }}
                   />
                 </td>
                 <td>{a.decision}</td>
-                <td>{names.get(a.client) ?? 'Another client'}</td>
+                <td>{a.client ? (names.get(a.client) ?? 'Another client') : 'Whole practice'}</td>
                 <td>{a.owner || '—'}</td>
                 <td>{a.due ? DAY.format(new Date(`${a.due}T12:00:00Z`)) : '—'}</td>
-                <td className="no-print">
+                <td className="no-print row-links">
+                  {!a.measure && (
+                    <button type="button" className="link" onClick={() => onMeasure(a)}>
+                      Measure the impact
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="link"
@@ -197,64 +194,63 @@ function Actions({
           No actions yet. Decisions you write down here carry into later reviews until done.
         </p>
       )}
-      {review.jobs.length > 0 && (
-        <form
-          className="action-form no-print"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!decision.trim() || !client) return;
-            await saveAction(await db(), {
-              id: crypto.randomUUID(),
-              client,
-              decision: decision.trim().slice(0, 200),
-              owner: owner.trim().slice(0, 80),
-              due,
-              status: 'open',
-              created: Date.now(),
-            });
-            setDecision('');
-            setOwner('');
-            setDue('');
-            await onChange();
-          }}
-        >
-          <label>
-            Client
-            <select name="client" value={client} onChange={(e) => setClient(e.target.value)}>
-              {review.jobs.map((j) => (
-                <option key={j.key} value={j.key}>
-                  {j.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="wide">
-            Decision
-            <input
-              name="decision"
-              value={decision}
-              maxLength={200}
-              onChange={(e) => setDecision(e.target.value)}
-            />
-          </label>
-          <label>
-            Who
-            <input
-              name="who"
-              value={owner}
-              maxLength={80}
-              onChange={(e) => setOwner(e.target.value)}
-            />
-          </label>
-          <label>
-            Due
-            <input name="due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          </label>
-          <button type="submit" className="button" disabled={!decision.trim()}>
-            Add action
-          </button>
-        </form>
-      )}
+      <form
+        className="action-form no-print"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!decision.trim()) return;
+          await saveAction(await db(), {
+            id: crypto.randomUUID(),
+            client,
+            decision: decision.trim().slice(0, 200),
+            owner: owner.trim().slice(0, 80),
+            due,
+            status: 'open',
+            created: Date.now(),
+          });
+          setDecision('');
+          setOwner('');
+          setDue('');
+          await onChange();
+        }}
+      >
+        <label>
+          Client
+          <select name="client" value={client} onChange={(e) => setClient(e.target.value)}>
+            <option value="">Whole practice</option>
+            {review.names.map((n) => (
+              <option key={n.key} value={n.key}>
+                {n.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wide">
+          Decision
+          <input
+            name="decision"
+            value={decision}
+            maxLength={200}
+            onChange={(e) => setDecision(e.target.value)}
+          />
+        </label>
+        <label>
+          Who
+          <input
+            name="who"
+            value={owner}
+            maxLength={80}
+            onChange={(e) => setOwner(e.target.value)}
+          />
+        </label>
+        <label>
+          Due
+          <input name="due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        </label>
+        <button type="submit" className="button" disabled={!decision.trim()}>
+          Add action
+        </button>
+      </form>
       <p className="note no-print">Actions are kept on this computer only.</p>
     </section>
   );
@@ -264,16 +260,25 @@ function ReviewPage() {
   const [month, setMonth] = useState<string | null>(requested());
   const [review, setReview] = useState<Review | null | undefined>(undefined);
   const [actions, setActions] = useState<ReviewAction[]>([]);
-  const [zone, setZone] = useState('Europe/London');
+  const [figures, setFigures] = useState<{
+    history: PracticeHistory;
+    measured: Measurement[];
+    traits: Traits | null;
+  } | null>(null);
+  const [measuring, setMeasuring] = useState<ReviewAction | null>(null);
+  const peer = usePeerData();
   const db = useCallback(() => openMirrorDB(), []);
 
   const load = useCallback(async () => {
     const d = await db();
     const z = await practiceZone(d);
     const r = await buildReview(d, month, Date.now());
-    const all = await reviewActions(d);
+    const joined = await joinedClients(d);
+    const all = (await reviewActions(d)).map((a) => ({
+      ...a,
+      client: joined.get(a.client) ?? a.client,
+    }));
     d.close();
-    setZone(z);
     setReview(r);
     setActions(r ? actionsFor(all, r.month, (ts) => monthKeyOf(ts, z)) : []);
     if (r) document.title = `Practice review, ${monthName(r.month)}`;
@@ -281,6 +286,32 @@ function ReviewPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The same whichever month is on screen, so it is worked out on opening and after an answer.
+  const loadFigures = useCallback(async () => {
+    const d = await db();
+    const now = Date.now();
+    const history = await practiceHistory(d, now, { money: true });
+    if (history)
+      setFigures({
+        history,
+        measured: await measurements(d, history, now),
+        traits: wholeTraits(await practiceTraits(d)),
+      });
+    d.close();
+  }, [db]);
+  useEffect(() => {
+    loadFigures();
+  }, [loadFigures]);
+  const reload = async () => {
+    await Promise.all([load(), loadFigures()]);
+  };
+  const mark = async (of: string, marked: Marked | null) => {
+    const d = await db();
+    await setMarked(d, of, marked);
+    d.close();
+    await loadFigures();
+  };
 
   if (review === undefined) return null;
   if (review === null) {
@@ -372,19 +403,44 @@ function ReviewPage() {
                 </tr>
               </thead>
               {review.jobs.map((job) => (
-                <JobRow
-                  key={job.key}
-                  job={job}
-                  month={review.month}
-                  actions={actions}
-                  zone={zone}
-                />
+                <JobRow key={job.key} job={job} />
               ))}
             </table>
           </section>
         )}
 
-        <Actions db={db} review={review} actions={actions} onChange={load} />
+        {figures && (
+          <>
+            <OwnHistory history={figures.history} month={review.month} onMarked={mark} />
+            <SimilarPractices
+              history={figures.history}
+              month={review.month}
+              traits={figures.traits}
+              peer={peer}
+            />
+          </>
+        )}
+
+        <Actions
+          db={db}
+          review={review}
+          actions={actions}
+          onChange={reload}
+          onMeasure={setMeasuring}
+        />
+
+        {figures && (
+          <Impact
+            db={db}
+            {...figures}
+            measuring={measuring}
+            names={review.names}
+            peer={peer}
+            onDone={() => setMeasuring(null)}
+            onChange={reload}
+            onMarked={mark}
+          />
+        )}
 
         <section className="method">
           <h2>How this is worked out</h2>

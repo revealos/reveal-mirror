@@ -1,8 +1,9 @@
 import { clientMs, type PracticeMonth, type WorkLine } from '@mirror/core';
 import { useEffect, useState } from 'react';
 import { activityLabel } from '../../lib/activities.ts';
-import { clientRef, feesByClient, type MirrorDB } from '../../lib/db.ts';
+import { clientLinks, clientRef, feesByClient, type MirrorDB } from '../../lib/db.ts';
 import { clientEconomics, percent } from '../../lib/economics.ts';
+import { shownAs } from '../../lib/linked.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { membership, practiceKeys, practiceView } from '../../lib/practice.ts';
 import { feeShare, pounds, type Report } from '../../lib/report.ts';
@@ -38,12 +39,24 @@ export function PracticePanel({ report, db }: { report: Report; db: () => Promis
         [...(await practiceKeys(d))].map(([own, shared]) => [shared, own]),
       );
       const clients = new Map((await d.getAll('clients')).map((c) => [c.orgKey, c]));
-      const fees = await feesByClient(d);
+      const links = await clientLinks(d);
+      const fees = await feesByClient(d, report.monthKey);
       const share = feeShare(report);
       let unnamed = 0;
-      const rows = Object.entries(month.clients)
-        .map(([key, byActivity]): Row => {
-          const own = byPractice.get(key);
+      // Entries linked as one client are added up, under the one they are shown as.
+      const totals = new Map<string, { key: string; byActivity: Record<string, number> }>();
+      for (const [key, byActivity] of Object.entries(month.clients)) {
+        const mine = byPractice.get(key);
+        const shown = mine ? shownAs(links, mine) : key;
+        const seen = totals.get(shown);
+        if (!seen) totals.set(shown, { key, byActivity: { ...byActivity } });
+        else
+          for (const [name, ms] of Object.entries(byActivity))
+            seen.byActivity[name] = (seen.byActivity[name] ?? 0) + ms;
+      }
+      const rows = [...totals]
+        .map(([shown, { key, byActivity }]): Row => {
+          const own = shown === key ? undefined : shown;
           const record = own ? clients.get(own) : undefined;
           const label = record?.label ?? month.labels[key];
           const name = record
@@ -121,7 +134,7 @@ export function PracticePanel({ report, db }: { report: Report; db: () => Promis
                 Labour
               </th>
               <th scope="col" className="num">
-                Fee less labour
+                Contribution
               </th>
               <th scope="col" className="num">
                 Margin
@@ -162,9 +175,10 @@ export function PracticePanel({ report, db }: { report: Report; db: () => Promis
       )}
       <p className="table-note">
         Every Mirror in the practice adds its client time once a day, so this can be up to a day
-        behind. It holds the sum only. In a practice of two, or for a client only one other person
-        works on, taking away your own time leaves that person’s. Fees are the ones set on this
-        computer.
+        behind. It holds the sum only. In a practice of two, taking away your own time leaves the
+        other person’s, and the tasks it went on. If only one person has added to a month, the total
+        is theirs. For a client only one other person works on, it leaves that person’s time. Fees
+        are the ones set on this computer.
       </p>
     </section>
   );

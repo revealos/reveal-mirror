@@ -118,6 +118,8 @@ try {
       .click(),
   );
   await ownerPage.waitForSelector('.practice-link input');
+  // Comparing practices has no address in this build, so there must be nothing to agree to.
+  assert.equal(await ownerPage.$('#comparisons'), null);
   const link = await ownerPage.$eval('.practice-link input', (e) => e.value);
   assert.match(link, /^mirror-practice:[\w-]{22}\.[\w-]{43}\.[\w-]{43}$/);
   await seed(ownerPage, 'xero.ownerDevice', 90, 'bank_reconciliation');
@@ -141,7 +143,7 @@ try {
   await memberPage.waitForSelector('.practice-notice');
   assert.match(
     await memberPage.$eval('.practice-notice', (e) => e.textContent),
-    /holds no figure for you alone.*the owner can work out your time from it/,
+    /holds no figure for you alone.*In a practice of two, the owner can work out your time and the tasks it went on/,
   );
   await memberPage.screenshot({ path: join(artifacts, 'practice-joined.png'), fullPage: true });
   await seed(memberPage, 'xero.memberDevice', 45, 'sales');
@@ -191,7 +193,8 @@ try {
     const open = await page.waitForSelector('xpath/.//button[contains(., "Delete all data")]');
     // The practice's part of the warning needs the report, which is still loading at first.
     await page.waitForFunction(() => document.body.textContent.includes('shared with your'));
-    await open.click();
+    // The page can still be growing above the button, so press the button and not a place on it.
+    await open.evaluate((b) => b.click());
     const warning = await page.waitForSelector('.foot-links .confirm');
     assert.match(await warning.evaluate((e) => e.textContent), words);
     await page.close();

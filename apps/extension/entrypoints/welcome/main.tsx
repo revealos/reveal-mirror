@@ -5,6 +5,7 @@ import { type ProviderId, providerById } from '@mirror/core';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppList } from '../../lib/AppList.tsx';
+import { pageUrl } from '../../lib/links.ts';
 import { Lockup } from '../../lib/Mark.tsx';
 import { SmartModeSetting } from '../../lib/SmartModeSetting.tsx';
 
@@ -60,10 +61,20 @@ function Welcome() {
         <h2 className="apps-heading">{ready ? 'Your software' : 'Which software do you use?'}</h2>
         <AppList onChange={setAllowed} />
         <SmartModeSetting />
+        <div className="bring">
+          <h2 className="apps-heading">Your clients</h2>
+          <p>
+            Bring in your clients from Sodium, Senta, Engager, BrightManager or a spreadsheet, with
+            their fees where it has them. You can do this now, later or not at all.
+          </p>
+          <a className="button quiet-button" href={pageUrl('clients')}>
+            Bring in your clients
+          </a>
+        </div>
         <p className="note">
           Allow each one you use; your browser asks first. Everything stays on this computer unless
-          you start or join a practice. Never screens or keystrokes, and you add client names
-          yourself.
+          you start or join a practice. Never screens or keystrokes, and client names only as you
+          give them.
         </p>
       </section>
 

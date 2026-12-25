@@ -9,7 +9,8 @@
 // one address can send, are held in memory as a salted hash, and are forgotten about a day after
 // the last request from them (see limiter.ts). The host in front of this service keeps its own logs.
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { originCheck, PREFLIGHT, readBody, send } from './http.ts';
 import { type Limits, limiter } from './limiter.ts';
 import { checkPracticeCall, type PracticeStore } from './practice.ts';
 import { type Store, toCsv } from './store.ts';
@@ -32,15 +33,12 @@ export interface Options {
 
 const MAX_BODY = 16 * 1024;
 const MAX_PRACTICE_BODY = 256 * 1024;
-const EXTENSION_ORIGIN = /^(chrome-extension|extension):\/\/[a-z]{32}$/;
 
 export function requestsServer(options: Options): Server {
   const { store, practices, exportToken, allowedOrigins = [], onReceived } = options;
   const now = options.now ?? Date.now;
 
-  const originAllowed = (origin: string | undefined): origin is string =>
-    origin !== undefined &&
-    (allowedOrigins.length ? allowedOrigins.includes(origin) : EXTENSION_ORIGIN.test(origin));
+  const originAllowed = originCheck(allowedOrigins);
 
   const address = (req: IncomingMessage): string => {
     const forwarded = req.headers['x-forwarded-for'];
@@ -65,35 +63,6 @@ export function requestsServer(options: Options): Server {
   const tooMany = (req: IncomingMessage) => requestLimit.tooMany(address(req));
   const tooManyPractice = (req: IncomingMessage) => practiceLimit.tooMany(address(req));
 
-  const send = (
-    res: ServerResponse,
-    status: number,
-    body: string,
-    headers: Record<string, string> = {},
-  ) => {
-    res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      ...headers,
-    });
-    res.end(body);
-  };
-
-  const readBody = (req: IncomingMessage, max = MAX_BODY): Promise<string | null> =>
-    new Promise((resolve) => {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      req.on('data', (chunk: Buffer) => {
-        size += chunk.length;
-        // Past the limit the rest is read and dropped, so the answer can still be sent.
-        if (size > max) resolve(null);
-        else chunks.push(chunk);
-      });
-      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-      req.on('error', () => resolve(null));
-    });
-
   const tokenMatches = (header: string | undefined): boolean => {
     if (!exportToken || !header?.startsWith('Bearer ')) return false;
     const given = createHash('sha256').update(header.slice(7)).digest();
@@ -117,14 +86,12 @@ export function requestsServer(options: Options): Server {
         if (req.method === 'OPTIONS') {
           return send(res, 204, '', {
             ...cors,
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Headers': 'Content-Type',
-            'Access-Control-Max-Age': '86400',
+            ...PREFLIGHT,
           });
         }
         if (req.method !== 'POST') return send(res, 405, '{"error":"method"}', { Allow: 'POST' });
         if (!originAllowed(origin)) return send(res, 403, '{"error":"origin"}', cors);
-        const text = await readBody(req);
+        const text = await readBody(req, MAX_BODY);
         if (text === null) {
           return send(res, 413, '{"error":"too large"}', { ...cors, Connection: 'close' });
         }
@@ -154,9 +121,7 @@ export function requestsServer(options: Options): Server {
         if (req.method === 'OPTIONS') {
           return send(res, 204, '', {
             ...cors,
-            'Access-Control-Allow-Methods': 'POST',
-            'Access-Control-Allow-Headers': 'Content-Type',
-            'Access-Control-Max-Age': '86400',
+            ...PREFLIGHT,
           });
         }
         if (req.method !== 'POST') return send(res, 405, '{"error":"method"}', { Allow: 'POST' });

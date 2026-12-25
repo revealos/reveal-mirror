@@ -1,3 +1,10 @@
 packages:
   - packages/*
   - apps/*
+
+# Transformers.js uses this package without listing it, so which of two copies it got depended on how
+# they were installed. This gives it the one that onnxruntime-web asks for.
+packageExtensions:
+  "@huggingface/transformers@4.3.2":
+    dependencies:
+      onnxruntime-common: 1.31.0-dev.20260911-2a43ec07e

@@ -1,3 +1,4 @@
+import type { FamilyId } from './bench/contract.ts';
 import type {
   Attribution,
   Interval,
@@ -32,6 +33,7 @@ interface TabContext {
   orgKey: string | null;
   workflow: WorkflowId;
   taskSource: TaskSource;
+  family?: FamilyId;
   /** Last organisation observed in this tab for the same provider, used for `inferred`. */
   lastSeen: LastSeen;
 }
@@ -51,6 +53,7 @@ interface SegmentKey {
   workflow: WorkflowId;
   attribution: Attribution;
   taskSource: TaskSource;
+  family?: FamilyId;
 }
 
 /**
@@ -150,6 +153,7 @@ function apply(state: State, o: Observation): State {
         orgKey: o.orgKey,
         workflow: o.workflow,
         taskSource: o.taskSource ?? 'unknown',
+        ...(o.family ? { family: o.family } : {}),
         lastSeen,
       });
       return state;
@@ -164,31 +168,15 @@ function currentKey(state: State): SegmentKey | null {
   }
   const tab = state.tabs.get(state.activeTabId);
   if (!tab || tab.provider === null) return null;
-  if (tab.orgKey !== null) {
-    return {
-      provider: tab.provider,
-      orgKey: tab.orgKey,
-      workflow: tab.workflow,
-      taskSource: tab.taskSource,
-      attribution: 'observed',
-    };
-  }
-  if (tab.lastSeen) {
-    return {
-      provider: tab.provider,
-      orgKey: tab.lastSeen.orgKey,
-      workflow: tab.workflow,
-      taskSource: tab.taskSource,
-      attribution: 'inferred',
-    };
-  }
-  return {
+  const key = {
     provider: tab.provider,
-    orgKey: null,
     workflow: tab.workflow,
     taskSource: tab.taskSource,
-    attribution: 'unknown',
+    ...(tab.family ? { family: tab.family } : {}),
   };
+  if (tab.orgKey !== null) return { ...key, orgKey: tab.orgKey, attribution: 'observed' };
+  if (tab.lastSeen) return { ...key, orgKey: tab.lastSeen.orgKey, attribution: 'inferred' };
+  return { ...key, orgKey: null, attribution: 'unknown' };
 }
 
 function sameKey(a: SegmentKey, b: SegmentKey): boolean {
@@ -197,7 +185,8 @@ function sameKey(a: SegmentKey, b: SegmentKey): boolean {
     a.orgKey === b.orgKey &&
     a.workflow === b.workflow &&
     a.attribution === b.attribution &&
-    a.taskSource === b.taskSource
+    a.taskSource === b.taskSource &&
+    a.family === b.family
   );
 }
 

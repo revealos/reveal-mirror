@@ -98,7 +98,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         onClose();
       }}
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
-      onMark={(mark) => send({ type: 'mark-state', state: mark })}
+      onMark={(mark, shown) => send({ type: 'mark-state', state: mark, ...shown })}
       onName={async (client, name) => {
         const kept = await browser.runtime
           .sendMessage({ type: 'name-client', client, name } satisfies Message)

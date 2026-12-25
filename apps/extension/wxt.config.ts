@@ -1,9 +1,16 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'wxt';
 
 // End-to-end tests drive a browser that cannot click the browser's own permission prompt, so the
 // test build is granted its stand-in hosts up front and written to a separate folder. Release builds
 // never set this, and scripts/check-manifest.mjs checks the release output only.
 const e2e = process.env.MIRROR_E2E === '1';
+// The comparison service has no public address yet. This gives one to the test build only, and only
+// on this computer, so that no other build, a fork's included, can be pointed at real figures.
+const bench = process.env.MIRROR_BENCH_URL ?? '';
+if (bench && !(e2e && /^http:\/\/127\.0\.0\.1:\d{2,5}\/mirror\/v1\/benchmarks$/.test(bench))) {
+  throw new Error('MIRROR_BENCH_URL is for the test build, with an address on this computer');
+}
 const TEST_HOSTS = [
   'https://go.xero.com/*',
   'https://reporting.xero.com/*',
@@ -20,12 +27,14 @@ const TEST_HOSTS = [
   'https://mail.google.com/*',
   'https://*.sharepoint.com/*',
   'https://www.tax.service.gov.uk/*',
+  'https://api.sodiumhq.com/*',
 ];
 
-// 'wasm-unsafe-eval' lets smart mode's model run as WebAssembly; it allows no other code.
+// 'wasm-unsafe-eval' lets Mirror's two models run as WebAssembly; it allows no other code.
 // connect-src 'self' lets the model page read the model files shipped inside Mirror.
-const EXTENSION_PAGES_CSP =
-  "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice";
+const EXTENSION_PAGES_CSP = `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice https://api.sodiumhq.com/tenants https://api.sodiumhq.com/tenants/ https://*.senta.co/api/clients/${
+  bench ? ` ${bench}/contribute ${bench}/releases` : ''
+}`;
 
 // Transformers.js points its WebAssembly runtime at a public CDN until told otherwise. Mirror ships
 // the runtime and sets both paths itself (entrypoints/offscreen), so that branch is taken out of
@@ -46,6 +55,25 @@ const withoutRuntimeCdn = {
   },
 };
 
+// The library also carries a larger runtime, for graphics cards, that Mirror does not use: its models
+// run on the processor, with the plain runtime named in entrypoints/offscreen/main.ts.
+const withoutLargeRuntime = {
+  name: 'mirror:without-large-runtime',
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    if (!/onnxruntime-web\/dist\/ort\.[\w.]+\.mjs/.test(id)) return;
+    const address =
+      /new URL\("ort-wasm-simd-threaded\.asyncify\.wasm",\s*import\.meta\.url\)\.href/g;
+    if (!address.test(code)) return;
+    return { code: code.replace(address, '""'), map: null };
+  },
+};
+
+/** Whether the model that reads typed questions is among the files. Mirror works without it. */
+const reader = existsSync(
+  new URL('./public/models/mirror/question-reader/config.json', import.meta.url),
+);
+
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   hooks: {
@@ -55,12 +83,16 @@ export default defineConfig({
       if (manifest.action) delete manifest.action.default_popup;
     },
   },
-  ...(e2e ? { outDir: '.output-e2e' } : {}),
+  ...(e2e ? { outDir: bench ? '.output-bench' : '.output-e2e' } : {}),
   // Chromium 120+ supports modulepreload natively; Vite's polyfill would add a fetch() call.
   vite: () => ({
-    plugins: [withoutRuntimeCdn],
+    plugins: [withoutRuntimeCdn, withoutLargeRuntime],
     build: { modulePreload: { polyfill: false } },
-    define: { __MIRROR_E2E__: JSON.stringify(e2e) },
+    define: {
+      __MIRROR_E2E__: JSON.stringify(e2e),
+      __MIRROR_BENCH__: JSON.stringify(bench),
+      __MIRROR_READER__: JSON.stringify(reader),
+    },
   }),
   manifest: {
     name: 'Mirror by Reveal',
@@ -69,7 +101,7 @@ export default defineConfig({
     minimum_chrome_version: '120',
     // activeTab lends Mirror only the tab the user clicks the toolbar button on, so the panel can be
     // shown there; scripting is how it is put into that tab. Neither gives access to any site.
-    // offscreen opens the hidden page where smart mode's model runs; it gives no access to sites.
+    // offscreen opens the hidden page where Mirror's two models run; it gives no access to sites.
     permissions: ['storage', 'idle', 'alarms', 'activeTab', 'scripting', 'offscreen'],
     // Each provider is enabled separately by the user; one provider may need several hosts.
     // Xero, QuickBooks, Sage and FreeAgent are checked against demo accounts (accounts.sageone.com
@@ -118,6 +150,9 @@ export default defineConfig({
       'https://usepixie.net/*',
       'https://app.usepixie.net/*',
       'https://app.sodiumhq.com/*',
+      // Not a site Mirror reads: it is asked for only when the owner connects Sodium, and used by
+      // lib/net/sodium.ts alone.
+      'https://api.sodiumhq.com/*',
       'https://*.taxdome.com/*',
       'https://gapp.glideworkpm.com/*',
       'https://go.fyi.app/*',
@@ -228,8 +263,8 @@ export default defineConfig({
       'https://www.tax.service.gov.uk/*',
     ],
     ...(e2e ? { host_permissions: TEST_HOSTS } : {}),
-    // Extension pages may contact one address, and only the request form uses it. The browser
-    // blocks any other connection from Mirror's pages, whatever the code says.
+    // Extension pages may contact these addresses alone. The browser blocks any other connection
+    // from Mirror's pages, whatever the code says.
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   },
 });

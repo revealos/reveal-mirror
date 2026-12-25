@@ -11,6 +11,7 @@ import {
   setBudget,
   setLabel,
 } from './db.ts';
+import { linkClients } from './plan-entries.ts';
 import { buildWeek, lastCompleteWeek, minutes, timesheetCsv, weekToShow } from './week.ts';
 
 let n = 0;
@@ -177,7 +178,7 @@ describe('buildWeek', () => {
     const w = await buildWeek(await freshDB(), MON, LATER);
     expect(w.ms).toBe(0);
     expect(w.clients).toEqual([]);
-    expect(w.lead.text).toBe('Mirror recorded no work this week.');
+    expect(w.lead.text).toBe('No time this week.');
   });
 
   it('has seven days and one hour less in the week the clocks go forward', async () => {
@@ -231,5 +232,70 @@ describe('buildWeek', () => {
     expect(minutes(0)).toBe('0m');
     expect(minutes(45 * MIN)).toBe('45m');
     expect(minutes(150 * MIN)).toBe('2h 30m');
+  });
+});
+
+describe('what is worth a look in a week', () => {
+  it('names the client that took much more than the week before, and what it went on', async () => {
+    const db = await freshDB();
+    for (const key of ['alder', 'birch']) await ensureClient(db, key, MON);
+    await log(
+      db,
+      session(at(-7, 9), 60, 'alder'),
+      session(at(-6, 9), 200, 'birch'),
+      session(at(0, 9), 200, 'alder'),
+      session(at(1, 9), 210, 'birch'),
+      session(at(2, 9), 20, 'alder'),
+    );
+    const week = await buildWeek(db, MON, LATER);
+    expect(week.lead.text).toBe(
+      'Client 001 took 2h 40m more than the week before. Was that extra work, or work that comes round at this time?',
+    );
+    expect(week.lead.basis[0]).toMatch(/^3h 40m against 1h 00m\. It went on /);
+    expect(week.lead.basis[1]).toContain('fewer days');
+  });
+
+  it('says how long went on documents, and nothing of a first week or one still running', async () => {
+    const db = await freshDB();
+    await ensureClient(db, 'alder', MON);
+    await log(db, session(at(0, 9), 200, 'alder'));
+    expect((await buildWeek(db, MON, LATER)).grew).toBeNull();
+    expect((await buildWeek(db, MON, at(1, 12))).grew).toBeNull();
+    await addFact(
+      db,
+      correction({
+        kind: 'split',
+        cell: { day: at(0, 0), orgKey: 'alder', workflow: 'bank_reconciliation' },
+        activity: 'chasing_documents',
+        ms: 150 * MIN,
+      }),
+    );
+    expect((await buildWeek(db, MON, LATER)).lead).toEqual({
+      text: '2h 30m went on finding and chasing documents, for one client. Is it the same few each time?',
+      basis: [
+        'Client 001: 2h 30m',
+        'There is time on only 1 day this week, so this is only part of the picture.',
+      ],
+    });
+  });
+
+  it('counts entries linked as one client together, in both weeks', async () => {
+    const db = await freshDB();
+    for (const key of ['alder', 'alder-too', 'birch']) await ensureClient(db, key, MON);
+    await log(db, session(at(-7, 9), 300, 'alder-too'), session(at(0, 9), 310, 'alder'));
+    expect((await buildWeek(db, MON, LATER)).grew?.fromMs).toBe(0);
+    await linkClients(db, 'alder', 'alder-too', 'one');
+    expect((await buildWeek(db, MON, LATER)).grew).toBeNull();
+    await log(db, session(at(1, 9), 200, 'alder-too'));
+    const week = await buildWeek(db, MON, LATER);
+    expect(week.grew).toMatchObject({ orgKey: 'alder', ms: 510 * MIN, fromMs: 300 * MIN });
+    expect(week.lead.basis[0]).toMatch(/^8h 30m against 5h 00m/);
+  });
+
+  it('claims nothing that time still without a client could explain', async () => {
+    const db = await freshDB();
+    await ensureClient(db, 'alder', MON);
+    await log(db, session(at(-7, 9), 300, null), session(at(0, 9), 310, 'alder'));
+    expect((await buildWeek(db, MON, LATER)).grew).toBeNull();
   });
 });
