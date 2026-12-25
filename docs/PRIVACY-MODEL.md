@@ -699,11 +699,12 @@ email yourself.
 
 We use the questions only to teach Mirror to read questions better, and may make examples from them to
 train later versions. The examples leave out who sent the question and any names we find in it. They are
-not published, but what Mirror learns from them is part of each version released. The email is kept for 12
-months, or less if you ask for it to be deleted, and the examples may be kept for longer. While we have your
-email, you can write to hello@revealos.com to have the examples made from it deleted too, and they are left
-out the next time Mirror is trained. Once the email is deleted, nothing connects the examples to you, so they
-cannot be picked out. A version already released stays as it is.
+not published, but what Mirror learns from them is part of each version released. The email is kept for
+as long as it is used to improve Mirror, or until you ask for it to be deleted. The examples may be kept
+for longer. While we have your email, you can write to hello@revealos.com to have the examples made from
+it deleted too, and they are left out the next time Mirror is trained. Once the email is deleted,
+nothing connects the examples to you, so they cannot be picked out. A version already released stays as
+it is.
 
 The page's address keeps what you are looking at, so that going back to it works: the month, the
 view and a client's number, such as 001, never a name. Like any address, it is in your browser's
