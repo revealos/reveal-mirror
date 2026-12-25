@@ -21,8 +21,8 @@
     "eval": "node --disable-warning=ExperimentalWarning eval/baseline.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "puppeteer-core": "26.2.0",
+    "@biomejs/biome": "2.6.12",
+    "puppeteer-core": "26.3.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
