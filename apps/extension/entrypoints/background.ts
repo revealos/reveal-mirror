@@ -12,7 +12,9 @@ import {
   smartModeMayRead,
   type WorkflowId,
 } from '@mirror/core';
-import { allowedAt, anyAppAllowed } from '../lib/apps.ts';
+import { allowedAt, anyAppAllowed, dropSentaAccess } from '../lib/apps.ts';
+import { joinCompany, nameAndJoin } from '../lib/clients/directory.ts';
+import { SODIUM_ORIGIN } from '../lib/clients/found.ts';
 import {
   type ContextObservation,
   contextObservation,
@@ -21,25 +23,45 @@ import {
   type TaskOrigin,
 } from '../lib/context.ts';
 import {
-  addFact,
   deleteEverything,
   deviceKey,
   ensureClient,
   type MirrorDB,
+  markState,
   nameClient,
+  observationsBetween,
   openMirrorDB,
   record,
 } from '../lib/db.ts';
+import { fillIn } from '../lib/fill.ts';
 import { orgKey } from '../lib/hash.ts';
+import { mappedUnlessRemembered } from '../lib/learn.ts';
 import type { Message, PanelState } from '../lib/messages.ts';
+import { benchServer } from '../lib/net/benchmarks.ts';
 import { logged as practiceLogged, practiceServer } from '../lib/net/practice.ts';
 import { pruneLog } from '../lib/net/requests.ts';
 import { PAUSE_MS, PAUSED, pauseEnded, RESUME_ALARM, resumesAt } from '../lib/pause.ts';
 import { membership, notePracticeClient, syncPractice } from '../lib/practice.ts';
-import { checkReader, syncReaders } from '../lib/readers.ts';
+import { checkReader, READERS, syncReaders } from '../lib/readers.ts';
+import {
+  afterPause,
+  type CompanyTabs,
+  companyOf,
+  fromLog,
+  leftPage,
+  openedPage,
+  type Reading,
+  readingIn,
+  readPage,
+  renumbered,
+  running,
+  sleptPage,
+  withoutCompanies,
+} from '../lib/shared-company.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
-import { currentWork, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
+import { todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
+import { takeTurn, takingPart } from '../lib/take-part.ts';
 
 /**
  * Seconds without any keyboard or mouse input, anywhere on the computer, before the user counts as
@@ -51,8 +73,13 @@ const INPUT_SECONDS = 60;
 const CHECKPOINT_ALARM = 'checkpoint';
 /** Once a day, at a time picked at random when the practice is joined. */
 const PRACTICE_ALARM = 'practice';
+/** Once a day, only for a practice that takes part in comparisons or is stopping. */
+const TAKING_PART_ALARM = 'taking-part';
 const PAGE_KEYS = 'pageKeys';
 const PAGE_TASKS = 'pageTasks';
+/** What is noted about each QuickBooks tab, as its pages read a company that all tabs share. */
+const COMPANY_TABS = 'companyTabs';
+const QUICKBOOKS_SITES = [...(READERS.find((r) => r.id === 'quickbooks')?.sites ?? [])];
 /** Tabs whose task smart mode recognised, so the panel can say it was recognised, not read. */
 const SMART_TASKS = 'smartTasks';
 /** How long a page has to draw before smart mode reads it. */
@@ -129,10 +156,19 @@ export default defineBackground(() => {
   };
   const write = (observation: Obs) => enqueue(() => put(observation));
 
-  const hash = async (provider: string, code: string) => {
-    const key = await orgKey(await deviceKey(await db()), provider, code);
-    await ensureClient(await db(), key, Date.now());
+  const keyOf = async (provider: string, code: string) =>
+    orgKey(await deviceKey(await db()), provider, code);
+  const keepClient = async (key: string, provider: string, code: string) => {
+    const now = Date.now();
+    const client = await ensureClient(await db(), key, now);
+    // A company first seen now may be one the owner brought in with its number.
+    if (provider === 'companies_house' && client.firstSeen === now)
+      await joinCompany(await db(), key, code, now);
     await notePracticeClient(await db(), key, provider, code);
+  };
+  const hash = async (provider: string, code: string) => {
+    const key = await keyOf(provider, code);
+    await keepClient(key, provider, code);
     return key;
   };
 
@@ -144,6 +180,47 @@ export default defineBackground(() => {
     if (key) keys[tabId] = key;
     else delete keys[tabId];
     await browser.storage.session.set({ [PAGE_KEYS]: keys });
+  };
+
+  const companyTabs = async (): Promise<CompanyTabs> =>
+    ((await browser.storage.session.get(COMPANY_TABS))[COMPANY_TABS] as CompanyTabs) ?? {};
+  /** Changes what is noted about QuickBooks tabs. While paused nothing is noted about any tab. */
+  const noteTabs = async (change: (tabs: CompanyTabs) => CompanyTabs) => {
+    if (await isPaused()) return;
+    const tabs = await companyTabs();
+    const next = change(tabs);
+    if (next !== tabs) await browser.storage.session.set({ [COMPANY_TABS]: next });
+  };
+  const onQuickBooks = async (address: string | undefined) =>
+    resolvePage(address)?.provider === 'quickbooks' && (await allowedAt(address));
+  const quickBooksAllowed = async () =>
+    (await Promise.all(QUICKBOOKS_SITES.map(allowedAt))).some(Boolean);
+  /** The company a QuickBooks tab is for, or null when what its page read may be another tab's. */
+  const ownCompany = async (tabId: number, key: string, reading: Reading) => {
+    const now = Date.now();
+    const open = (await browser.tabs.query({ url: QUICKBOOKS_SITES })).filter(
+      (t) => t.id !== tabId,
+    );
+    let tabs = await companyTabs();
+    const newPage = tabs[tabId]?.page !== reading.arrived;
+    // A page Mirror came to after it had loaded may have been measured before Mirror was updated.
+    if (newPage && reading.loaded === undefined) {
+      const from = Math.min(reading.arrived, now);
+      tabs = fromLog(tabs, tabId, reading, await observationsBetween(await db(), from, now + 1));
+    }
+    const otherOpen = open.some((t) => running(tabs, t));
+    const own = companyOf(tabs, tabId, key, reading, otherOpen);
+    const next = readPage(tabs, tabId, reading, own);
+    await browser.storage.session.set({ [COMPANY_TABS]: next });
+    // Only now is it known just when this page set the company. Another may have read it as its own,
+    // or may have been waiting to hear that this tab opened nothing.
+    const waiting = Object.keys(next).some((id) => id !== String(tabId) && next[id] !== tabs[id]);
+    if (newPage || waiting) {
+      const message: Message = { type: 'report-org' };
+      for (const { id } of open)
+        if (id !== undefined) browser.tabs.sendMessage(id, message).catch(() => undefined);
+    }
+    return own;
   };
 
   /** Tasks recognised from page layouts, per tab. Session storage, so never on disk. */
@@ -167,6 +244,8 @@ export default defineBackground(() => {
   // moved on is dropped.
   const generation = new Map<number, number>();
   const smartTried = new Map<number, number>();
+  /** The pages smart mode has finished with, whether it was on and found a task or not. */
+  const smartDone = new Map<number, number>();
   const pageGeneration = (tabId: number) => generation.get(tabId) ?? 0;
   /** When the page now in each tab opened, for as long as this worker has seen it. */
   const openedAt = new Map<number, number>();
@@ -228,8 +307,21 @@ export default defineBackground(() => {
     if (smartTried.get(tabId) === gen) return;
     smartTried.set(tabId, gen);
     setTimeout(() => {
-      smartRead(tabId, provider, gen).catch(() => {});
+      smartRead(tabId, provider, gen)
+        .catch(() => {})
+        .then(() => {
+          smartDone.set(tabId, gen);
+          if (pageGeneration(tabId) === gen) enqueue(() => mapPage(tabId));
+        });
     }, SMART_DELAY_MS);
+  };
+
+  /** Records again a page an approved mapping gives a task, once nothing else has given one. */
+  const mapPage = async (tabId: number) => {
+    const tab = await browser.tabs.get(tabId).catch(() => null);
+    if ((await pageTasks())[tabId]) return;
+    if (await mappedUnlessRemembered(db, resolvePage(tab?.url)))
+      await reportTab(tabId, undefined, openedAt.get(tabId));
   };
 
   const reportTab = async (tabId: number, address?: string, since?: number) => {
@@ -258,6 +350,13 @@ export default defineBackground(() => {
           ? { source: 'model', model: MODEL_VERSION }
           : { source: 'layout' };
       }
+    }
+    // Last of all, an approved mapping for its kind of page, once smart mode has had its turn.
+    const done = smartDone.get(tabId) === pageGeneration(tabId);
+    const mapped = done ? await mappedUnlessRemembered(db, page) : null;
+    if (page && mapped) {
+      page.workflow = mapped;
+      task = { source: 'layout' };
     }
     // Still unknown: smart mode may recognise it from what the page says.
     if (page?.workflow === 'other') {
@@ -336,9 +435,14 @@ export default defineBackground(() => {
     // The start goes first, so a stop between the two cannot leave the earlier tab counting.
     await put({ kind: 'lifecycle', ts, event: 'sw-start' });
     await put({ kind: 'lifecycle', ts, event: 'resume' });
+    // Not dated as the pause is, which may have been over for a while: nothing was noted until now.
+    if (await quickBooksAllowed()) {
+      await browser.storage.session.set({ [COMPANY_TABS]: afterPause(await companyTabs(), now) });
+    }
     await browser.storage.local.set({ [PAUSED]: false });
     await browser.alarms.clear(RESUME_ALARM);
     smartTried.clear();
+    smartDone.clear();
   };
 
   const setPaused = async (paused: boolean) => {
@@ -372,9 +476,29 @@ export default defineBackground(() => {
     }
   };
 
+  /**
+   * The same for taking part in comparisons, which has an alarm of its own because a removal still
+   * has to be asked for after the practice is closed or everything is deleted.
+   */
+  const scheduleTakingPart = async () => {
+    if (!benchServer || __MIRROR_E2E__) return;
+    const existing = await browser.alarms.get(TAKING_PART_ALARM);
+    if (!(await takingPart(await db()))) {
+      if (existing) await browser.alarms.clear(TAKING_PART_ALARM);
+    } else if (!existing) {
+      browser.alarms.create(TAKING_PART_ALARM, {
+        delayInMinutes: 1 + Math.random() * 1439,
+        periodInMinutes: 1440,
+      });
+    }
+  };
+
   // ---- Start-up: the worker may have been stopped and restarted at any point. ----
   enqueue(start);
   schedulePractice();
+  scheduleTakingPart();
+  // A page closed while it read a client list could not give this up itself.
+  dropSentaAccess().catch(() => undefined);
 
   browser.idle.setDetectionInterval(IDLE_SECONDS);
   browser.alarms.get(CHECKPOINT_ALARM).then((alarm) => {
@@ -403,11 +527,19 @@ export default defineBackground(() => {
         const mirror = await db();
         const member = await membership(mirror);
         if (member && !member.closed) {
+          await fillIn(mirror, Date.now());
           await practiceLogged(mirror, 'Practice total, sealed', () =>
             syncPractice(mirror, practiceServer, Date.now()),
           );
         }
         await schedulePractice();
+      })().catch(() => undefined);
+      return;
+    }
+    if (alarm.name === TAKING_PART_ALARM) {
+      (async () => {
+        await takeTurn(await db(), Date.now());
+        await scheduleTakingPart();
       })().catch(() => undefined);
       return;
     }
@@ -455,21 +587,40 @@ export default defineBackground(() => {
     // Mirror may not see is reported as no provider.
     if (change.url !== undefined || change.status === 'loading') {
       const address = change.url !== undefined ? tab.url : undefined;
+      const ts = Date.now();
       nextPage(tabId);
+      const shown = tab.url;
       enqueue(async () => {
+        const here = await onQuickBooks(shown);
+        await noteTabs((tabs) => (here ? openedPage : leftPage)(tabs, tabId, ts));
         await setPageKey(tabId, null);
         await setPageTask(tabId, null);
         await reportTab(tabId, address);
       });
+    } else if (change.discarded) {
+      const ts = Date.now();
+      const shown = tab.url;
+      enqueue(async () => {
+        if (await onQuickBooks(shown)) await noteTabs((tabs) => sleptPage(tabs, tabId, ts));
+      });
     }
     if (change.status === 'complete') checkReader(tabId, tab.url).catch(() => undefined);
+  });
+
+  // The browser may give a tab another number when it puts it to sleep.
+  browser.tabs.onReplaced.addListener((added, removed) => {
+    const ts = Date.now();
+    enqueue(() => noteTabs((tabs) => renumbered(tabs, removed, added, ts)));
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
     // Counted as a new page, so a reading still under way for the closed tab is dropped.
     nextPage(tabId);
     smartTried.delete(tabId);
+    smartDone.delete(tabId);
+    const ts = Date.now();
     enqueue(async () => {
+      await noteTabs((tabs) => leftPage(tabs, tabId, ts));
       await setPageKey(tabId, null);
       await setPageTask(tabId, null);
       await put(contextObservation(Date.now(), tabId, null, null, null));
@@ -506,22 +657,16 @@ export default defineBackground(() => {
     if (
       message?.type === 'mark-state' &&
       (fromPanel || fromMirror) &&
-      JOB_STATES.includes(message.state as JobState)
+      JOB_STATES.includes(message.state as JobState) &&
+      Number.isInteger(message.client) &&
+      WORKFLOWS.has(message.workflow)
     ) {
-      (async () => {
-        const now = Date.now();
-        const work = await currentWork(await db(), now);
-        if (work) {
-          await addFact(await db(), {
-            kind: 'state',
-            ts: now,
-            orgKey: work.orgKey,
-            workflow: work.workflow,
-            state: message.state as JobState,
-          });
-        }
-        sendResponse(Boolean(work));
-      })().catch(() => sendResponse(false));
+      const shown = { client: message.client, workflow: message.workflow as WorkflowId };
+      const now = Date.now();
+      (async () =>
+        sendResponse(await markState(await db(), shown, message.state as JobState, now)))().catch(
+        () => sendResponse(false),
+      );
       return true;
     }
     if (
@@ -531,9 +676,9 @@ export default defineBackground(() => {
       typeof message.name === 'string'
     ) {
       (async () =>
-        sendResponse(await nameClient(await db(), message.client, message.name)))().catch(() =>
-        sendResponse(false),
-      );
+        sendResponse(
+          await nameClient(await db(), message.client, message.name, nameAndJoin),
+        ))().catch(() => sendResponse(false));
       return true;
     }
     if (message?.type === 'panel-state' && fromPanel) {
@@ -563,15 +708,26 @@ export default defineBackground(() => {
       return;
     }
     if (message?.type === 'practice-changed' && fromMirror) {
-      schedulePractice().catch(() => undefined);
+      schedulePractice()
+        .then(scheduleTakingPart)
+        .catch(() => undefined);
       return;
     }
     if (message?.type === 'delete-all' && fromMirror) {
       enqueue(async () => {
+        const tabs = withoutCompanies(await companyTabs());
         await deleteEverything(await db());
         await browser.storage.session.clear();
+        // Only when tabs opened and left. The pages stay open and are measured again from here.
+        await browser.storage.session.set({ [COMPANY_TABS]: tabs });
         await schedulePractice();
+        await scheduleTakingPart();
         await start();
+      });
+      // The key and what it brought in are gone, so there is nothing left to ask Sodium or Senta for.
+      enqueue(async () => {
+        await browser.permissions.remove({ origins: [SODIUM_ORIGIN] }).catch(() => false);
+        await dropSentaAccess();
       });
       enqueue(async () => sendResponse(true));
       // Keeps the channel open for the reply.
@@ -583,14 +739,20 @@ export default defineBackground(() => {
       const code = provider ? pageOrgCode(provider, message.code) : null;
       if (!provider) return;
       const { since } = message;
+      const reading = readingIn(message);
       const from = sender.url;
       enqueue(async () => {
         // A reader may still be running in a tab when its site is removed. Nothing it says is kept.
         // While paused it is dropped too, and asked for again when measuring starts.
-        const known =
-          code && !(await isPaused()) && (await allowedAt(from))
-            ? await hash(provider, code)
-            : null;
+        const heard = !(await isPaused()) && (await allowedAt(from));
+        const read = heard && code ? await keyOf(provider, code) : null;
+        let known = read;
+        if (heard && provider === 'quickbooks') {
+          known = read && reading ? await ownCompany(tabId, read, reading) : null;
+          if (!read && reading) await noteTabs((tabs) => readPage(tabs, tabId, reading));
+        }
+        // Only a client the page is found to be for becomes a record.
+        if (known && code) await keepClient(known, provider, code);
         await setPageKey(tabId, known);
         if (!known) saidNone.add(tabId);
         await reportTab(tabId, undefined, known ? since : undefined);

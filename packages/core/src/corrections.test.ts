@@ -154,6 +154,121 @@ describe('correctedWork', () => {
     ]);
   });
 
+  it('moves back only what was moved, and the rest when moved again', () => {
+    const both = [
+      iv(at(0, 9), at(0, 10), 'abc'),
+      iv(at(0, 11), at(0, 11, 30), 'xyz'),
+      iv(at(0, 12), at(0, 12, 20), 'xyz', 'sales'),
+    ];
+    const xyz = { ...abc, orgKey: 'xyz' };
+    const there = fact('reassign', { cell: abc, orgKey: 'xyz', workflow: 'bank_reconciliation' });
+    const move = { cell: xyz, orgKey: 'abc', workflow: 'transactions' as const };
+    const back = () => fact('reassign', { ...move, onlyMoved: true });
+    const facts = [there, back()];
+    expect(short(week(both, facts).lines)).toEqual([
+      ['abc', 'transactions', 'recorded', 60],
+      ['xyz', 'bank_reconciliation', 'recorded', 30],
+      ['xyz', 'sales', 'recorded', 20],
+    ]);
+    expect(short(week(both, [...facts, back()]).lines)).toEqual([
+      ['abc', 'transactions', 'recorded', 90],
+      ['xyz', 'sales', 'recorded', 20],
+    ]);
+    // A move made before this was so still gives the figures it gave then.
+    expect(short(week(both, [there, fact('reassign', move)]).lines)).toEqual([
+      ['abc', 'transactions', 'recorded', 90],
+      ['xyz', 'sales', 'recorded', 20],
+    ]);
+  });
+
+  it('puts a task back only on the time that was given another', () => {
+    const both = [iv(at(0, 9), at(0, 10), 'abc'), iv(at(0, 11), at(0, 11, 30), 'abc', 'sales')];
+    const sales = { ...abc, workflow: 'sales' as const };
+    const r = week(both, [
+      fact('reassign', { cell: abc, orgKey: 'abc', workflow: 'sales' }),
+      fact('reassign', {
+        cell: sales,
+        orgKey: 'abc',
+        workflow: 'bank_reconciliation',
+        onlyMoved: true,
+      }),
+    ]);
+    expect(r.lines).toEqual(week(both, []).lines);
+  });
+
+  it('moves a whole cell again, with later work, once what was moved is back', () => {
+    const day = [
+      iv(at(0, 9), at(0, 10), 'abc', 'sales'),
+      iv(at(0, 11), at(0, 13), 'abc', 'sales'),
+      iv(at(0, 14), at(0, 16), 'abc', 'transactions'),
+    ];
+    const move = (
+      ts: number,
+      [from, task]: [string, WorkflowId],
+      [orgKey, workflow]: [string, WorkflowId],
+    ) => ({
+      ...fact('reassign', {
+        cell: { day: MON, orgKey: from, workflow: task },
+        orgKey,
+        workflow,
+        onlyMoved: true,
+      }),
+      ts,
+    });
+    const there = move(at(0, 10, 6), ['abc', 'sales'], ['xyz', 'sales']);
+    const back = move(at(0, 10, 12), ['xyz', 'sales'], ['abc', 'sales']);
+    const again = move(at(0, 17), ['abc', 'sales'], ['xyz', 'sales']);
+    expect(short(week(day.slice(0, 2), [there, back, again]).lines)).toEqual([
+      ['xyz', 'sales', 'recorded', 180],
+    ]);
+    // The client is back, though the task is still another.
+    const other = move(at(0, 10, 6), ['abc', 'sales'], ['xyz', 'transactions']);
+    const client = move(at(0, 10, 12), ['xyz', 'transactions'], ['abc', 'transactions']);
+    const both = move(at(0, 17), ['abc', 'transactions'], ['xyz', 'transactions']);
+    expect(short(week([...day.slice(0, 1), ...day.slice(2)], [other, client, both]).lines)).toEqual(
+      [['xyz', 'transactions', 'recorded', 180]],
+    );
+    // The task is back, though the client is still another.
+    const task = move(at(0, 10, 12), ['xyz', 'transactions'], ['xyz', 'sales']);
+    const more = iv(at(0, 11), at(0, 13), 'xyz', 'sales');
+    const whole = move(at(0, 17), ['xyz', 'sales'], ['xyz', 'transactions']);
+    expect(short(week([...day.slice(0, 1), more], [other, task, whole]).lines)).toEqual([
+      ['xyz', 'transactions', 'recorded', 180],
+    ]);
+  });
+
+  it('returns only what was moved after it has been to a third client and back', () => {
+    const both = [
+      iv(at(0, 9), at(0, 10), 'abc'),
+      iv(at(0, 11), at(0, 13), 'xyz'),
+      iv(at(0, 14), at(0, 15), 'other'),
+    ];
+    const move = (from: string, orgKey: string) =>
+      fact('reassign', {
+        cell: { ...abc, orgKey: from },
+        orgKey,
+        workflow: 'bank_reconciliation',
+        onlyMoved: true,
+      });
+    const there = [move('abc', 'xyz'), move('xyz', 'other'), move('other', 'xyz')];
+    expect(week(both, [...there, move('xyz', 'abc')]).lines).toEqual(week(both, []).lines);
+  });
+
+  it('returns only what was moved each time it goes there and back', () => {
+    const both = [iv(at(0, 9), at(0, 10), 'abc'), iv(at(0, 11), at(0, 11, 30), 'xyz')];
+    const move = (from: string, orgKey: string) =>
+      fact('reassign', {
+        cell: { ...abc, orgKey: from },
+        orgKey,
+        workflow: 'bank_reconciliation',
+        onlyMoved: true,
+      });
+    const once = [move('abc', 'xyz'), move('xyz', 'abc')];
+    const twice = [...once, move('abc', 'xyz'), move('xyz', 'abc')];
+    expect(week(both, once).lines).toEqual(week(both, []).lines);
+    expect(week(both, twice).lines).toEqual(week(both, []).lines);
+  });
+
   it('moves or leaves out only the time recorded when the correction was made', () => {
     const early = iv(at(0, 9), at(0, 10), 'abc');
     const later = iv(at(0, 14), at(0, 14, 30), 'abc');

@@ -1,5 +1,9 @@
 import {
   classifyPage,
+  type FamilyId,
+  familyOf,
+  type MappingList,
+  mappedTask,
   type Observation,
   type PageRecord,
   type ProviderId,
@@ -18,6 +22,8 @@ export interface ResolvedPage {
   workflow: WorkflowId;
   /** The record open, if it is a published kind. Hash its code before keeping it anywhere. */
   record: PageRecord | null;
+  /** The kind of page, when the address gives no task and Mirror knows the kind. */
+  family?: FamilyId;
 }
 
 /**
@@ -31,13 +37,22 @@ export function resolvePage(address: string | undefined): ResolvedPage | null {
   const loc = { host: m[1] ?? '', pathname: m[2] || '/', search: m[3] ?? '', hash: m[4] ?? '' };
   const page = classifyPage(loc);
   if (!page) return null;
+  const family = page.workflow === 'other' ? familyOf(page.provider, loc) : null;
   return {
     provider: page.provider,
     urlCode: page.orgCode,
     workflow: page.workflow,
     record: recordFromPage(page.provider, loc),
+    ...(family ? { family } : {}),
   };
 }
+
+/** The task an approved mapping gives a page that nothing else gave one, or null. */
+export const taskByMapping = (
+  page: ResolvedPage | null,
+  mappings?: MappingList,
+): WorkflowId | null =>
+  page?.workflow === 'other' && page.family ? mappedTask(page.family, mappings) : null;
 
 /** Where the task came from, and which model recognised it when it was smart mode. */
 export interface TaskOrigin {
@@ -86,6 +101,7 @@ export function contextObservation(
     source: urlKey ? 'url' : pageKey ? 'page' : 'none',
     ...origin,
     ...(page.record && recordKey ? { record: { type: page.record.type, key: recordKey } } : {}),
+    ...(page.family ? { family: page.family } : {}),
   };
 }
 

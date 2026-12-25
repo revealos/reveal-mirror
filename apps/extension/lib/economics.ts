@@ -57,11 +57,11 @@ function finding(activities: ActivityShare[], ms: number, rate: number | null): 
       docs.length === 2
         ? 'Finding and chasing documents'
         : activityLabel(docs[0]?.activity ?? 'other');
-    return `${what} took ${minutes(docsMs)}, or ${percent(docsMs / ms)} of recorded time${cost(docsMs)}. Which documents were hardest to get?`;
+    return `${what} took ${minutes(docsMs)}, or ${percent(docsMs / ms)} of the time${cost(docsMs)}. Which documents were hardest to get?`;
   }
   const errors = activities.find((a) => a.activity === 'correcting_errors');
   if (errors && errors.ms >= 15 * 60_000 && errors.share >= 0.15) {
-    return `Correcting errors took ${minutes(errors.ms)}, or ${percent(errors.share)} of recorded time${cost(errors.ms)}. What needed putting right?`;
+    return `Correcting errors took ${minutes(errors.ms)}, or ${percent(errors.share)} of the time${cost(errors.ms)}. What needed putting right?`;
   }
   const top = activities[0] as ActivityShare;
   return `${activityLabel(top.activity)} took the most time: ${minutes(top.ms)}, or ${percent(top.share)}.`;

@@ -40,7 +40,7 @@ describe('clientEconomics', () => {
     ]);
     expect(e.activities.reduce((s, a) => s + (a.labourPence ?? 0), 0)).toBe(e.labourPence);
     expect(e.finding).toBe(
-      'Finding and chasing documents took 3h 45m, or 37.5% of recorded time, £75 in labour. Which documents were hardest to get?',
+      'Finding and chasing documents took 3h 45m, or 37.5% of the time, £75 in labour. Which documents were hardest to get?',
     );
   });
 
@@ -57,7 +57,7 @@ describe('clientEconomics', () => {
     expect(e.activities[0]?.labourPence).toBeNull();
     expect(e.margin).toBeNull();
     expect(e.finding).toBe(
-      'Finding and chasing documents took 3h 45m, or 37.5% of recorded time. Which documents were hardest to get?',
+      'Finding and chasing documents took 3h 45m, or 37.5% of the time. Which documents were hardest to get?',
     );
   });
 
@@ -79,7 +79,7 @@ describe('clientEconomics', () => {
       false,
     );
     expect(errors.finding).toBe(
-      'Correcting errors took 40m, or 40% of recorded time. What needed putting right?',
+      'Correcting errors took 40m, or 40% of the time. What needed putting right?',
     );
     const plain = clientEconomics([line('sales', 90, 'recorded', 'sales')], null, null, false);
     expect(plain.finding).toBe('Sales took the most time: 1h 30m, or 100%.');

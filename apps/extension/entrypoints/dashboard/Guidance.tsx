@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import { download } from '../../lib/download.ts';
 import { FINDINGS_NEED, type FindingCard, reminderIcs, weekdaysAfter } from '../../lib/findings.ts';
 import { dayOfRecording } from '../../lib/invitations.ts';
 import { REPLIER } from '../../lib/links.ts';
 import type { RequestMode } from '../../lib/net/requests.ts';
 import { CloseIcon } from '../../lib/PageChrome.tsx';
 import type { Report } from '../../lib/report.ts';
-import { download } from './FeeImport.tsx';
 
 const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',

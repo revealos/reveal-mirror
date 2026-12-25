@@ -21,9 +21,8 @@ import {
   practiceCounts,
   practiceTotals,
   visitsIn,
-  zoneParts,
 } from '@mirror/core';
-import { allFacts, type MirrorDB, observationsBetween, practiceZone } from './db.ts';
+import { allFacts, type MirrorDB, monthKeyOf, observationsBetween, practiceZone } from './db.ts';
 import {
   newMark,
   newPractice,
@@ -33,12 +32,16 @@ import {
   sealMonth,
   writeToken,
 } from './practice-crypto.ts';
+import { leavingFrom, TAKING_PART, type TakingPart } from './taking-part.ts';
 
 const LOOKBACK_MS = 24 * 3_600_000;
 const LOOKAHEAD_MS = 2 * 60_000;
 const ATTEMPTS = 4;
 const VIEW_MONTHS = 6;
-/** How long a Mirror remembers what it added, well past the last time it could add to a month. */
+/**
+ * How long a Mirror remembers what it added, well past the last time it could add to a month. It is
+ * also how long it keeps trying to send a no that was given in time.
+ */
 const REMEMBER_MONTHS = 6;
 
 export interface Membership extends PracticeSecret {
@@ -47,13 +50,47 @@ export interface Membership extends PracticeSecret {
   joinedAt: number;
   /** The owner closed the practice or gave it a new code: nothing more is added until a new code. */
   closed?: boolean;
+  /** When the code last changed. Colleagues' time is missing until each has the new one. */
+  renewedAt?: number;
   /** The person has read the notice shown when this Mirror joined. */
   noticeSeen?: boolean;
+}
+
+/** What this person said when asked whether their time may count in comparisons, and when. */
+export interface PeerAnswer {
+  agreed: boolean;
+  at: number;
+  /** When they said no before this answer, oldest first. One of them may still have to be sent. */
+  refusals?: number[];
+}
+
+const PEER_ANSWER = 'peerAnswer';
+/** On an owner's Mirror, set with what the practice takes part in. On others, read from the total. */
+export const PEER_ASKED = 'peerAsked';
+
+export async function peerAnswer(db: MirrorDB): Promise<PeerAnswer | null> {
+  return ((await db.get('meta', PEER_ANSWER)) as PeerAnswer | undefined) ?? null;
+}
+
+/** Takes effect at the next turn. Only months that begin after agreeing count as agreed. */
+export async function answerPeers(db: MirrorDB, agreed: boolean, now: number): Promise<void> {
+  const before = await peerAnswer(db);
+  if (before?.agreed === agreed) return;
+  const refusals = [...(before?.refusals ?? []), ...(before && !before.agreed ? [before.at] : [])];
+  const answer: PeerAnswer = { agreed, at: now, ...(refusals.length ? { refusals } : {}) };
+  await db.put('meta', answer, PEER_ANSWER);
+}
+
+/** The practice takes part in comparisons, so this person has a question to answer. */
+export async function peersAsked(db: MirrorDB): Promise<boolean> {
+  return (await db.get('meta', PEER_ASKED)) === true;
 }
 
 export interface SyncStatus {
   at: number;
   ok: boolean;
+  /** The last time every month was read and added to. */
+  okAt?: number;
 }
 
 /** What the server is asked to do. The month is sealed before it leaves the device. */
@@ -137,13 +174,15 @@ export async function joinPractice(
   if (continued && current) {
     writes.push(tx.store.put({ ...current, id, key, salt, closed: false }, 'practice'));
   } else {
+    // What was agreed to for another practice ends here, and what it sent is still to be removed.
+    const part = (await tx.store.get(TAKING_PART)) as TakingPart | undefined;
+    if (part) writes.push(tx.store.put(leavingFrom(part, now), TAKING_PART));
     writes.push(
       tx.store.put(
         { id, key, salt, role, joinedAt: now, noticeSeen: role === 'owner' },
         'practice',
       ),
-      tx.store.delete('practiceOrgs'),
-      tx.store.delete('practiceView'),
+      ...['practiceOrgs', 'practiceView', PEER_ANSWER, PEER_ASKED].map((k) => tx.store.delete(k)),
     );
   }
   await Promise.all([...writes, tx.done]);
@@ -157,14 +196,18 @@ export async function joinPractice(
  * stops at its next turn and carries on once given the new code; until then its time is missing
  * from the total.
  */
-export async function renewPractice(db: MirrorDB, transport: PracticeTransport): Promise<boolean> {
+export async function renewPractice(
+  db: MirrorDB,
+  transport: PracticeTransport,
+  now = Date.now(),
+): Promise<boolean> {
   const member = await membership(db);
   if (member?.role !== 'owner' || member.closed) return false;
   if (!(await transport.close(member.id, await writeToken(member)))) return false;
   const fresh = newPractice(member.salt);
   const tx = db.transaction('meta', 'readwrite');
   await Promise.all([
-    tx.store.put({ ...member, id: fresh.id, key: fresh.key }, 'practice'),
+    tx.store.put({ ...member, id: fresh.id, key: fresh.key, renewedAt: now }, 'practice'),
     tx.store.delete('practiceAdded'),
     tx.store.delete('practiceSync'),
     tx.done,
@@ -187,27 +230,33 @@ export async function closePractice(db: MirrorDB, transport: PracticeTransport):
   if (!(await transport.close(member.id, await writeToken(member)))) return false;
   const tx = db.transaction('meta', 'readwrite');
   await Promise.all(
-    ['practice', 'practiceOrgs', 'practiceAdded', 'practiceView', 'practiceSync'].map((k) =>
-      tx.store.delete(k),
-    ),
+    [
+      'practice',
+      'practiceOrgs',
+      'practiceAdded',
+      'practiceView',
+      'practiceSync',
+      PEER_ANSWER,
+      PEER_ASKED,
+    ].map((k) => tx.store.delete(k)),
   );
   await tx.done;
   return true;
 }
 
+/** A month of the practice's total, and when this Mirror last read it. */
+export type ViewedMonth = PracticeMonth & { readAt?: number };
+
 /** The practice's months as last read, for the owner's view. */
-export async function practiceView(db: MirrorDB): Promise<Record<string, PracticeMonth>> {
-  return ((await db.get('meta', 'practiceView')) as Record<string, PracticeMonth>) ?? {};
+export async function practiceView(db: MirrorDB): Promise<Record<string, ViewedMonth>> {
+  return ((await db.get('meta', 'practiceView')) as Record<string, ViewedMonth>) ?? {};
 }
 
 export async function syncStatus(db: MirrorDB): Promise<SyncStatus | null> {
   return ((await db.get('meta', 'practiceSync')) as SyncStatus | undefined) ?? null;
 }
 
-export function monthKeyOf(ts: number, zone: string): string {
-  const p = zoneParts(ts, zone);
-  return `${p.year}-${String(p.month).padStart(2, '0')}`;
-}
+export { monthKeyOf };
 
 /** This Mirror's corrected client time in [from, to), with its sittings and reasons given. */
 async function work(db: MirrorDB, from: number, to: number, now: number, zone: string) {
@@ -234,6 +283,8 @@ interface Counted {
   /** Return visits and reasons given, added so far. Missing for months added before counts. */
   counts?: ClientTotals;
   counted: boolean;
+  /** Counted as having agreed to comparisons before the month began. */
+  agreed?: boolean;
 }
 
 /** What this Mirror has added to a month so far. */
@@ -250,6 +301,38 @@ function sameLabels(a: Record<string, string>, b: Record<string, string>): boole
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
+/** The middle of a month such as "2026-12", which falls in that month in any time zone. */
+function middleOf(month: string): number {
+  const [year, mon] = month.split('-').map(Number) as [number, number];
+  return Date.UTC(year, mon - 1, 15, 12);
+}
+
+/**
+ * The months, oldest first, that this person said no to in time and that still count them as
+ * agreeing, because the no could not be sent before the month after was over.
+ */
+function lateRefusals(
+  added: Record<string, Added>,
+  answer: PeerAnswer | null,
+  before: string,
+  zone: string,
+): number[] {
+  const refusals = [...(answer?.refusals ?? []), ...(answer && !answer.agreed ? [answer.at] : [])];
+  return Object.keys(added)
+    .sort()
+    .filter((month) => {
+      const { agreed, sent } = added[month] as Added;
+      const middle = middleOf(month);
+      const [from, to] = [monthStart(middle, zone), monthStart(middle, zone, 2)];
+      return (
+        month < before &&
+        (agreed || sent?.then.agreed) &&
+        refusals.some((at) => at >= from && at < to)
+      );
+    })
+    .map((month) => monthStart(middleOf(month), zone));
+}
+
 function withoutSent({ sent: _, ...counted }: Added): Counted {
   return counted;
 }
@@ -262,7 +345,8 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 
 /**
  * Adds this Mirror's new time to the practice's months: the month so far, and last month while
- * its last days may not be in yet. Returns false when a month could not be added to or the
+ * its last days may not be in yet. An older month is visited only to take back an agreement, when
+ * the person's no could not be sent in time. Returns false when a month could not be added to or the
  * practice is closed, and throws when the server could not be reached. Either way the next turn
  * carries on from what did arrive.
  */
@@ -287,6 +371,9 @@ async function addMonths(
   const added = ((await db.get('meta', 'practiceAdded')) as Record<string, Added>) ?? {};
   const view = await practiceView(db);
   const clients = await db.getAll('clients');
+  const answered = await peerAnswer(db);
+  const asks = await peersAsked(db);
+  const asking = member.role === 'owner' && asks;
 
   /**
    * Saves while this Mirror is still in the same practice under the same code. Time added to one
@@ -325,14 +412,19 @@ async function addMonths(
   const oldest = monthKeyOf(monthStart(now, zone, -REMEMBER_MONTHS), zone);
   for (const month of Object.keys(added)) if (month < oldest) delete added[month];
 
+  // The first month that time is added to. Any before it is over and added up.
+  const usual = monthKeyOf(starts[0] as number, zone);
+
   let ok = true;
   let labels: Record<string, string> | null = null;
-  for (const start of starts) {
+  let asked = false;
+  // New time goes first, so that an older month that cannot be reached never holds it up.
+  for (const start of [...starts, ...lateRefusals(added, answered, usual, zone)]) {
     const month = monthKeyOf(start, zone);
+    // Its time is not measured again: only the agreement goes.
+    const late = month < usual;
     const from = Math.max(start, member.joinedAt);
-    const measured = await work(db, from, monthStart(start, zone, 1), now, zone);
-    const current = practiceTotals(measured.lines, keys);
-    const currentCounts = practiceCounts(measured.visits, measured.reasons, keys);
+    const measured = late ? null : await work(db, from, monthStart(start, zone, 1), now, zone);
 
     /** Notes what the server has from this Mirror. */
     const settle = (value: Added) => {
@@ -346,6 +438,13 @@ async function addMonths(
       if (read.status === 'closed') return close();
       const opened = read.ciphertext ? await openMonth(member, month, read.ciphertext) : null;
       const stored = read.ciphertext ? parseMonth(opened, month) : emptyMonth(month);
+      if (late && !(read.ciphertext && stored)) {
+        // The server no longer has the month, so there is nothing left to take back.
+        const { agreed: _, ...rest } = withoutSent(added[month] as Added);
+        if (!(await settle(rest))) return false;
+        done = true;
+        break;
+      }
       if (!stored) {
         ok = false;
         break;
@@ -374,22 +473,44 @@ async function addMonths(
         if (!(await settle(before))) return false;
       }
 
+      const current = measured ? practiceTotals(measured.lines, keys) : before.clients;
+      const currentCounts = measured
+        ? practiceCounts(measured.visits, measured.reasons, keys)
+        : (before.counts ?? {});
       const diff = difference(current, before.clients);
       const countDiff = difference(currentCounts, before.counts ?? {});
       const hasTime = !isEmptyTotals(current) || before.counted;
+      const counted = before.counted || hasTime;
+      // Never part of a month, and never for a month that had begun when the person agreed.
+      // Counted only while the practice asks. A month counted before it stopped stays as it is.
+      const agreed =
+        !late &&
+        counted &&
+        answered?.agreed === true &&
+        answered.at < start &&
+        (before.agreed === true || asks || stored.asks === true);
       const then: Counted = {
         clients: current,
         counts: currentCounts,
-        counted: before.counted || hasTime,
+        counted,
+        ...(agreed ? { agreed } : {}),
       };
 
       let next = addDifference(stored, diff, countDiff);
       if (hasTime && !before.counted) next = { ...next, contributors: next.contributors + 1 };
-      if (member.role === 'owner') next = { ...next, labels: ownerLabels };
+      if (agreed !== (before.agreed ?? false))
+        next = { ...next, agreed: Math.max(0, (next.agreed ?? 0) + (agreed ? 1 : -1)) };
+      if (member.role === 'owner') {
+        const { asks: _, ...rest } = next;
+        next = { ...rest, labels: ownerLabels, ...(asking ? { asks: true as const } : {}) };
+      }
       const write =
         !isEmptyTotals(diff) ||
         !isEmptyTotals(countDiff) ||
         (hasTime && !before.counted) ||
+        agreed !== (before.agreed ?? false) ||
+        // Also from an owner with no time in the month, or nobody would ever be asked.
+        (member.role === 'owner' && asking !== (stored.asks ?? false)) ||
         (member.role === 'owner' && !sameLabels(stored.labels, ownerLabels) && hasTime);
       if (write) {
         const mark = newMark();
@@ -413,20 +534,53 @@ async function addMonths(
       if (!(await settle(then))) return false;
       if (member.role === 'owner') {
         const { marks: _, ...shown } = next;
-        view[month] = shown;
+        view[month] = { ...shown, readAt: now };
       }
       if (start === thisMonth) labels = next.labels;
+      if (!late) asked ||= next.asks === true;
       done = true;
     }
     if (!done) ok = false;
   }
 
+  // What was sent to be compared stands only while everyone in the month agrees. A colleague's no
+  // may arrive long after it was given, so a month something was sent for is read at every turn while
+  // it is held here, or once if that is after their Mirror has forgotten it. Under a new code the
+  // total has only those who have it.
+  const part = (await db.get('meta', TAKING_PART)) as TakingPart | undefined;
+  const sent = member.role === 'owner' ? (part?.sent ?? []) : [];
+  const months = new Set(sent.flatMap((s) => (s.purpose === 'peer' ? [s.period] : [])));
+  // A result rests on months both sides of the change, so for one all of them are read.
+  const results = sent.some((s) => s.purpose === 'outcome');
+  for (const [month, shown] of Object.entries(view)) {
+    if (!results && !months.has(month)) continue;
+    const { readAt = 0 } = shown;
+    const middle = middleOf(month);
+    const forgotten = monthStart(middle, zone, REMEMBER_MONTHS + 1);
+    if (month >= usual || readAt < monthStart(middle, zone, 1) || readAt >= forgotten) continue;
+    if (member.renewedAt !== undefined && member.renewedAt > readAt) continue;
+    // One that cannot be reached is left for the next turn: the months above are in all the same.
+    const read = await transport.read(member.id, month, token).catch(() => null);
+    if (!read) continue;
+    if (read.status === 'closed') return close();
+    const total =
+      read.ciphertext && parseMonth(await openMonth(member, month, read.ciphertext), month);
+    // Noted as read even when the server no longer has it, or it would be asked for without end.
+    const { marks: _, ...latest } = total || shown;
+    view[month] = { ...latest, readAt: now };
+  }
+
+  const last = await syncStatus(db);
+  const okAt = ok ? now : (last?.okAt ?? (last?.ok ? last.at : undefined));
   const recent = Object.keys(view).sort().slice(-VIEW_MONTHS);
   const finished = await save({
-    practiceSync: { at: now, ok },
+    practiceSync: { at: now, ok, ...(okAt === undefined ? {} : { okAt }) },
     ...(member.role === 'owner'
       ? { practiceView: Object.fromEntries(recent.map((m) => [m, view[m]])) }
-      : {}),
+      : // Said only once the owner's Mirror has: a practice that takes no part leaves nothing here.
+        asked || (await peersAsked(db))
+        ? { [PEER_ASKED]: asked }
+        : {}),
   });
   if (!finished) return false;
   if (member.role === 'member' && labels) {

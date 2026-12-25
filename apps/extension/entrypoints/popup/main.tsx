@@ -63,7 +63,7 @@ function Popup() {
       enabled={enabled}
       onSetUp={setUp}
       onTogglePause={() => send({ type: state.resumesAt !== null ? 'resume' : 'pause' })}
-      onMark={(state) => send({ type: 'mark-state', state })}
+      onMark={(state, shown) => send({ type: 'mark-state', state, ...shown })}
       onName={async (client, name) => {
         const kept = await browser.runtime
           .sendMessage({ type: 'name-client', client, name } satisfies Message)

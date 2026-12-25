@@ -52,6 +52,10 @@ a.small-button:hover {
   color: var(--ink);
 }
 
+a.small-button.dark:hover {
+  color: #fff;
+}
+
 .on-dark-button {
   background: #fff;
   color: var(--ink);
@@ -148,6 +152,39 @@ a.small-button:hover {
 
 .site-foot .foot-nav a {
   color: var(--ink-2);
+}
+
+/* Recommending Mirror */
+
+.recommend {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recommend h2,
+.recommend p {
+  margin: 0;
+}
+
+.recommend textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 14px;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink);
+  background: #fff;
+}
+
+.recommend-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
 }
 
 /* Reveal band */

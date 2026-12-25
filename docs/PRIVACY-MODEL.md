@@ -9,9 +9,11 @@ ever disagree, that is a bug.
 ## Principles
 
 1. **Local by default.** All measurement data stays in the browser profile on your device. Mirror
-   sends nothing unless you ask it to. It can make two kinds of request, each to one address:
-   when you press Send on a form to contact Reveal; and, only if your practice has chosen to bring
-   its time together, once a day to add to the practice's sealed total, which Reveal cannot open.
+   sends nothing unless you ask it to. It can make two kinds of request to Reveal, each to one
+   address: when you press Send on a form to contact Reveal; and, only if your practice has chosen
+   to bring its time together, once a day to add to the practice's sealed total, which Reveal
+   cannot open. It can make one other kind, to Sodium or Senta and not to Reveal: when you press a button
+   to read your own client list there, with a key you made (see Bringing in your clients).
    CI fails the build if network code appears anywhere else, and the extension's content security
    policy makes the browser refuse any other connection from Mirror's pages.
 2. **Least privilege.** Mirror requests only the browser permissions it needs, and has no access
@@ -33,8 +35,10 @@ ever disagree, that is a bug.
 | `alarms` | Periodically save progress so time is not lost if the browser restarts. |
 | `activeTab` | When you click Mirror's toolbar button, lend Mirror the tab you clicked on, once, so its panel can be shown there. Chrome shows no install warning for it. |
 | `scripting` | Put Mirror's panel into that tab. Add the small scripts that read which business a Xero, Sage or QuickBooks page is for, only once you have allowed that application (see How each provider is read). In smart mode, also read the short interface labels of a page in an application you have allowed, when its address does not say the task (see Smart mode). It gives no access to any site by itself. |
-| `offscreen` | Open the hidden extension page where smart mode's model runs. It gives no access to any site. |
+| `offscreen` | Open the hidden extension page where smart mode's model, and the one that reads typed questions, run. It gives no access to any site. |
 | Optional host access, per application | Recognise when the active tab is a supported accounting application. Requested only when you enable that application, or a whole kind of accounting application with "Allow all"; the browser's prompt names every site. Email, files, payments, sales platforms, government and identity checks are allowed one at a time. |
+| Optional host access, `api.sodiumhq.com` | Read your client list from Sodium. Requested only when you connect Sodium, and given up when you disconnect it. |
+| Optional host access, your practice's own `senta.co` address | Read one client list from Senta. Requested when you press to read it, and given up as soon as it is read, unless you have allowed Senta as an application Mirror measures. It does not let Mirror measure time in Senta. If the page is closed part way, it is given up the next time Mirror starts in the background or that page is opened. |
 
 Mirror does not request the `tabs`, `history`, `webNavigation`, `cookies` or `<all_urls>`
 permissions. The approved list is enforced in CI by `scripts/check-manifest.mjs`.
@@ -81,7 +85,7 @@ A kind is added to this list, and to `RECORD_TYPES` in the code, only after its 
 seen in a demo account. Nothing that identifies a person, such as a member of staff or an
 employee, is ever on it.
 
-No time is counted for background tabs, audio-playing tabs or unsupported websites.
+No time is counted for background tabs, even one playing sound, or for unsupported websites.
 
 While Mirror is paused it notes nothing about your work: no application, client, task, tab or
 keyboard and mouse use, and smart mode reads no page. It keeps only when the pause began and ended
@@ -99,6 +103,9 @@ on the dashboard.
 - Timestamped activity intervals: start, end, application, area of work and where it came from,
   hashed organisation key and how the client was determined (observed, inferred, confirmed or
   unknown), and the hashed key of a published kind of record when one was open.
+- For fourteen kinds of page whose address does not say the task, such as Xero's files pages, which
+  kind it was, from a fixed list in `packages/core/src/providers/families.ts`. Mirror works it out
+  from the address and keeps the kind, never the address or anything that tells one page from another.
 - A yes or no each minute for whether there was keyboard or mouse use anywhere on the computer.
 - When you switch tabs, when a browser window gains or loses focus, and when the open tab is not on
   an application you allowed: the time and the browser's own number for the tab, never the site or
@@ -140,8 +147,32 @@ on the dashboard.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
-- For each month, the clients you say only you work on. Only for those does Mirror show the fee
-  less labour and the margin, since for any other client time recorded on this device may not
+- What you say about fees and services: the month each fee or staff cost applies from, how a fee
+  divides between services, which service a task was for, which entries are one client, and which
+  with the same name are not. The names of services you add are the only words typed here. Each is
+  kept with when you said it, and can be undone.
+- If you bring in your clients: what the spreadsheet, Sodium or Senta gave for each one, which is its name,
+  trading name, company number, type, status, its code there, its services and their prices, and
+  any amount invoiced or paid; which client in Mirror it is, and how that was decided; where each fee
+  came from; which columns of your spreadsheet mean what, and whether its prices have VAT in them;
+  and which service each of your services
+  is; and, for Senta, the address of the list, so that it can be read again. For a client that is left
+  out, only its name, company number and status are kept.
+  See "Bringing in your clients".
+- Findings you dismiss or put off, by what they are about and how large they were, so that one comes
+  back only if it grows.
+- What you ask Mirror to remember for a kind of page, and whether you said a suggested task was
+  right, that you were not sure, or that none of the tasks fits. See "Learning from your answers".
+- On a practice owner's Mirror: whether you say time spent finding and chasing was marked for a
+  month; what kind of practice it is, its size, its rough number of bills and the application that
+  reads them, if you say; and, for an action you choose to measure, the kind of change and its day,
+  the clients it was for, the practice's monthly totals for every client in the months compared,
+  before and after the change, any numbers you give for how much work came in, and the first result.
+  In a practice of one Mirror the totals include how many waits you confirmed for each client. They
+  are kept up to date while Mirror still holds the months, and kept with the action so that it can
+  still be compared when the months themselves have gone. They go with it when you remove it.
+- For each month, the clients you say only you work on. Only for those does Mirror show the
+  contribution (the fee less labour) and the margin, since for any other client time recorded on this device may not
   be all the work. Nothing about who else works on a client is stored.
 
 ## What is never collected
@@ -149,7 +180,9 @@ on the dashboard.
 - Full page addresses, query strings, or record identifiers as they are. Only the published kinds
   of record above are read, and only as a keyed hash.
 - Page titles, page content, screenshots, keystrokes or form contents.
-- Financial data, such as transactions, balances or invoices.
+- Financial data, such as transactions, balances or invoices, from any page. If you bring in a client
+  list yourself, the fees in it and any total it gives of what was invoiced or paid are kept on this
+  computer, as described under "Bringing in your clients".
 - Passwords, sign-in cookies or session tokens. The one exception is described under QuickBooks
   below: a company number, which is hashed and never kept as it is.
 - Browsing activity on any website you have not enabled.
@@ -179,8 +212,16 @@ QuickBooks addresses do not say which company is open, but QuickBooks keeps the 
 number in one cookie of its own, `qbo.currentcompanyid`. A small script on those sites looks for
 that cookie. The browser hands a script all the cookies it may see on a page in one piece, so the
 script picks out that one and drops the rest at once. It sends only the number and that time to the
-extension, which hashes the number before storing anything. It keeps and sends no other cookie, and
-reads nothing on the page itself.
+extension, which hashes the number before storing anything. All tabs share that cookie, so the script
+also says when its page arrived and when another tab could have changed it, and time whose company
+cannot be known that way is given no client. To tell, Mirror notes for each QuickBooks tab its number
+in the browser, when its page opened, since when another tab could have changed what it read, and
+when it was closed, left QuickBooks or was put to sleep, with the hashed company it was found to be
+for and any other tabs still to be read before that is known. These notes are kept in the browser's
+memory, never on disk, until the browser closes. Nothing is noted while Mirror is paused; when a
+pause ends, Mirror notes when it did, as another tab may have changed the company until then. If you
+delete everything, the companies go from them at once and only the tab numbers and times stay until
+the browser closes. The script keeps and sends no other cookie, and reads nothing on the page itself.
 
 **Sage Accounting.** Mirror measures on `app.sbc.sage.com`, `accounts.sageone.com`,
 `accounts-extra.sageone.com` and `payroll.sageone.com` once you allow Sage. Sage identifies the
@@ -228,7 +269,8 @@ list of jobs, have none.
 **Other applications read by their address.** These are measured from the application's address
 alone, once each is allowed. Mirror does not read which client is open in them, except where the
 table says so, so time there usually has no client of its own: the client you last worked on, in
-any tab or application, is suggested for it and kept out of client figures until you confirm it.
+any tab or application, is suggested for it and kept out of client figures until you confirm it, or
+ask Mirror to fill in what it is sure of (see Learning from your answers).
 A page whose address shows that it is for signing in, signing up, signing out or resetting a
 password is not counted, in these or any other application, nor is a maker's own website, help or
 sign-in address beside the application. Signing a client up to an HMRC service is work, and is
@@ -407,7 +449,7 @@ and Settings can turn off, recognises them on this computer:
 - **Where it runs.** A small language model (IBM Granite Embedding Small English R2, Apache 2.0)
   ships inside Mirror and runs in a hidden extension page. The page loads the model only from
   Mirror's own files. The content security policy blocks every address except those files and the
-  two Reveal addresses described below, and `scripts/check-network.mjs` checks that only that
+  Reveal, Sodium and Senta addresses described below, and `scripts/check-network.mjs` checks that only that
   page carries the model's code and that it names no public host for code.
 - **What is kept.** Only the task it recognised, for that tab, until the tab moves to another
   page. The labels and the model's output are not stored. When it is not sure, it leaves the
@@ -422,7 +464,8 @@ press Send on the form, and the form says exactly what will be sent.
 - **Where it goes.** `https://api.revealos.com/mirror/v1/requests`, and nowhere else. The address
   is pinned in the manifest's content security policy and in `scripts/approved-permissions.json`;
   `scripts/check-network.mjs` checks that network code appears only in
-  `apps/extension/lib/net/requests.ts` and, for a practice, `net/practice.ts`.
+  `apps/extension/lib/net/requests.ts`, for a practice `net/practice.ts` and, for a client list,
+  `net/sodium.ts` and `net/senta.ts`.
 - **What is sent.** What you typed (your name and an email address or phone number, plus any
   optional practice name, role, team size, topics or message), which kind of help you asked for,
   how you would like to talk and, for a callback, the best time to call, where in Mirror you asked,
@@ -442,10 +485,57 @@ press Send on the form, and the form says exactly what will be sent.
   dashboard: at most one a week, none in the first three days, and never in the panel. When they
   were shown and whether you closed them is stored on your device only, and Settings turns them
   off. A short note about Reveal at the foot of the dashboard can be hidden too.
-- **Links.** Links to revealos.com, the guides and email addresses open in your browser or mail
+- **Links.** Links to revealos.com, the calendar on cal.com, the guides and email addresses open in your browser or mail
   app. Mirror sends nothing when you follow them.
 - **Calendar reminder.** While figures are still early, Mirror may offer a calendar file for the
   day they should firm up. It is saved on your computer; nothing is sent.
+
+## Bringing in your clients
+
+You can give Mirror your client list and what each client has agreed to pay, from a spreadsheet,
+from Sodium or from Senta. It is optional. In a practice, only the owner can do it.
+
+- **Spreadsheets.** A CSV or Excel file you choose is read inside the extension page. The file is not
+  kept or sent. Its rows are kept only when you confirm them.
+- **Sodium.** You make a key in Sodium and give it to Mirror. When you press "Read my clients" or
+  "Read again", Mirror asks `https://api.sodiumhq.com` for the practices the key can see, then for
+  the active clients of the one you choose, their services and prices and, unless you untick it, their
+  company numbers. Every request only reads. The key goes to that address and to no other, and
+  Mirror sends nothing about your work there. Sodium can see that the key was used, when, and the
+  internet address it was used from. Its answers can hold more than Mirror uses, such as tax
+  references, contact details and notes. Those reach the extension page and are not kept. The Settings page lists each reading. The code is in
+  `apps/extension/lib/net/sodium.ts`.
+- **Senta.** You give Mirror the address of one client list in your Senta and a key you make there. Each time
+  you press "Read my clients", Mirror makes one request, to that list at your practice's own
+  `senta.co` address, which only reads. It is not made as whoever is signed in to Senta in the browser. The
+  key goes to that address and to no other. Senta has no key that can only read, so the key itself
+  could change or delete clients if someone else had it; Mirror has no code that does. The answer has
+  every column of your list. You say which columns are used, and the rest are not kept. A client's ID
+  in Senta can match it to one Mirror has already seen there. The code is
+  in `apps/extension/lib/net/senta.ts`.
+- **The key.** It is forgotten when the browser closes. If you ask Mirror to keep it, it is stored
+  encrypted on this computer until you untick that or disconnect. What unlocks it is in the same
+  browser profile, so someone who can use or copy your browser profile could use the key. "Disconnect"
+  removes it from Mirror, for every practice it reads, and gives up access to Sodium's address once
+  no key is left. Deleting it in Sodium, or deactivating the integration in Senta, stops it working everywhere.
+- **Before anything changes.** Mirror shows which clients it would match, add or leave alone. Names
+  that are only alike are never matched for you, and a fee you typed is kept unless you choose
+  the other. If something in Mirror changes while you are looking, it is worked out again.
+- **Clients left out.** Mirror leaves out archived clients and prospects unless you say otherwise, and any
+  you choose to. It keeps the name, company number and status of each, so that it does not ask again, and
+  nothing about its services or fees. Where a list gives nothing but a name, a keyed hash of what it said
+  is kept as well, to tell it from another client of that name.
+- **A second list from one place.** To tell it from the first, Mirror keeps the name of its file or sheet
+  on this computer and shows it to you.
+- **What Reveal sees.** Nothing. Client lists, fees, keys and file names are never sent to Reveal, and
+  no language model reads them. If you own a practice, the names clients have in Mirror are shared
+  with the practice, sealed, as described in the next section.
+- **Taking it out.** "Remove" takes out the clients, names and fees an import gave, and keeps what
+  you gave yourself and any time measured. A client that another import also gave stays until that
+  one is removed. For Sodium and Senta it also forgets the key. Which columns of a spreadsheet mean what, and which
+  service each of yours is, are kept for the next list until you use "Delete all data". Leaving out a client you brought in before removes it too, if nothing was done with it.
+  Someone who has since joined a practice can still disconnect and remove. "Delete all data" removes
+  everything, keys included.
 
 ## A practice's shared total
 
@@ -477,13 +567,19 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   invite code, so the same client matches on every computer in the practice and means nothing
   outside it. The salt stays the same when the practice is given a new code; on its own it
   opens nothing.
+- **If the practice takes part in comparisons.** Then the total also holds a mark that the owner
+  asks for this, and a count of how many of the Mirrors in it agreed. It says how many, not who. No
+  released version of Mirror can take part, so neither is there: see "Comparisons with other
+  practices" below.
 - **Who can see it.** Every Mirror in the practice holds the key and opens the month when it
   adds to it, but only the owner's dashboard and practice review show the total; other Mirrors
   keep only the owner's names for clients from it. While an addition waits for the server's
   answer, the Mirror that sent it also keeps a sealed copy, to send again if it did not arrive.
   Anyone given the code could read the total, so it should stay inside the practice. In a practice
-  of two, or for a client only one other person works on, the owner can work out that person's time by taking away their own; Mirror shows
-  the total as it is rather than hiding small numbers. Adding once a day at a random time, with
+  of two the owner can work out the other person's time, and the services and activities it went on, by
+  taking away their own. If only one person has added to a month, the total is that person's. For a client
+  only one other person works on, the owner can work out that person's time. Mirror shows
+  the total however few people are in it, and does not hide small practices. Adding once a day at a random time, with
   no past versions kept, makes it harder, but not impossible, to work out who added what by
   watching the total change.
 - **What Reveal's server sees.** Each month is sealed on the device with AES-GCM under a key made
@@ -516,7 +612,7 @@ the practice. Nothing changes for anyone until the owner starts a practice.
 
 ## Connection records
 
-This applies to both kinds of request: the form and a practice's shared total.
+This applies to both kinds of request to Reveal: the form and a practice's shared total.
 
 - **At the host.** Railway hosts the service and logs each connection to it: the internet address it
   came from, the time, which of the service's addresses was called, the type of browser and the size.
@@ -529,10 +625,170 @@ This applies to both kinds of request: the form and a practice's shared total.
   logs last, someone with access to them could still use the address and time to work out which
   connection a request or a sealed total came from. They could not open a sealed total.
 
+## Learning from your answers
+
+When you place time with a client or give it a task, Mirror uses the answer to suggest better next
+time. It counts how often each clue was right for each application: the client open before the time,
+the one open after it, and the client or task you usually choose. It works this out afresh from your
+answers whenever a page opens. Nothing more is stored for it, no page is read for it, nothing is
+sent, and what one Mirror learns stays with it. Deleting your data deletes what was learned.
+
+You can also ask it to remember a task for similar pages: the same kind of page in the same
+application, on this computer. It applies only to time from then on. It never sets the
+client, and never changes other time you already have. You can undo it in Settings, and it also ends
+when you undo every correction you made in the same press. Undoing it in Settings leaves your own
+answer, and any time Mirror has already filled in, as they are; you can undo those separately. When your
+answers disagree, it stops using what it remembered and asks. Settings shows what is remembered, and
+"Forget what Mirror has learned" stops every earlier answer counting without changing your records.
+Mirror's own list of tasks for kinds of page ships inside the extension and is the same for everyone.
+It is empty today.
+
+If you ask it to, Mirror fills in the ones it is sure of. It offers this only once at least nine in
+ten of its latest suggestions, and no fewer than ten, matched your answers. It is off until you
+choose it and you can stop it at any time. What it fills in is kept apart from your own answers,
+marked as filled in by Mirror wherever you see it, and can be changed or taken back. Its own answers
+never count as evidence for the next ones. In a practice, time filled in is part of the time added to
+the practice total, like time you placed yourself.
+
+## Questions about your figures
+
+You can type a question on the dashboard. Mirror reads it on your computer with fixed rules, a small
+table of learnt weights and a small language model, which help it tell what kind of question it is.
+Both come with Mirror. The table was learnt from made-up example questions. The model started as a
+public one, BGE small English v1.5 (MIT), which its makers had trained on other text, and was trained
+further on made-up example questions. Neither was given data from anyone who uses Mirror, and neither
+learns from what you type. The model runs in Mirror's hidden page, as smart mode's does. It is given
+your question and the one before it, with the names of clients Mirror recognises replaced, what the
+rules made of the question, and in a few words what the last answer was about. It writes nothing: it
+only says which kind of question is likely. It opens when the question box is ready to type in, which
+is when you go to it or press one of the questions offered, whether or not smart mode is on. What it
+reads and gives back is not stored. Mirror picks one of a fixed set of calculations and works out the
+answer from the figures on the page. The question is not sent anywhere, stored or logged, and is gone
+when you clear it, change month or leave the page. Mirror says what it took a typed question to mean,
+and you can change that with one press. The questions it suggests while you type are worked out from
+what is on the page. An answer changes nothing in your records. A question about what happened after a
+change you are measuring is answered with the same result as the practice review. What Mirror
+recommends comes from the same figures, by fixed rules, on your computer. It leaves out findings you
+put away.
+
+**Asking Mirror to do something.** You can also ask it to set or remove a client's fee, name a client, set
+what an hour of staff time costs, give a client a time budget, add work you did away from the browser, pause
+or resume, save the month as a spreadsheet, open the report or make a calendar reminder. Mirror
+first says exactly what it would change and what it is now. Nothing is done until you press the button, or
+type yes to it. What is saved is the same as if you had done it on the page. A change to your records
+can be undone from the same conversation, until you clear it, change month or leave the page; after that,
+change it back on the page. The chat cannot change measured time, delete your records or email anyone.
+Asking sends nothing. In a practice, time you add this way and, on the owner's Mirror, names given to
+clients go into the sealed total later, as they do from the page (see "A practice's shared total").
+Files are saved on your computer.
+
+**Questions about Mirror, and calls.** Answers about how Mirror works are fixed text that comes with it. If you
+ask about Reveal, or to speak to someone, it offers two ways: a calendar on cal.com, which opens in a new tab
+as an ordinary link, and the form described under "Contacting Reveal", which sends only what you type when you
+press Send. Where time went on finding or chasing documents, it may offer a question about what Reveal does.
+That counts as an invitation, with the same limits: at most one a week of any kind, and none in the first
+three days. Hiding Reveal or its invitations in Settings stops it.
+
+**Sharing your questions.** If you want to help improve how questions are read, you can turn those on the page
+into a text file. It has each question, how Mirror read it and whether you put that right, and no answers.
+Names of clients that Mirror knows, in full or in part, amounts of money, email and web addresses, and long numbers are taken
+out first. A name or an amount written in a way Mirror does not recognise can still be there; you see
+the text and can change it first. You can save it as a file, or press Write the email, which opens an email to
+us with that text in it in your own email program. Mirror does not send it, and nothing goes until you send that
+email yourself.
+
+We use the questions only to teach Mirror to read questions better, and may make examples from them to
+train later versions. The examples leave out who sent the question and any names we find in it. They are
+not published, but what Mirror learns from them is part of each version released. The email is kept for 12
+months, or less if you ask for it to be deleted, and the examples may be kept for longer. While we have your
+email, you can write to hello@revealos.com to have the examples made from it deleted too, and they are left
+out the next time Mirror is trained. Once the email is deleted, nothing connects the examples to you, so they
+cannot be picked out. A version already released stays as it is.
+
+The page's address keeps what you are looking at, so that going back to it works: the month, the
+view and a client's number, such as 001, never a name. Like any address, it is in your browser's
+history.
+
+Mirror does not answer questions about a person, and has no figures for one. A practice's services and
+activities are shown however few Mirrors have added to the total, so in a practice of two the owner can
+work out what the other person's time went on by taking away their own. Services that fewer than three
+clients have are shown together as one. The total itself holds activities, not services: the owner's Mirror works services out
+from them, on the owner's computer. Neither is shown for one client in the practice total.
+
+## Comparisons with other practices
+
+**No released version of Mirror can do this.** The code is here so that it can be read and tested, but
+a released build has no address for it, shows no setting for it and makes no request for it. The browser
+would refuse one, because the address is not in the content security policy. This section says what
+would happen if it were switched on, which needs the review described in
+[the proposal](proposals/comparisons.md), a new version and your agreement.
+
+**Why we ask.** Mirror works on your computer, so it only knows your practice. It can't tell you whether
+your figures are usual, or learn from a mistake it made somewhere else. If practices choose to share a few
+rounded figures and corrections, everyone gets fairer comparisons and better suggestions. It never includes
+client names, staff, fees or page contents. You can use Mirror fully without taking part.
+
+- **Looking.** The practice review can set your practice's figures beside a summary of others like it.
+  Pressing "Compare with similar practices" reads one file, the same for everyone. Nothing about the
+  practice is in the request, and the comparison is worked out on your computer. You need not take part
+  to look.
+- **Taking part.** Only the owner of a practice can agree, with an invitation given after Reveal has
+  checked that the practice is real. One screen says what is sent and shows an example and your own
+  figures first. The button agrees to all three parts named on it; you can tick single parts instead,
+  and none is ticked for you.
+- **Everyone is asked.** Once the service has accepted the practice, each other person in it is asked
+  by their own Mirror, with neither answer chosen: a line on the dashboard leads to the question in
+  Settings. A figure made from people's time leaves only when everyone whose time is in it had
+  agreed. If someone changes their mind about a month before the month after it is over, what was sent
+  for it is taken back once the owner's Mirror hears of it, even if that is later because it was not
+  opened, unless a summary has already been made from it. If their Mirror cannot send the no at the
+  time, it tries again at every daily turn until six months after the month in question, which is
+  longer than monthly figures are kept. At every turn the owner's Mirror looks again at each month it
+  sent figures for that it still holds, which is the last five and the one under way. This ends
+  if the practice is given a new code, or that person deletes everything, before the no has arrived:
+  then what was sent stays until its time is up. If the service cannot be reached, the owner's Mirror
+  tries again. The owner's own answers about pages, and a change whose months Mirror does not
+  have, have nobody's time in them and do not wait. The owner sees whether everyone has agreed, not who has
+  not, though in a small practice they may be able to guess.
+- **What is sent.** Monthly figures and counts once a month, results of changes twice a year, in January
+  and July, and again if a figure is corrected in the week for sending. The complete list is `packages/core/src/bench/contract.ts`; both sides refuse anything else.
+  - *Monthly figures:* the month; the kind and size of practice you gave, with the rough number of bills
+    and the application that reads them if you said; and up to five rounded figures for the whole
+    practice. A month needs at least five clients, 20 hours, and either three Mirrors or only the owner's.
+    A Mirror is one browser profile, not one person, so someone who uses two counts twice.
+  - *Results of changes:* the half-year, the kind of practice you gave, the kind of change, what was measured, how far it moved to the
+    nearest 5%, or why there is no result; for software, which application you moved from and to.
+  - *Counts of suggestions put right:* the month and, for each known kind of page, what Mirror suggested,
+    what you said (right, wrong and what it was, not sure, or that none fits), how sure
+    Mirror was, the version of its list of tasks, and how many times, from 3 to 20. From the owner's computer only.
+- **What is never sent.** Names, clients, staff, fees, costs, notes, addresses, page contents, the dates
+  or times of any work, and anything made from them.
+- **Who it is under.** A random token made for this alone. It is not the practice's id or key. Reveal
+  knows which practice was given each invitation, so to Reveal the figures are not anonymous.
+- **What others see.** The summaries can be read by anyone who has the service's address, not only by practices. A summary only once at least 20 different practices are in a group, and the range
+  of the middle half once there are 50, with the number of practices given roughly. When one group could
+  be worked out by taking others away, it is held back too. This makes it very hard to tell what one
+  practice sent, not impossible: nineteen practices acting together could work out the twentieth.
+- **What they are used for.** Making Mirror better for everyone who uses it: the comparisons it shows, and
+  finding pages it gets wrong. Reveal runs the service. The figures are not used for its other products,
+  sold or used for marketing or advertising, and no practice's own figures are published.
+- **How long.** Monthly figures are kept for 120 days after the month, and results and counts for 400 days.
+  A practice not heard from for 400 days is forgotten.
+- **Stopping.** You can pause, turn a part off, or stop. Turning a part off removes what was sent for
+  it, and stopping removes everything. Summaries already made are not taken back; those made afterwards
+  leave you out. Mirror keeps the token, with the invitation if nobody had answered it, until the
+  service says it is done, and that stays through "Delete everything". If Mirror is uninstalled first, write to Reveal, or the
+  figures go when their time is up.
+- **Where it is kept.** By a service with its own process, storage and address, apart from requests and
+  practice totals (`apps/requests/src/bench`). It keeps the figures and their
+  period and, for each practice, a reference with no name, whether it was invited, takes part or has left
+  and since when, hashes of its invitation, its token and its last request, the number of that request
+  and the day it came.
+  It does not log or store the sender's internet address or what was sent.
+
 ## Export and deletion
 
-Fee spreadsheets you import are read inside the extension page; only the fees you choose to save
-are kept. Monthly reports, the monthly spreadsheet and the weekly timesheet are produced on your
+Monthly reports, the monthly spreadsheet and the weekly timesheet are produced on your
 device and list clients by reference unless you choose to include the names you gave them.
 
 You can export your data as a file you control, and delete all data held by Mirror from within the

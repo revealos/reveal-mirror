@@ -170,6 +170,7 @@ try {
   await page.waitForSelector('h1');
 
   step('empty dashboard');
+  await page.waitForSelector('.panel .empty');
   assert.match(await page.$eval('.panel .empty', (e) => e.textContent), /Months appear here/);
   await page.waitForFunction(() => document.querySelector('.status')?.textContent === 'Measuring');
 
@@ -274,20 +275,32 @@ try {
     sheet,
     'Client,Monthly fee\r\nClient 001,"£1,300.00"\r\nharbour bakery ltd,450\r\nNot in Mirror Ltd,120\r\n',
   );
-  const input = await page.$('input[type=file]');
+  const choose = async (words) => {
+    const found = await page.waitForFunction(
+      (w) =>
+        [...document.querySelectorAll('button')].find(
+          (b) => b.textContent.trim().startsWith(w) && !b.disabled,
+        ),
+      {},
+      words,
+    );
+    await found.click();
+  };
+  await page.goto(`chrome-extension://${id}/clients.html`);
+  await choose('Another spreadsheet');
+  const input = await page.waitForSelector('input[type=file]');
   await input.uploadFile(sheet);
-  await page.waitForSelector('.import');
-  assert.match(await text('.import .meta'), /monthly fees · 2 matched · 1 to choose/);
-  // Place the row Mirror could not match.
-  const unmatched = '.import tbody tr:nth-child(3) select';
-  await page.select(
-    unmatched,
-    await page.$eval(`${unmatched} option:nth-child(5)`, (o) => o.value),
-  );
+  await choose('Show the clients');
+  await page.waitForSelector('.people');
+  // Both clients Mirror knows have a fee already, which stays unless the owner says otherwise.
+  await choose('Use the new fee for all 2 that differ');
   await page.screenshot({ path: join(artifacts, 'fee-import.png'), fullPage: false });
-  await page.click('.import .small-button.dark');
-  await page.waitForSelector('.notice');
-  assert.equal(await text('.notice'), 'Saved fees for 3 clients.');
+  await choose('Confirm 3 clients and 3 fees');
+  await page.waitForFunction(
+    () => document.querySelector('h1')?.textContent === 'Your clients are in',
+  );
+  await page.goto(`chrome-extension://${id}/dashboard.html`);
+  await page.waitForSelector('.cost-panel');
 
   step('costing staff time');
   await page.click('.cost-panel .panel-head .link.end');
@@ -301,16 +314,30 @@ try {
     return row ? rows.indexOf(row) + 1 : 0;
   });
   assert(costed > 0, 'a client with a fee');
-  await page.waitForSelector('.cost-detail .cost-finding');
+  await page.waitForSelector('.cost-detail');
   const margin = () =>
-    page.$eval(`.cost-table > tbody > tr:nth-child(${costed}) td:last-child`, (e) => e.textContent);
-  assert.equal(await margin(), 'This device only', 'no margin until only one person works on it');
+    page.$eval(`.cost-table > tbody > tr:nth-child(${costed})`, (e) => e.innerText);
+  // The table is worked out again after the staff cost is saved.
+  await page
+    .waitForFunction(
+      (n) =>
+        /This computer only/i.test(
+          document.querySelector(`.cost-table > tbody > tr:nth-child(${n})`)?.innerText ?? '',
+        ),
+      { timeout: 2000 },
+      costed,
+    )
+    .catch(() => {});
+  assert.match(
+    await margin(),
+    /This computer only/i,
+    `no margin until only one person works on it: ${await margin()}`,
+  );
   await page.click('.cost-detail .sole input');
   await page.waitForFunction(
     (n) =>
-      /%$/.test(
-        document.querySelector(`.cost-table > tbody > tr:nth-child(${n}) td:last-child`)
-          ?.textContent ?? '',
+      /\d%/.test(
+        document.querySelector(`.cost-table > tbody > tr:nth-child(${n})`)?.innerText ?? '',
       ),
     {},
     costed,
@@ -445,6 +472,8 @@ try {
   );
   await page.reload();
   await page.waitForSelector('.work-panel tbody tr');
+  // The findings and the profit figures come in above the table a moment later, and move it down.
+  for (const part of ['.ask-panel', '.cost-panel', '.insights']) await page.waitForSelector(part);
   await page.click('.work-panel .link.end');
   await page.waitForFunction(() => document.querySelectorAll('.work-panel tbody tr').length > 12);
   assert((await page.$$('.work-panel .ask')).length > 0, 'a question is showing');

@@ -3,28 +3,32 @@ import '../../lib/theme.css';
 import './dashboard.css';
 import './costs.css';
 import '../../lib/pages.css';
-import { zoneFormat, zoneParts } from '@mirror/core';
+import { zoneParts } from '@mirror/core';
 import { type KeyboardEvent, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { anyAppAllowed } from '../../lib/apps.ts';
+import { nameAndJoin, namesWaiting } from '../../lib/clients/directory.ts';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import {
   addFact,
-  dismiss,
+  clientLinks,
   firstRecordedAt,
   type MirrorDB,
   observationReader,
   openMirrorDB,
-  placeItem,
   setFee,
-  setLabel,
   setLabourPence,
+  setRunState,
   setSoleClient,
   setTargetPence,
   setWeeklyHours,
 } from '../../lib/db.ts';
-import { findingCards, findingsReady } from '../../lib/findings.ts';
+import { download } from '../../lib/download.ts';
+import { profitCsv } from '../../lib/explore.ts';
+import { fillIn } from '../../lib/fill.ts';
+import { findingCards, findingsReady, reminderIcs } from '../../lib/findings.ts';
 import {
+  afterMention,
   afterVisit,
   chooseInvitation,
   closeReminder,
@@ -32,21 +36,23 @@ import {
   type Invitation,
   type InvitationState,
   loadInvitations,
+  mayMention,
   reopenReview,
   reviewRequested,
   saveInvitations,
   showBand,
   type VisitFacts,
 } from '../../lib/invitations.ts';
+import { membersOf } from '../../lib/linked.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { LiveMark } from '../../lib/Mark.tsx';
 import type { Message } from '../../lib/messages.ts';
 import { PageHeader, RevealBand, SiteFooter } from '../../lib/PageChrome.tsx';
 import { PAUSED, pausedLine, resumesAt } from '../../lib/pause.ts';
+import { peerAnswer, peersAsked } from '../../lib/practice.ts';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import {
   buildReport,
-  type CheckItem,
   type ClientName,
   type ClientRow,
   type MonthPoint,
@@ -57,10 +63,14 @@ import {
 } from '../../lib/report.ts';
 import { selectAll } from '../../lib/select-all.ts';
 import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
-import { Costs } from './Costs.tsx';
-import { download, downloadFeeTemplate, FeeImport, loadFeeFile } from './FeeImport.tsx';
+import { Ask } from './Ask.tsx';
+import { Checks } from './Checks.tsx';
+import { Explorer } from './Explorer.tsx';
 import { FindingCards, ProgressLine, ReviewInvite } from './Guidance.tsx';
+import { Insights } from './Insights.tsx';
 import { PracticePanel } from './PracticePanel.tsx';
+import { monthFromHash, orNull, useProfit } from './useProfit.ts';
+import type { Work as Change } from './useRecords.ts';
 import { Work } from './Work.tsx';
 
 /** What this visit shows besides the figures. Decided once, when the dashboard opens. */
@@ -77,7 +87,7 @@ interface Visit {
 const HOUR = 3_600_000;
 const REFRESH_MS = 30_000;
 const ROWS_SHOWN = 8;
-const CHECKS_SHOWN = 4;
+const _CHECKS_SHOWN = 4;
 const TASK_COLOURS = ['#16A34A', '#0E7E6D', '#2563AE', '#6D3FC8', '#A0A0AA', '#4A4A55'];
 
 /** Reads "£450", "450.00" or "1,200" as pence. Null when it is not a usable amount. */
@@ -402,6 +412,7 @@ function ClientCell({
           className="cell-input"
           aria-label={`Name for ${row.name}, ${row.nameShared ? 'shared with your practice' : 'kept on this computer'}`}
           placeholder="Your name for this client"
+          list="names-waiting"
           value={edit.draft}
           onChange={(e) => edit.setDraft(e.target.value)}
           onKeyDown={edit.onKeyDown}
@@ -555,123 +566,8 @@ function Clients({
   );
 }
 
-function clientOption(c: ClientName): string {
+function _clientOption(c: ClientName): string {
   return c.label ? `${c.name} · ${c.label}` : c.name;
-}
-
-function CheckRow({
-  item,
-  zone,
-  clients,
-  onAssign,
-  onLeave,
-}: {
-  item: CheckItem;
-  zone: string;
-  clients: ClientName[];
-  onAssign: (orgKey: string) => Promise<void>;
-  onLeave: () => Promise<void>;
-}) {
-  const [choice, setChoice] = useState(item.suggestion?.orgKey ?? '');
-  const others = clients.filter((c) => c.orgKey !== item.suggestion?.orgKey);
-  const provider = PROVIDER_LABELS[item.provider] ?? item.provider;
-  return (
-    <li>
-      <div className="check-text">
-        <div className="check-head">
-          <span className="check-time">{formatDuration(item.ms)}</span>
-          <span className="check-when">
-            {provider} · {zoneFormat(zone, { day: 'numeric', month: 'short' }).format(item.start)}
-          </span>
-        </div>
-        <div className="check-why">
-          The page didn’t show the organisation.
-          {item.suggestion && ` Before it: ${clientOption(item.suggestion)}.`}
-        </div>
-      </div>
-      <div className="check-actions">
-        <button type="button" className="small-button" onClick={onLeave}>
-          Leave unplaced
-        </button>
-        <select
-          aria-label="Client to place this time with"
-          value={choice}
-          onChange={(e) => setChoice(e.target.value)}
-        >
-          {!item.suggestion && <option value="">Choose a client</option>}
-          {item.suggestion && (
-            <option value={item.suggestion.orgKey}>{clientOption(item.suggestion)}</option>
-          )}
-          {others.map((c) => (
-            <option key={c.orgKey} value={c.orgKey}>
-              {clientOption(c)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="small-button dark"
-          disabled={!choice}
-          onClick={() => choice && onAssign(choice)}
-        >
-          Assign
-        </button>
-      </div>
-    </li>
-  );
-}
-
-function Checks({
-  report,
-  onAssign,
-  onLeave,
-}: {
-  report: Report;
-  onAssign: (item: CheckItem, orgKey: string) => Promise<void>;
-  onLeave: (item: CheckItem) => Promise<void>;
-}) {
-  const [all, setAll] = useState(false);
-  const items = all ? report.checks : report.checks.slice(0, CHECKS_SHOWN);
-  // Time in the total above that is not in the list, so that the two always add up.
-  const unlisted = report.toCheckMs - report.checks.reduce((ms, item) => ms + item.ms, 0);
-  return (
-    <section className="card panel" style={{ paddingBottom: 10 }}>
-      <div className="panel-head">
-        <h2>To check</h2>
-        <span className="meta">never given to a client unless you say</span>
-        {report.checks.length > CHECKS_SHOWN && (
-          <button type="button" className="link end" onClick={() => setAll(!all)}>
-            {all ? 'Fewer' : `All ${report.checks.length}`}
-          </button>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <p className="empty" style={{ marginBottom: 14 }}>
-          {unlisted >= 1_000
-            ? `Nothing to place. The ${formatDuration(unlisted)} with no client is in stretches under a minute, or time you left unplaced.`
-            : 'Nothing to check. When a page doesn’t show which client it belongs to, the time waits here for you instead of being guessed.'}
-        </p>
-      ) : (
-        <ul className="checks">
-          {items.map((item) => (
-            <CheckRow
-              key={item.id}
-              item={item}
-              zone={report.zone}
-              clients={report.allClients}
-              onAssign={(orgKey) => onAssign(item, orgKey)}
-              onLeave={() => onLeave(item)}
-            />
-          ))}
-        </ul>
-      )}
-      {items.length > 0 && unlisted >= 1_000 && (
-        <p className="empty" style={{ marginBottom: 14 }}>
-          {formatDuration(unlisted)} more is in stretches under a minute, or time you left unplaced.
-        </p>
-      )}
-    </section>
-  );
 }
 
 function Tasks({ report }: { report: Report }) {
@@ -724,7 +620,7 @@ function monthParam(ts: number, zone: string): string {
 function Dashboard() {
   const dbRef = useRef<MirrorDB | null>(null);
   // Any moment in the month shown; the report works out where the month starts.
-  const [month, setMonth] = useState(() => Date.now());
+  const [month, setMonth] = useState(() => monthFromHash(Date.now()));
   const [report, setReport] = useState<Report | null>(null);
   const [pausedUntil, setPausedUntil] = useState<number | null>(null);
   const paused = pausedUntil !== null;
@@ -734,12 +630,12 @@ function Dashboard() {
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportNames, setExportNames] = useState(false);
-  const [importing, setImporting] = useState<Awaited<ReturnType<typeof loadFeeFile>> | null>(null);
-  const [notice, setNotice] = useState('');
+  const [peersAsk, setPeersAsk] = useState(false);
+  const [namesIn, setNamesIn] = useState<string[]>([]);
   const [previous, setPrevious] = useState<Report | null>(null);
   const [visit, setVisit] = useState<Visit | null>(null);
+  const [visitDecided, setVisitDecided] = useState(false);
   const [sheet, setSheet] = useState<SheetRequest | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const [read] = useState(observationReader);
   const db = useCallback(async () => {
@@ -759,9 +655,15 @@ function Dashboard() {
     setSetUp(allowed);
     const d = await db();
     const now = Date.now();
+    await fillIn(d, now, read).catch((error: unknown) => console.error('Mirror:', error));
     const shown = await buildReport(d, month, now, read);
+    const asked =
+      shown.practiceRole === 'member' && (await peersAsked(d)) && !(await peerAnswer(d));
+    const waiting = await namesWaiting(d);
     if (mine !== turn.current) return;
     setReport(shown);
+    setNamesIn(waiting);
+    setPeersAsk(asked);
     const before = shown.current
       ? null
       : await buildReport(d, monthStart(month, -1, shown.zone), now, read);
@@ -769,8 +671,9 @@ function Dashboard() {
   }, [db, month, read]);
 
   // Decide once per visit which invitation, if any, to show, and remember that it was shown.
+  // The rest of the page waits for that, so it goes on without one when it cannot be decided.
   useEffect(() => {
-    (async () => {
+    orNull(async () => {
       const d = await db();
       const now = Date.now();
       const thisMonth = await buildReport(d, now, now, read);
@@ -797,7 +700,7 @@ function Dashboard() {
         reviewClosed: null,
         bandJustHidden: false,
       });
-    })();
+    }).then(() => setVisitDecided(true));
   }, [db, read]);
 
   const updateVisit = (change: (v: Visit) => Visit) =>
@@ -807,6 +710,20 @@ function Dashboard() {
       db().then((d) => saveInvitations(d, next.state));
       return next;
     });
+
+  /** Whether the chat may offer a question about Reveal now. If so, it counts as this week's. */
+  const mentionReveal = async () => {
+    if (!visit) return false;
+    const d = await db();
+    const now = Date.now();
+    // Read afresh: Settings may have changed in another tab.
+    const kept = await loadInvitations(d);
+    if (!mayMention(kept, { ...visit.facts, now })) return false;
+    const state = afterMention(kept, now);
+    await saveInvitations(d, state);
+    setVisit((v) => v && { ...v, state });
+    return true;
+  };
 
   useEffect(() => {
     refresh();
@@ -826,9 +743,30 @@ function Dashboard() {
     };
   }, [refresh]);
 
-  const after = (work: (d: MirrorDB) => Promise<void>) => async () => {
+  const after = (work: (d: MirrorDB) => Promise<unknown>) => async () => {
     await work(await db());
     await refresh();
+  };
+
+  const { months, opened, settled, state: view, change: setView } = useProfit(report, db, read);
+  // Everything under the review invitation appears together, once what goes above it is known.
+  const ready = settled && visitDecided;
+  const saveChange = useCallback(
+    async (work: Change) => {
+      await work(await db());
+      await refresh();
+    },
+    [db, refresh],
+  );
+  /** Shows some of the figures in the table below, and brings it into view. */
+  const showSlice = (slice: typeof view) => {
+    setView(slice);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      const panel = document.getElementById('profit');
+      panel?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+      panel?.querySelector('select')?.focus({ preventScroll: true });
+    });
   };
 
   const send = async (message: Message) => {
@@ -907,24 +845,9 @@ function Dashboard() {
               >
                 ›
               </button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept=".csv,text/csv"
-                hidden
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) setImporting(await loadFeeFile(await db(), file));
-                }}
-              />
-              <button
-                type="button"
-                className="button quiet-button"
-                onClick={() => fileInput.current?.click()}
-              >
-                Import fees
-              </button>
+              <a className="button quiet-button" href={pageUrl('clients')}>
+                Bring in clients
+              </a>
               <button
                 type="button"
                 className="button quiet-button"
@@ -973,6 +896,21 @@ function Dashboard() {
               >
                 Download CSV
               </button>
+              {months && (
+                <button
+                  type="button"
+                  className="small-button"
+                  onClick={() => {
+                    download(
+                      `mirror-services-${months.now.monthKey}.csv`,
+                      profitCsv(months.now, exportNames),
+                    );
+                    setExporting(false);
+                  }}
+                >
+                  Download by service
+                </button>
+              )}
               <button type="button" className="link" onClick={() => setExporting(false)}>
                 Cancel
               </button>
@@ -982,24 +920,11 @@ function Dashboard() {
             </div>
           )}
 
-          {notice && (
+          {peersAsk && (
             <p className="notice" role="status">
-              {notice}
+              Your practice would like to compare itself with others. Say whether your time can
+              count in <a href={pageUrl('settings')}>Settings</a>.
             </p>
-          )}
-
-          {importing && (
-            <FeeImport
-              loaded={importing}
-              db={db}
-              onDone={async (saved) => {
-                setImporting(null);
-                setNotice(
-                  saved > 0 ? `Saved fees for ${saved} client${saved === 1 ? '' : 's'}.` : '',
-                );
-                await refresh();
-              }}
-            />
           )}
 
           <KpiStrip
@@ -1051,91 +976,147 @@ function Dashboard() {
             </p>
           )}
 
-          {findingsReady(report) && <FindingCards cards={findingCards(report, previous)} />}
-
-          <div className="grid">
-            <section className="chart-panel panel">
-              <div className="panel-head">
-                <h2>Hours and effective rate</h2>
-                <span className="meta">six months to {report.title.split(' ')[0]}</span>
-                <div className="legend">
-                  <span>
-                    <span className="swatch-bar" />
-                    Hours
-                  </span>
-                  <span>
-                    <span className="swatch-line" />
-                    Median per hour
-                  </span>
-                  {report.current && <span>* to date</span>}
-                </div>
-              </div>
-              <div className="chart-body">
-                <Chart months={report.months} />
-              </div>
-            </section>
-            <Clients
-              report={report}
-              onFee={(orgKey, pence) => after((d) => setFee(d, orgKey, pence))()}
-              onLabel={(orgKey, label) => after((d) => setLabel(d, orgKey, label))()}
+          {ready && months && opened && (
+            <Insights
+              months={months}
+              opened={opened}
+              db={db}
+              onShow={showSlice}
+              fallback={
+                findingsReady(report) && <FindingCards cards={findingCards(report, previous)} />
+              }
             />
-          </div>
-
-          <Costs
-            report={report}
-            onLabour={async (text) => {
-              const trimmed = text.trim();
-              const pence = trimmed === '' ? null : parsePounds(trimmed);
-              if (trimmed !== '' && (pence === null || pence === 0)) return false;
-              await after((d) => setLabourPence(d, pence))();
-              return true;
-            }}
-            onSole={(orgKey, sole) =>
-              after((d) => setSoleClient(d, orgKey, report.monthKey, sole))()
-            }
-          />
-
-          <PracticePanel report={report} db={db} />
-
-          <div className="work-panel">
-            <Work
-              report={report}
-              onState={(row, state) =>
-                after((d) =>
-                  addFact(d, {
-                    kind: 'state',
-                    ts: Date.now(),
-                    orgKey: row.orgKey,
-                    workflow: row.workflow,
-                    state,
+          )}
+          {ready && months && report.activeMs > 0 && (
+            <Ask
+              db={db}
+              key={`${months.now.monthKey}|${months.now.scope}|${report.practiceRole ?? ''}`}
+              months={months}
+              where={view.where}
+              zone={report.zone}
+              tools={{
+                pause: async (on) => {
+                  await send({ type: on ? 'pause' : 'resume' });
+                  setTimeout(refresh, 300);
+                },
+                export: () =>
+                  download(
+                    `mirror-${monthParam(report.from, report.zone)}.csv`,
+                    reportCsv(report, false),
+                  ),
+                print: () =>
+                  browser.tabs.create({
+                    url: `${pageUrl('report')}?month=${monthParam(report.from, report.zone)}`,
                   }),
-                )()
-              }
-              onAnswer={(row, yes) =>
-                after(async (d) => {
-                  const q = row.question;
-                  if (!q) return;
-                  const base = { ts: Date.now(), orgKey: row.orgKey, workflow: row.workflow };
-                  if (!yes) {
-                    await addFact(d, { kind: 'dismiss', ...base, question: q.kind, at: q.at });
-                  } else if (q.kind === 'waiting') {
-                    await addFact(d, { kind: 'wait', ...base, start: q.start, end: q.end });
-                  } else {
-                    await addFact(d, { kind: 'state', ...base, state: 'done' });
-                  }
-                })()
-              }
+                remind: (at, about) =>
+                  download(
+                    'Mirror reminder.ics',
+                    reminderIcs(new Date(at), Date.now(), about),
+                    'text/calendar',
+                  ),
+              }}
+              onShow={showSlice}
+              onTalk={setSheet}
+              onDone={refresh}
+              onMention={mentionReveal}
             />
-          </div>
+          )}
 
-          <div className="grid">
-            <Checks
-              report={report}
-              onAssign={(item, orgKey) => after((d) => placeItem(d, item, orgKey, Date.now()))()}
-              onLeave={(item) => after((d) => dismiss(d, item))()}
-            />
-            <Tasks report={report} />
-          </div>
+          {ready && (
+            <>
+              <div className="grid">
+                <section className="chart-panel panel">
+                  <div className="panel-head">
+                    <h2>Hours and effective rate</h2>
+                    <span className="meta">six months to {report.title.split(' ')[0]}</span>
+                    <div className="legend">
+                      <span>
+                        <span className="swatch-bar" />
+                        Hours
+                      </span>
+                      <span>
+                        <span className="swatch-line" />
+                        Median per hour
+                      </span>
+                      {report.current && <span>* to date</span>}
+                    </div>
+                  </div>
+                  <div className="chart-body">
+                    <Chart months={report.months} />
+                  </div>
+                </section>
+                <Clients
+                  report={report}
+                  onFee={(orgKey, pence) =>
+                    after((d) => setFee(d, orgKey, pence, report.monthKey))()
+                  }
+                  onLabel={(orgKey, label) => after((d) => nameAndJoin(d, orgKey, label))()}
+                />
+              </div>
+
+              {months && report.clients.length > 0 && (
+                <Explorer
+                  months={months}
+                  state={view}
+                  change={setView}
+                  report={report}
+                  actions={{
+                    onLabour: async (text) => {
+                      const trimmed = text.trim();
+                      const pence = trimmed === '' ? null : parsePounds(trimmed);
+                      if (trimmed !== '' && (pence === null || pence === 0)) return false;
+                      await after((d) => setLabourPence(d, pence, report.monthKey))();
+                      return true;
+                    },
+                    onSole: (orgKey, sole) =>
+                      saveChange(async (d) => {
+                        // Said of the client, so it holds for every entry linked to it.
+                        const links = await clientLinks(d);
+                        for (const key of membersOf(links, orgKey))
+                          await setSoleClient(d, key, report.monthKey, sole);
+                      }),
+                    save: saveChange,
+                    open: db,
+                  }}
+                />
+              )}
+
+              <PracticePanel report={report} db={db} />
+
+              <div className="work-panel">
+                <Work
+                  report={report}
+                  onState={(row, state) => after((d) => setRunState(d, row, state, Date.now()))()}
+                  onAnswer={(row, yes) =>
+                    after(async (d) => {
+                      const q = row.question;
+                      if (!q) return;
+                      const base = { ts: Date.now(), orgKey: row.orgKey, workflow: row.workflow };
+                      if (!yes) {
+                        await addFact(d, { kind: 'dismiss', ...base, question: q.kind, at: q.at });
+                      } else if (q.kind === 'waiting') {
+                        await addFact(d, { kind: 'wait', ...base, start: q.start, end: q.end });
+                      } else {
+                        await setRunState(d, row, 'done', base.ts);
+                      }
+                    })()
+                  }
+                />
+              </div>
+
+              <div className="grid">
+                <Checks
+                  report={report}
+                  change={(work) =>
+                    after(async (d) => {
+                      await work(d);
+                    })()
+                  }
+                />
+                <Tasks report={report} />
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -1169,6 +1150,12 @@ function Dashboard() {
         </p>
       )}
 
+      <datalist id="names-waiting">
+        {namesIn.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+
       <footer className="foot">
         <p>
           Clients appear as references until you name them;{' '}
@@ -1185,13 +1172,6 @@ function Dashboard() {
           per hour you give.
         </p>
         <div className="foot-links">
-          <button
-            type="button"
-            className="link"
-            onClick={async () => downloadFeeTemplate(await db())}
-          >
-            Fee template
-          </button>
           {confirming ? (
             <span className="confirm" role="alert">
               <span>

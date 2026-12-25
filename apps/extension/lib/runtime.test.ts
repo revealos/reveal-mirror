@@ -4,16 +4,19 @@ import { RECORD_VERSION } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
 import { contextObservation, resolvePage } from './context.ts';
 import {
+  allFacts,
   clientRef,
   DB_NAME,
   deleteEverything,
   deviceKey,
   ensureClient,
+  markState,
   nameClient,
   observationsBetween,
   openMirrorDB,
   record,
   setLabel,
+  setRunState,
 } from './db.ts';
 import { orgKey } from './hash.ts';
 import { formatDuration, todaySummary } from './summary.ts';
@@ -232,6 +235,75 @@ describe('todaySummary', () => {
       clientLabel: 'Harbour Bakery Ltd',
       ownLabel: null,
     });
+  });
+
+  it('keeps a mark pressed as the page changes with the client it was pressed on', async () => {
+    const db = await freshDB();
+    const t = new Date(2026, 11, 18, 9, 0, 0).getTime();
+    for (const key of ['xero.a', 'xero.b']) await ensureClient(db, key, t);
+    const open = (ts: number, orgKey: string): Observation => ({
+      kind: 'context',
+      ts,
+      tabId: 1,
+      provider: 'xero',
+      orgKey,
+      workflow: 'sales',
+      source: 'url',
+    });
+    for (const o of [
+      { kind: 'lifecycle', ts: t, event: 'sw-start' },
+      open(t, 'xero.a'),
+      { kind: 'activeTab', ts: t, tabId: 1 },
+      { kind: 'focus', ts: t, windowFocused: true },
+      open(t + 60_000, 'xero.b'),
+    ] as Observation[])
+      await record(db, o);
+    expect((await todaySummary(db, t + 59_000)).current?.clientRef).toBe(1);
+    // By now the other client is open.
+    const shown = { client: 1, workflow: 'sales' as const };
+    expect(await markState(db, shown, 'done', t + 61_000)).toBe(true);
+    expect((await todaySummary(db, t + 62_000)).current).toMatchObject({
+      clientRef: 2,
+      state: null,
+    });
+    expect(await allFacts(db)).toEqual([
+      { kind: 'state', ts: t + 61_000, orgKey: 'xero.a', workflow: 'sales', state: 'done' },
+    ]);
+    // Dropped for a client no longer known, as after everything is deleted.
+    await deleteEverything(db);
+    expect(await markState(db, shown, 'done', t + 63_000)).toBe(false);
+    expect(await allFacts(db)).toEqual([]);
+  });
+
+  it('shows no state given to an earlier run as the one of the work in front', async () => {
+    const db = await freshDB();
+    const t = new Date(2026, 11, 18, 9, 0, 0).getTime();
+    await ensureClient(db, 'xero.a', t);
+    for (const o of [
+      { kind: 'lifecycle', ts: t, event: 'sw-start' },
+      {
+        kind: 'context',
+        ts: t,
+        tabId: 1,
+        provider: 'xero',
+        orgKey: 'xero.a',
+        workflow: 'sales',
+        source: 'url',
+      },
+      { kind: 'activeTab', ts: t, tabId: 1 },
+      { kind: 'focus', ts: t, windowFocused: true },
+      { kind: 'checkpoint', ts: t + 60_000 },
+      { kind: 'checkpoint', ts: t + 120_000 },
+      { kind: 'checkpoint', ts: t + 180_000 },
+      { kind: 'checkpoint', ts: t + 240_000 },
+    ] as Observation[])
+      await record(db, o);
+    const run = { orgKey: 'xero.a', workflow: 'sales' as const, end: t + 60_000 };
+    await markState(db, { client: 1, workflow: 'sales' }, 'done', t + 60_000);
+    await setRunState(db, run, 'waiting_client', t + 240_000);
+    expect((await todaySummary(db, t + 250_000)).current?.state).toBeNull();
+    await setRunState(db, { ...run, end: t + 240_000 }, 'paused', t + 245_000);
+    expect((await todaySummary(db, t + 250_000)).current?.state).toBe('paused');
   });
 
   it('shows nothing as current once the browser has left the enabled site', async () => {

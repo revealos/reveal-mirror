@@ -2,6 +2,7 @@ import {
   applyResolutions,
   buildIntervals,
   correctedWork,
+  DONE_GRACE_MS,
   dayStart,
   type Interval,
   type JobState,
@@ -13,6 +14,7 @@ import {
 import {
   allFacts,
   type ClientRecord,
+  clientLinks,
   clientRef,
   type MirrorDB,
   observationsBetween,
@@ -115,28 +117,24 @@ export async function currentState(
   workedSince: (ts: number) => boolean,
 ): Promise<JobState | null> {
   const facts = (await allFacts(db)).filter(
-    (f): f is StateFact =>
-      f.kind === 'state' &&
-      f.orgKey === orgKey &&
-      f.workflow === workflow &&
-      now - f.ts < STATE_MAX_AGE_MS,
+    (f): f is StateFact => f.kind === 'state' && f.orgKey === orgKey && f.workflow === workflow,
   );
-  const last = facts.sort((a, b) => b.ts - a.ts)[0];
+  /** Given to a run that ended when it was marked done, with work on the task since. */
+  const ofEarlierRun = ({ at, ts }: StateFact) =>
+    at !== undefined &&
+    facts.some(
+      (d) =>
+        d.state === 'done' &&
+        d.ts < ts &&
+        (d.at ?? d.ts) >= at - DONE_GRACE_MS &&
+        workedSince(d.ts),
+    );
+  const last = facts
+    .filter((f) => now - (f.at ?? f.ts) < STATE_MAX_AGE_MS && !ofEarlierRun(f))
+    .sort((a, b) => b.ts - a.ts)[0];
   if (!last) return null;
   if (last.state === 'done' && workedSince(last.ts)) return null;
   return last.state;
-}
-
-/** The client and task time is being counted against right now, if it is placed. */
-export async function currentWork(
-  db: MirrorDB,
-  now: number,
-): Promise<{ orgKey: string; workflow: Interval['workflow'] } | null> {
-  const intervals = await intervalsFor(db, await startOfDay(db, now), now);
-  const last = intervals[intervals.length - 1];
-  if (!last || last.end !== now || !last.orgKey) return null;
-  if (last.attribution !== 'observed' && last.attribution !== 'confirmed') return null;
-  return { orgKey: last.orgKey, workflow: last.workflow };
 }
 
 export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySummary> {
@@ -154,11 +152,13 @@ export async function todaySummary(db: MirrorDB, now: number): Promise<TodaySumm
   if (last && last.end === now) {
     const client = last.orgKey ? clients.get(last.orgKey) : undefined;
     const placed = last.attribution === 'observed' || last.attribution === 'confirmed';
+    // The name of the client it was matched to in the owner's own list.
+    const listed = clients.get((await clientLinks(db)).get(last.orgKey ?? '') ?? '')?.label;
     current = {
       provider: last.provider,
       clientRef: placed && client ? client.ref : null,
       clientName: placed && client ? clientRef(client.ref) : null,
-      clientLabel: placed ? (client?.label ?? client?.sharedLabel ?? null) : null,
+      clientLabel: placed ? (client?.label ?? client?.sharedLabel ?? listed ?? null) : null,
       ownLabel: placed ? (client?.label ?? null) : null,
       nameShared:
         placed &&
@@ -256,6 +256,8 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-export const PROVIDER_LABELS: Record<string, string> = Object.fromEntries(
-  PROVIDERS.map((p) => [p.id, p.name]),
-);
+export const PROVIDER_LABELS: Record<string, string> = {
+  ...Object.fromEntries(PROVIDERS.map((p) => [p.id, p.name])),
+  // A client the owner brought in, before any page has been matched to it.
+  import: 'Your client list',
+};

@@ -4,7 +4,10 @@
  */
 import { clientMs, monthStart, type PracticeMonth, REASONS, type Reason } from '@mirror/core';
 import { REASON_LABELS } from './activities.ts';
-import { type Budget, budgets, clientRef, type MirrorDB, practiceZone } from './db.ts';
+import { type Budget, budgets, clientLinks, clientRef, type MirrorDB, practiceZone } from './db.ts';
+import type { Measure } from './impact.ts';
+import { shownAs } from './linked.ts';
+import { joinedClients, joinMonth } from './metrics.ts';
 import { membership, monthKeyOf, practiceKeys, practiceView, syncStatus } from './practice.ts';
 import { minutes } from './summary.ts';
 
@@ -17,7 +20,7 @@ const REASONS_FLAG = 2;
 /** A decision the owner wrote down in a review. Kept on the owner's computer only. */
 export interface ReviewAction {
   id: string;
-  /** The practice client key. */
+  /** The practice client key. Empty for the whole practice. */
   client: string;
   decision: string;
   /** Who will do it, as the owner wrote it. */
@@ -26,14 +29,15 @@ export interface ReviewAction {
   due: string;
   status: 'open' | 'done';
   created: number;
-  done?: number;
+  done?: number | undefined;
+  /** How what it changed is measured. Being done is not a result: this is kept apart from it. */
+  measure?: Measure;
 }
 
 export interface ReviewJob {
   key: string;
   name: string;
   ms: number;
-  byActivity: Record<string, number>;
   /** The budget for the period, in ms; for a month still running, the part of it so far. */
   budgetMs: number | null;
   varianceMs: number | null;
@@ -58,6 +62,8 @@ export interface Review {
   ms: number;
   overBudget: { jobs: number; ms: number };
   jobs: ReviewJob[];
+  /** Every client in the months held, by name. */
+  names: { key: string; name: string }[];
   /** Months the owner's Mirror holds, newest first. */
   months: string[];
 }
@@ -129,7 +135,6 @@ export function reviewOf(input: {
       key,
       name: input.names(key),
       ms,
-      byActivity,
       budgetMs,
       varianceMs,
       revisits,
@@ -171,8 +176,20 @@ export function reviewOf(input: {
     ms: all,
     overBudget: over,
     jobs,
+    names: [...new Set(Object.values(input.months).flatMap((m) => Object.keys(m.clients)))]
+      .map((key) => ({ key, name: input.names(key) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en-GB', { numeric: true })),
     months: Object.keys(input.months).sort().reverse(),
   };
+}
+
+/** One budget for a client whose entries each have their own. Those of another kind are converted. */
+export function joinBudgets(list: readonly Budget[], days: number): Budget | undefined {
+  const [first, ...rest] = list;
+  if (!first || rest.length === 0) return first;
+  const period = rest.every((b) => b.period === first.period) ? first.period : 'month';
+  const inPeriod = (b: Budget) => (b.period === period ? b.minutes : (b.minutes * days) / 7);
+  return { ...first, period, minutes: list.reduce((s, b) => s + inPeriod(b), 0) };
 }
 
 /** The review for a month, or the latest month held. Null outside a practice owner's Mirror. */
@@ -183,7 +200,11 @@ export async function buildReview(
 ): Promise<Review | null> {
   const member = await membership(db);
   if (member?.role !== 'owner') return null;
-  const months = await practiceView(db);
+  // Entries linked as one client are one client here too.
+  const joined = await joinedClients(db);
+  const months = Object.fromEntries(
+    Object.entries(await practiceView(db)).map(([k, m]) => [k, joinMonth(m, joined)]),
+  );
   const zone = await practiceZone(db);
   const thisMonth = monthKeyOf(now, zone);
   const chosen = month && months[month] ? month : (Object.keys(months).sort().at(-1) ?? null);
@@ -195,7 +216,13 @@ export async function buildReview(
   const current = chosen === thisMonth;
   const elapsedDays = current ? Math.max(1, Math.ceil((now - start) / 86_400_000)) : days;
 
-  const byPractice = new Map([...(await practiceKeys(db))].map(([own, key]) => [key, own]));
+  const links = await clientLinks(db);
+  const entries = new Map<string, string[]>();
+  for (const [own, key] of await practiceKeys(db)) {
+    const as = joined.get(key) ?? key;
+    entries.set(as, [...(entries.get(as) ?? []), own]);
+  }
+  const shownKey = (key: string) => shownAs(links, entries.get(key)?.[0] ?? '');
   const records = new Map((await db.getAll('clients')).map((c) => [c.orgKey, c]));
   const allBudgets = new Map((await budgets(db)).map((b) => [b.orgKey, b]));
   let unnamed = 0;
@@ -203,8 +230,12 @@ export async function buildReview(
   const name = (key: string) => {
     const known = names.get(key);
     if (known) return known;
-    const record = records.get(byPractice.get(key) ?? '');
-    const label = record?.label ?? months[chosen]?.labels[key];
+    const record = records.get(shownKey(key));
+    const label =
+      record?.label ??
+      [chosen, ...Object.keys(months).sort().reverse()]
+        .map((m) => months[m]?.labels[key])
+        .find((l) => l);
     const text = record
       ? `${clientRef(record.ref)}${label ? ` · ${label}` : ''}`
       : (label ?? `Not opened here ${++unnamed}`);
@@ -215,7 +246,11 @@ export async function buildReview(
     month: chosen,
     months,
     names: name,
-    budgetFor: (key) => allBudgets.get(byPractice.get(key) ?? ''),
+    budgetFor: (key) =>
+      joinBudgets(
+        (entries.get(key) ?? []).flatMap((own) => allBudgets.get(own) ?? []),
+        days,
+      ),
     days,
     elapsedDays,
     current,
@@ -228,18 +263,31 @@ export async function reviewActions(db: MirrorDB): Promise<ReviewAction[]> {
   return Array.isArray(value) ? (value as ReviewAction[]) : [];
 }
 
-export async function saveAction(db: MirrorDB, action: ReviewAction): Promise<void> {
-  const rest = (await reviewActions(db)).filter((a) => a.id !== action.id);
-  await db.put('meta', [...rest, action], 'reviewActions');
-}
-
-export async function removeAction(db: MirrorDB, id: string): Promise<void> {
-  await db.put(
-    'meta',
-    (await reviewActions(db)).filter((a) => a.id !== id),
+/** Reads and saves in one step, so that two windows cannot undo each other. */
+async function changeActions(
+  db: MirrorDB,
+  change: (actions: ReviewAction[]) => ReviewAction[],
+): Promise<void> {
+  const tx = db.transaction('meta', 'readwrite');
+  const value = await tx.store.get('reviewActions');
+  await tx.store.put(
+    change(Array.isArray(value) ? (value as ReviewAction[]) : []),
     'reviewActions',
   );
+  await tx.done;
 }
+
+export const saveAction = (db: MirrorDB, action: ReviewAction): Promise<void> =>
+  changeActions(db, (all) => [...all.filter((a) => a.id !== action.id), action]);
+
+export const updateAction = (
+  db: MirrorDB,
+  id: string,
+  change: (action: ReviewAction) => ReviewAction,
+): Promise<void> => changeActions(db, (all) => all.map((a) => (a.id === id ? change(a) : a)));
+
+export const removeAction = (db: MirrorDB, id: string): Promise<void> =>
+  changeActions(db, (all) => all.filter((a) => a.id !== id));
 
 /** Actions to show in a month's review: every open one, and those done in that month. */
 export function actionsFor(
@@ -250,19 +298,4 @@ export function actionsFor(
   return actions
     .filter((a) => a.status === 'open' || (a.done !== undefined && monthOf(a.done) === month))
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.created - b.created);
-}
-
-/**
- * Time on a client before and after a change the owner marked done: the average a month across
- * the months held either side of it. Null when either side has no months.
- */
-export function beforeAndAfter(
-  history: readonly { month: string; ms: number }[],
-  changedIn: string,
-): { before: number; after: number } | null {
-  const avg = (list: { ms: number }[]) =>
-    list.length ? list.reduce((s, m) => s + m.ms, 0) / list.length : null;
-  const before = avg(history.filter((m) => m.month < changedIn));
-  const after = avg(history.filter((m) => m.month > changedIn));
-  return before === null || after === null ? null : { before, after };
 }

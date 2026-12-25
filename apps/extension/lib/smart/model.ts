@@ -16,15 +16,22 @@ export const MODEL_VERSION = 'granite-embedding-small-english-r2@1dc7835/tasks-2
 
 let opening: Promise<void> | null = null;
 
-/** Opens the hidden page that runs the model, unless it is already open. */
+/** Opens the hidden page that runs Mirror's models, unless it is already open. */
 export function ensureModelPage(): Promise<void> {
   opening ??= (async () => {
     if (await browser.offscreen.hasDocument()) return;
-    await browser.offscreen.createDocument({
-      url: '/offscreen.html',
-      reasons: ['WORKERS'],
-      justification: 'Runs the on-device model that recognises pages for smart mode.',
-    });
+    try {
+      await browser.offscreen.createDocument({
+        url: '/offscreen.html',
+        reasons: ['WORKERS'],
+        justification: __MIRROR_READER__
+          ? 'Runs the on-device models that recognise pages and read typed questions.'
+          : 'Runs the on-device model that recognises pages.',
+      });
+    } catch (e) {
+      // There is one for all of Mirror, and another of its pages may have opened it meanwhile.
+      if (!(await browser.offscreen.hasDocument())) throw e;
+    }
   })().finally(() => {
     opening = null;
   });

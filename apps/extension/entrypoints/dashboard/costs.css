@@ -120,3 +120,539 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+
+/* ---- Profit and time ---- */
+
+.view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0 0 16px;
+}
+
+.view-bar .pick {
+  display: grid;
+  gap: 6px;
+}
+
+.view-bar label {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.view-bar select,
+.service-list select {
+  height: 36px;
+  min-width: 132px;
+  padding: 0 10px;
+  border: 1px solid #c8c7c0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: 500 13px / 1 var(--sans);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: baseline;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.cost-table thead .chosen {
+  color: var(--ink);
+}
+
+.cost-table .chosen > th,
+.cost-table .chosen > td {
+  background: #fafaf7;
+}
+
+.cost-table .then {
+  color: var(--mute);
+}
+
+.cost-table .inner > th {
+  padding-left: 20px;
+  font-weight: 400;
+}
+
+.cost-table .inner > td,
+.cost-table .inner > th {
+  background: #fafaf7;
+}
+
+.cost-table tfoot th,
+.cost-table tfoot td {
+  border-top: 1px solid var(--line-2);
+  font-weight: 600;
+}
+
+.cost-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0 16px 12px;
+}
+
+.cost-panel .cover {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.cost-panel .records,
+.cost-panel .ask-services {
+  margin-top: 14px;
+}
+
+.cost-detail > .link,
+.records > .link {
+  justify-self: start;
+}
+
+.split {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.split legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font: 600 14px / 1.3 var(--sans);
+}
+
+.split-unit {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+}
+
+.split-rows {
+  display: grid;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.split-rows label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.split-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.split-left {
+  margin: 0;
+  font: 500 13px / 1.4 var(--sans);
+}
+
+.split-preview {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.split-preview p,
+.split-preview ul {
+  margin: 0;
+}
+
+.split-preview ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.split-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.service-list,
+.record-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.service-list li,
+.record-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+}
+
+.record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.hours-input {
+  width: 56px;
+}
+
+.record-body h3 {
+  margin: 16px 0 0;
+  font: 600 13px / 1.3 var(--sans);
+}
+
+.made-of {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.made-of div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.made-of dd {
+  margin: 0;
+}
+
+/* ---- Worth a look, and questions ---- */
+
+.insights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.insight {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+}
+
+.insight h3 {
+  margin: 0;
+  font: 600 17px / 1.3 var(--sans);
+  letter-spacing: -0.01em;
+}
+
+.insight p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.insight .insight-question {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.insight-actions,
+.insight-foot,
+.reply-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.insight-more {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #fafaf7;
+}
+
+.insight-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.insight-foot .link {
+  color: var(--mute);
+}
+
+.ask-panel {
+  padding-bottom: 22px;
+}
+
+/* The conversation: a column of messages, the person's on the right and Mirror's on the left. */
+/* Positioned, so that a message's place is measured within it and nothing hidden escapes it. */
+.thread {
+  position: relative;
+  display: grid;
+  gap: 26px;
+  max-width: 760px;
+  max-height: min(620px, 72vh);
+  margin: 0 auto;
+  padding: 18px 4px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Messages fade out at the edges instead of being cut in half. */
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 14px), transparent);
+}
+
+.turn,
+.turn-waiting {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.bubble {
+  width: fit-content;
+  max-width: 82%;
+  margin: 0;
+  padding: 11px 16px;
+  border-radius: 18px;
+  font: 400 15px / 1.5 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.from-you {
+  justify-self: end;
+  border-bottom-right-radius: 5px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.from-mirror {
+  display: grid;
+  gap: 7px;
+  border-bottom-left-radius: 5px;
+  background: #f3f2ee;
+  color: var(--ink-2);
+}
+
+.from-mirror p {
+  margin: 0;
+}
+
+.reply {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 6px 12px;
+}
+
+.reply > * {
+  grid-column: 2;
+}
+
+/* Level with the first line Mirror says. */
+.reply .reply-mark {
+  grid-column: 1;
+  margin-top: 14px;
+  color: var(--ink);
+}
+
+.reading {
+  margin: 0 0 0 46px;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.reply-lead {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.reply-caution {
+  color: var(--mute);
+  font-size: 13.5px;
+}
+
+.from-mirror summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.from-mirror summary::-webkit-details-marker {
+  display: none;
+}
+
+.from-mirror details p {
+  margin: 7px 0;
+}
+
+.reply-scope {
+  margin: 0 0 0 4px;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.reply-scope .link {
+  font-size: 12px;
+}
+
+.ask-panel .reply-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 0 4px;
+}
+
+.ask-form {
+  display: flex;
+  gap: 10px;
+  max-width: 760px;
+  margin: 14px auto 0;
+}
+
+.ask-form input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid #c8c7c0;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 15px / 1 var(--sans);
+}
+
+@media (max-width: 620px) {
+  .bubble {
+    max-width: 90%;
+  }
+
+  .reply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reply > * {
+    grid-column: 1;
+  }
+
+  .reply .reply-mark {
+    display: none;
+  }
+}
+
+/* Under the list of time to check: time without a task, and what Mirror filled in. */
+.fill-part {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.fill-part .cost-sources {
+  margin: 0;
+}
+
+.fill-part .cost-sources .link + .link {
+  margin-left: 14px;
+}
+
+.place-all {
+  margin: 4px 0 14px;
+}
+
+/* What a typed question was taken to mean, above the answer to it. */
+.reply .reply-mark + .reply-taken + .bubble {
+  grid-row: 2;
+}
+
+.reply-taken {
+  margin: 0 0 0 4px;
+  color: var(--mute);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.reply-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.reply-changes .link {
+  font-size: 12.5px;
+}
+
+.reply-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+/* Questions Mirror is sure of, while someone types. */
+.ask-ideas {
+  display: grid;
+  max-width: 760px;
+  margin: 10px auto 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.ask-ideas [role="option"] {
+  padding: 10px 16px;
+  color: var(--ink-2);
+  font: 400 14px / 1.4 var(--sans);
+  cursor: pointer;
+}
+
+.ask-ideas [role="option"] + [role="option"] {
+  border-top: 1px solid var(--line);
+}
+
+.ask-ideas [role="option"]:hover,
+.ask-ideas .on {
+  background: #f3f2ee;
+  color: var(--ink);
+}
+
+.ask-file {
+  display: grid;
+  gap: 10px;
+  max-width: 760px;
+  margin: 14px auto 0;
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ask-file p {
+  margin: 0;
+}
+
+.ask-file > .link {
+  justify-self: start;
+  font-size: 12.5px;
+}
+
+.ask-file textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #c8c7c0;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink-2);
+  font: 400 13px / 1.55 var(--sans);
+  resize: vertical;
+}

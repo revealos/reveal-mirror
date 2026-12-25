@@ -26,6 +26,7 @@ import {
   observationsBetween,
   practiceZone,
 } from './db.ts';
+import { linksIn, shownAs } from './linked.ts';
 import { csvCell } from './report.ts';
 import { minutes, WORKFLOW_LABELS } from './summary.ts';
 
@@ -80,6 +81,15 @@ export interface WeekReport {
   overBudget: { clients: number; ms: number };
   /** Total for the week before, when both weeks are complete. */
   previousMs: number | null;
+  /** The client that took the most more time than the week before, when it is enough to mention. */
+  grew: {
+    orgKey: string;
+    ms: number;
+    fromMs: number;
+    /** All of the client's time, in every entry linked to it. */
+    lines: WorkLine[];
+    fewerDaysThen: boolean;
+  } | null;
   /** The person's corrections that apply to this week, newest first, with undone ones left out. */
   changes: Correction[];
   lead: { text: string; basis: string[] };
@@ -124,6 +134,21 @@ async function intervalsFor(db: MirrorDB, from: number, end: number, now: number
   return { observations, intervals };
 }
 
+/** More than the week before by at least this much, and by half, is worth a mention. */
+const GREW_MS = 2 * 3_600_000;
+const DOCUMENTS = ['chasing_documents', 'finding_invoices'];
+
+/** What one client's time went on, most first. */
+function wentOn(lines: readonly WorkLine[]): string {
+  const by = new Map<string, number>();
+  for (const l of lines) by.set(l.activity, (by.get(l.activity) ?? 0) + l.ms);
+  return [...by]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([a, ms]) => `${activityLabel(a as WorkLine['activity']).toLowerCase()} ${minutes(ms)}`)
+    .join(', ');
+}
+
 const dayIndex = (days: number[], day: number) => days.indexOf(day);
 
 function lead(week: Omit<WeekReport, 'lead'>): WeekReport['lead'] {
@@ -131,8 +156,14 @@ function lead(week: Omit<WeekReport, 'lead'>): WeekReport['lead'] {
   let text: string;
   let basis: string[] = [];
   const over = week.clients.filter((c) => (c.overMs ?? 0) > 0);
+  const grew = week.grew;
+  const grower = week.clients.find((c) => c.orgKey === grew?.orgKey);
+  const documents = week.clients.flatMap((c) =>
+    c.lines.filter((l) => DOCUMENTS.includes(l.activity)).map((l) => ({ ...l, client: c })),
+  );
+  const documentsMs = documents.reduce((s, l) => s + l.ms, 0);
   if (week.ms === 0) {
-    text = week.current ? 'Nothing recorded yet this week.' : 'Mirror recorded no work this week.';
+    text = week.current ? 'No time yet this week.' : 'No time this week.';
     basis = ['Mirror measures time only in the applications you allowed.'];
   } else if (over.length > 0) {
     const n = over.length;
@@ -143,18 +174,38 @@ function lead(week: Omit<WeekReport, 'lead'>): WeekReport['lead'] {
   } else if (week.toCheck.ms >= 30 * MIN && week.toCheck.ms >= week.ms * 0.2) {
     text = `${minutes(week.toCheck.ms)} of this week still needs a client. Placing it makes the client figures complete.`;
     basis = [`${minutes(week.placedMs)} is already placed with a client.`];
+  } else if (grew && grower) {
+    text = `${named(grower)} took ${minutes(grew.ms - grew.fromMs)} more than the week before. Was that extra work, or work that comes round at this time?`;
+    basis = [
+      `${minutes(grew.ms)} against ${minutes(grew.fromMs)}. It went on ${wentOn(grew.lines)}.`,
+      ...(grew.fewerDaysThen
+        ? ['There was time on fewer days the week before, which may explain some of it.']
+        : []),
+    ];
+  } else if (documentsMs >= GREW_MS) {
+    const n = new Set(documents.map((l) => l.client.orgKey)).size;
+    text = `${minutes(documentsMs)} went on finding and chasing documents, for ${n === 1 ? 'one client' : `${n} clients`}. Is it the same few each time?`;
+    basis = week.clients
+      .map((c) => ({
+        c,
+        ms: documents.reduce((s, l) => (l.client === c ? s + l.ms : s), 0),
+      }))
+      .filter((x) => x.ms > 0)
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 3)
+      .map((x) => `${named(x.c)}: ${minutes(x.ms)}`);
   } else {
     const top = week.clients[0];
     if (top) {
       text = `${named(top)} took the most time: ${minutes(top.ms)}, over ${top.visits} ${top.visits === 1 ? 'visit' : 'visits'}.`;
       basis = week.clients.slice(1, 4).map((c) => `${named(c)}: ${minutes(c.ms)}`);
     } else {
-      text = `${minutes(week.ms)} recorded, none of it placed with a client yet.`;
+      text = `${minutes(week.ms)} this week, none of it placed with a client yet.`;
     }
   }
   if (!week.current && week.ms > 0 && week.daysRecorded < 3) {
     basis.push(
-      `Mirror recorded on ${week.daysRecorded} ${week.daysRecorded === 1 ? 'day' : 'days'} this week, so this is only part of the picture.`,
+      `There is time on only ${week.daysRecorded} ${week.daysRecorded === 1 ? 'day' : 'days'} this week, so this is only part of the picture.`,
     );
   }
   return { text, basis };
@@ -229,13 +280,45 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
   }
 
   let previousMs: number | null = null;
+  let grew: WeekReport['grew'] = null;
   if (!current) {
     const prevFrom = weekStart(from, zone, -1);
     const prev = await intervalsFor(db, prevFrom, from, now);
-    previousMs = correctedWork(prev.intervals, facts, prevFrom, from, zone).lines.reduce(
-      (s, l) => s + l.ms,
-      0,
-    );
+    const { lines } = correctedWork(prev.intervals, facts, prevFrom, from, zone);
+    previousMs = lines.reduce((s, l) => s + l.ms, 0);
+    const links = linksIn(facts);
+    const then = new Map<string, number>();
+    let unplacedThen = 0;
+    for (const l of lines) {
+      if (l.orgKey) {
+        const key = shownAs(links, l.orgKey);
+        then.set(key, (then.get(key) ?? 0) + l.ms);
+      } else if (l.source !== 'manual') unplacedThen += l.ms;
+    }
+    // Entries linked as one client count together. Each keeps its own row, so the one with the
+    // most time gives the name.
+    const thisWeek = new Map<string, { orgKey: string; ms: number; lines: WorkLine[] }>();
+    for (const c of rows) {
+      const key = shownAs(links, c.orgKey);
+      const one = thisWeek.get(key) ?? { orgKey: c.orgKey, ms: 0, lines: [] };
+      one.ms += c.ms;
+      one.lines.push(...c.lines);
+      thisWeek.set(key, one);
+    }
+    const [most] = [...thisWeek]
+      .map(([key, c]) => ({ ...c, fromMs: then.get(key) ?? 0 }))
+      .filter(({ ms, fromMs }) => {
+        // Any of the time still without a client then could have been this one's.
+        const atMost = fromMs + unplacedThen;
+        return ms - atMost >= GREW_MS && ms >= atMost * 1.5;
+      })
+      .sort((a, b) => b.ms - b.fromMs - (a.ms - a.fromMs));
+    // A first week has nothing to be set against.
+    if (most && previousMs > 0)
+      grew = {
+        ...most,
+        fewerDaysThen: new Set(lines.map((l) => l.day)).size < byDay.filter((x) => x > 0).length,
+      };
   }
 
   const firstDay = from;
@@ -277,6 +360,7 @@ export async function buildWeek(db: MirrorDB, ts: number, now: number): Promise<
     returnVisits: rows.reduce((s, c) => s + Math.max(0, c.visits - 1), 0),
     overBudget: { clients: overClients, ms: overMs },
     previousMs: previousMs !== null && previousMs > 0 ? previousMs : null,
+    grew,
     changes,
   };
   return { ...base, lead: lead(base) };

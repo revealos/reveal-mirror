@@ -12,7 +12,9 @@ function body(i: Interval): Body {
     workflow: i.workflow,
     attribution: i.attribution,
     taskSource: i.taskSource,
+    ...(i.family ? { family: i.family } : {}),
     ...(i.placedAt === undefined ? {} : { placedAt: i.placedAt }),
+    ...(i.filled ? { filled: i.filled } : {}),
   };
 }
 
@@ -23,7 +25,9 @@ function sameBody(a: Body, b: Body): boolean {
     a.workflow === b.workflow &&
     a.attribution === b.attribution &&
     a.taskSource === b.taskSource &&
-    a.placedAt === b.placedAt
+    a.family === b.family &&
+    a.placedAt === b.placedAt &&
+    a.filled === b.filled
   );
 }
 
@@ -78,7 +82,7 @@ export function normalise(intervals: readonly Interval[]): Interval[] {
  * suggested one, becomes `confirmed` for the chosen one. Time already placed stays where it is: a
  * resolution can cover several stretches of unplaced time with another client's work in between,
  * and the decision was not about that. A later decision about exactly the same time replaces the
- * earlier one. Time outside is unchanged.
+ * earlier one, or takes it back when it names no organisation. Time outside is unchanged.
  */
 export function applyResolutions(
   intervals: readonly Interval[],
@@ -87,7 +91,7 @@ export function applyResolutions(
   let current = normalise(intervals);
   const latest = new Map(resolutions.map((r) => [`${r.start}:${r.end}`, r]));
   for (const r of resolutions) {
-    if (r.end <= r.start || latest.get(`${r.start}:${r.end}`) !== r) continue;
+    if (r.end <= r.start || r.orgKey === null || latest.get(`${r.start}:${r.end}`) !== r) continue;
     const next: Interval[] = [];
     for (const i of current) {
       const from = Math.max(i.start, r.start);
@@ -106,6 +110,7 @@ export function applyResolutions(
         orgKey: r.orgKey,
         attribution: 'confirmed',
         ...(r.ts === undefined ? {} : { placedAt: r.ts }),
+        ...(r.by ? { filled: true as const } : {}),
       });
       if (to < i.end) next.push({ ...i, start: to });
     }

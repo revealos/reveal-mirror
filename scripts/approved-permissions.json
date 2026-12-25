@@ -42,6 +42,7 @@
     "https://usepixie.net/*",
     "https://app.usepixie.net/*",
     "https://app.sodiumhq.com/*",
+    "https://api.sodiumhq.com/*",
     "https://*.taxdome.com/*",
     "https://gapp.glideworkpm.com/*",
     "https://go.fyi.app/*",
@@ -152,16 +153,25 @@
     "https://www.tax.service.gov.uk/*"
   ],
   "forbidden": ["tabs", "webNavigation", "<all_urls>", "downloads", "unlimitedStorage"],
-  "extension_pages_csp": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice",
+  "extension_pages_csp": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.revealos.com/mirror/v1/requests https://api.revealos.com/mirror/v1/practice https://api.sodiumhq.com/tenants https://api.sodiumhq.com/tenants/ https://*.senta.co/api/clients/",
   "network": {
-    "files": ["apps/extension/lib/net/requests.ts", "apps/extension/lib/net/practice.ts"],
+    "files": [
+      "apps/extension/lib/net/requests.ts",
+      "apps/extension/lib/net/practice.ts",
+      "apps/extension/lib/net/benchmarks.ts",
+      "apps/extension/lib/net/sodium.ts",
+      "apps/extension/lib/net/senta.ts"
+    ],
     "urls": [
       "https://api.revealos.com/mirror/v1/requests",
-      "https://api.revealos.com/mirror/v1/practice"
+      "https://api.revealos.com/mirror/v1/practice",
+      "https://api.sodiumhq.com/tenants",
+      "https://api.sodiumhq.com/tenants/",
+      "https://*.senta.co/api/clients/"
     ],
     "localOnly": {
       "page": "offscreen.html",
-      "scripts": ["chunks/offscreen-", "assets/ort-wasm-simd-threaded.asyncify-"]
+      "scripts": ["chunks/offscreen-", "assets/ort-wasm-simd-threaded-"]
     }
   }
 }

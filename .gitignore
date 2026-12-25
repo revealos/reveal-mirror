@@ -8,6 +8,9 @@ coverage/
 .DS_Store
 web-ext.config.ts
 .output-e2e/
+.output-bench/
 e2e/.artifacts/
 lab-data/
-apps/extension/public/models/
+apps/extension/public/models/*
+!apps/extension/public/models/mirror/
+benchmarks.sqlite*

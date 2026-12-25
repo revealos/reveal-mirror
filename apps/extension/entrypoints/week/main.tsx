@@ -7,6 +7,7 @@ import {
   type Activity,
   type CellRef,
   type Correction,
+  type FamilyId,
   NAMED_ACTIVITIES,
   REASONS,
   type Reason,
@@ -29,6 +30,9 @@ import { createRoot } from 'react-dom/client';
 import { activityLabel, REASON_LABELS, SOURCE_LABELS } from '../../lib/activities.ts';
 import { DurationFigure } from '../../lib/DurationFigure.tsx';
 import { addFact, clientRef, type MirrorDB, practiceZone, setBudget } from '../../lib/db.ts';
+import { download } from '../../lib/download.ts';
+import { answerFact, fillIn, fillsIn, rememberFact } from '../../lib/fill.ts';
+import { familyName, type Pages, readPages } from '../../lib/learn.ts';
 import { pageUrl } from '../../lib/links.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
 import { practiceRole } from '../../lib/practice.ts';
@@ -43,12 +47,21 @@ import {
   type WeekReport,
   weekToShow,
 } from '../../lib/week.ts';
-import { download } from '../dashboard/FeeImport.tsx';
+import { RememberChoice, RuleReason } from '../dashboard/Checks.tsx';
 
 const MIN = 60_000;
 const WORKFLOWS = Object.keys(WORKFLOW_LABELS) as WorkflowId[];
 type Without<T> = T extends Correction ? Omit<T, 'id' | 'ts'> : never;
 type NewCorrection = Without<Correction>;
+/** Keeps a correction. With a kind of page, the task is remembered for it as well. */
+type Change = (c: NewCorrection, remember?: FamilyId) => Promise<void>;
+/** What is known of the pages behind the week's time, and what to do with it. */
+interface Known {
+  pages: Pages;
+  /** The person asked Mirror to fill in what it is sure of. */
+  fills: boolean;
+  confirm: (family: FamilyId, task: WorkflowId) => Promise<void>;
+}
 
 interface Choice {
   orgKey: string;
@@ -99,7 +112,7 @@ function describe(c: Correction, zone: string, names: Map<string, string>): stri
     case 'split':
       return `${longDay(c.cell.day, zone)}: ${minutes(c.ms)} of ${client(c.cell.orgKey)} given to ${activityLabel(c.activity).toLowerCase()}`;
     case 'reassign':
-      return `${longDay(c.cell.day, zone)}: ${WORKFLOW_LABELS[c.cell.workflow]} for ${client(c.cell.orgKey)} moved to ${client(c.orgKey)}, ${WORKFLOW_LABELS[c.workflow]}`;
+      return `${longDay(c.cell.day, zone)}: ${WORKFLOW_LABELS[c.cell.workflow]} for ${client(c.cell.orgKey)} moved to ${client(c.orgKey)}, ${WORKFLOW_LABELS[c.workflow]}${c.by ? ', filled in by Mirror' : ''}`;
     case 'exclude':
       return `${longDay(c.cell.day, zone)}: ${c.ms === null ? 'all' : minutes(c.ms)} of ${client(c.cell.orgKey)} left out`;
     case 'manual':
@@ -115,15 +128,24 @@ function CellActions({
   cell,
   base,
   clients,
+  known,
   onChange,
 }: {
   cell: CellRef;
   /** Measured time in the cell not yet given to a named activity. */
   base: number;
   clients: Choice[];
-  onChange: (c: NewCorrection) => Promise<void>;
+  known: Known | null;
+  onChange: Change;
 }) {
   const [mode, setMode] = useState<'split' | 'move' | 'exclude' | null>(null);
+  const [task, setTask] = useState<WorkflowId>(cell.workflow);
+  const [remember, setRemember] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const seen = known?.pages.behind([cell]);
+  const family = seen?.family ?? null;
+  const again = seen?.rule && !seen.rule.asks && seen.rule.to === task;
+  const canRemember = family !== null && cell.workflow === 'other' && task !== 'other' && !again;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -137,12 +159,16 @@ function CellActions({
         ms: Math.min(ms * MIN, base),
       });
     } else if (mode === 'move') {
-      onChange({
-        kind: 'reassign',
-        cell,
-        orgKey: String(data.get('client')),
-        workflow: data.get('workflow') as WorkflowId,
-      });
+      onChange(
+        {
+          kind: 'reassign',
+          cell,
+          orgKey: String(data.get('client')),
+          workflow: task,
+          onlyMoved: true,
+        },
+        canRemember && remember ? family : undefined,
+      );
     } else if (mode === 'exclude') {
       const ms = readMinutes(data.get('minutes'));
       onChange({ kind: 'exclude', cell, ms: ms === null ? null : ms * MIN });
@@ -158,12 +184,32 @@ function CellActions({
             Split time
           </button>
         )}
-        <button type="button" className="link" onClick={() => setMode('move')}>
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setTask(cell.workflow);
+            setRemember(false);
+            setMode('move');
+          }}
+        >
           {cell.orgKey === null ? 'Give to a client' : 'Move'}
         </button>
         <button type="button" className="link" onClick={() => setMode('exclude')}>
           Leave out
         </button>
+        {known && family && seen?.recognised && !agreed && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setAgreed(true);
+              known.confirm(family, cell.workflow);
+            }}
+          >
+            Task is right
+          </button>
+        )}
       </span>
     );
   }
@@ -211,7 +257,8 @@ function CellActions({
             name="workflow"
             className="state-select"
             aria-label="Task"
-            defaultValue={cell.workflow}
+            value={task}
+            onChange={(e) => setTask(e.target.value as WorkflowId)}
           >
             {WORKFLOWS.map((w) => (
               <option key={w} value={w}>
@@ -241,6 +288,15 @@ function CellActions({
       <button type="button" className="link" onClick={() => setMode(null)}>
         Cancel
       </button>
+      {mode === 'move' && <RuleReason rule={seen?.rule} />}
+      {mode === 'move' && canRemember && (
+        <RememberChoice
+          pages={familyName(family)}
+          fills={known?.fills ?? false}
+          checked={remember}
+          onChange={setRemember}
+        />
+      )}
     </form>
   );
 }
@@ -249,12 +305,14 @@ function Lines({
   lines,
   zone,
   clients,
+  known,
   onChange,
 }: {
   lines: WorkLine[];
   zone: string;
   clients: Choice[];
-  onChange: (c: NewCorrection) => Promise<void>;
+  known: Known | null;
+  onChange: Change;
 }) {
   const days = [...new Set(lines.map((l) => l.day))].sort((a, b) => a - b);
   return (
@@ -278,7 +336,13 @@ function Lines({
                         <span className={`source ${l.source}`}>{SOURCE_LABELS[l.source]}</span>
                       </span>
                     ))}
-                    <CellActions cell={cell} base={base} clients={clients} onChange={onChange} />
+                    <CellActions
+                      cell={cell}
+                      base={base}
+                      clients={clients}
+                      known={known}
+                      onChange={onChange}
+                    />
                   </li>
                 );
               })}
@@ -363,19 +427,27 @@ function ClientDetail({
   client,
   week,
   clients,
+  known,
   onChange,
   onBudget,
 }: {
   client: WeekClient;
   week: WeekReport;
   clients: Choice[];
-  onChange: (c: NewCorrection) => Promise<void>;
+  known: Known | null;
+  onChange: Change;
   onBudget: (budget: { period: 'week' | 'month'; minutes: number } | null) => Promise<void>;
 }) {
   const workedDays = week.days.filter((_, i) => (client.byDay[i] ?? 0) > 0);
   return (
     <div className="client-detail">
-      <Lines lines={client.lines} zone={week.zone} clients={clients} onChange={onChange} />
+      <Lines
+        lines={client.lines}
+        zone={week.zone}
+        clients={clients}
+        known={known}
+        onChange={onChange}
+      />
       <div className="detail-tools">
         <form
           className="cell-form"
@@ -516,6 +588,7 @@ function Week() {
   const [withNames, setWithNames] = useState(false);
   const [notice, setNotice] = useState('');
   const [inPractice, setInPractice] = useState(false);
+  const [known, setKnown] = useState<Known | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -529,7 +602,17 @@ function Week() {
   const refresh = useCallback(async () => {
     if (weekTs === null) return;
     const d = await db();
-    setWeek(await buildWeek(d, weekTs, Date.now()));
+    await fillIn(d, Date.now()).catch((error: unknown) => console.error('Mirror:', error));
+    const built = await buildWeek(d, weekTs, Date.now());
+    setWeek(built);
+    setKnown({
+      pages: await readPages(d, built.from, built.to),
+      fills: await fillsIn(d),
+      confirm: async (family, task) => {
+        await addFact(d, answerFact(family, task, 'right', Date.now()));
+        setNotice('Saved. Thank you.');
+      },
+    });
     const records = await d.getAll('clients');
     setClients(
       records
@@ -553,9 +636,12 @@ function Week() {
     setWeekTs(next);
   };
 
-  const change = async (c: NewCorrection) => {
+  const change: Change = async (c, remember) => {
     const d: MirrorDB = await db();
-    await addFact(d, { ...c, id: crypto.randomUUID(), ts: Date.now() } as Correction);
+    // One moment for both, so that they are one answer.
+    const ts = Date.now();
+    await addFact(d, { ...c, id: crypto.randomUUID(), ts } as Correction);
+    if (remember && c.kind === 'reassign') await addFact(d, rememberFact(remember, c.workflow, ts));
     setNotice('Saved. The figures are updated.');
     await refresh();
   };
@@ -618,7 +704,7 @@ function Week() {
       <div className="strip-wrap">
         <dl className="kpis">
           <div className="kpi">
-            <dt>Recorded</dt>
+            <dt>Time</dt>
             <dd className="value">
               <DurationFigure ms={week.ms} />
             </dd>
@@ -702,6 +788,7 @@ function Week() {
                       client={c}
                       week={week}
                       clients={clients}
+                      known={known}
                       onChange={change}
                       onBudget={async (b) => {
                         await setBudget(await db(), c.orgKey, b);
@@ -737,10 +824,16 @@ function Week() {
           <div className="panel-head">
             <h2 id="check-title">To check</h2>
             <span className="meta">
-              {minutes(week.toCheck.ms)} with no client · never given to one unless you say
+              {minutes(week.toCheck.ms)} with no client · suggestions are on the dashboard
             </span>
           </div>
-          <Lines lines={week.toCheck.lines} zone={zone} clients={clients} onChange={change} />
+          <Lines
+            lines={week.toCheck.lines}
+            zone={zone}
+            clients={clients}
+            known={known}
+            onChange={change}
+          />
         </section>
       )}
 
@@ -761,7 +854,7 @@ function Week() {
       {week.changes.length > 0 && (
         <section className="card panel" aria-labelledby="changes-title">
           <div className="panel-head">
-            <h2 id="changes-title">Your changes this week</h2>
+            <h2 id="changes-title">Changes this week</h2>
             <span className="meta">what Mirror measured is kept; undo puts it back</span>
           </div>
           <ul className="changes">

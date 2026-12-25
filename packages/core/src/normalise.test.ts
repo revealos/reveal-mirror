@@ -128,3 +128,21 @@ describe('applyResolutions', () => {
     expect(brief(out)).toEqual([[10, 20, 'A', 'confirmed']]);
   });
 });
+
+describe('the kind of page', () => {
+  it('is kept, and keeps neighbouring time apart only where it differs', () => {
+    const at = (start: number, family?: 'xero_files' | 'xero_home'): Interval => ({
+      ...iv(start, start + 10, 'A', 'observed'),
+      ...(family ? { family } : {}),
+    });
+    const out = normalise([at(0, 'xero_files'), at(10, 'xero_files'), at(20, 'xero_home'), at(30)]);
+    expect(out.map((i) => [i.start, i.end, i.family])).toEqual([
+      [0, 20, 'xero_files'],
+      [20, 30, 'xero_home'],
+      [30, 40, undefined],
+    ]);
+    // Overlapping copies count once and keep it too.
+    expect(normalise([at(0, 'xero_files'), at(5, 'xero_files')])).toHaveLength(1);
+    expect(normalise([at(0)])[0]).not.toHaveProperty('family');
+  });
+});

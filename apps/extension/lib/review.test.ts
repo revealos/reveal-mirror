@@ -1,7 +1,20 @@
+import 'fake-indexeddb/auto';
 import { emptyMonth, type PracticeMonth } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
-import type { Budget } from './db.ts';
-import { actionsFor, beforeAndAfter, budgetMsFor, type ReviewAction, reviewOf } from './review.ts';
+import { type Budget, DB_NAME, ensureClient, openMirrorDB, setBudget, setLabel } from './db.ts';
+import { linkClients } from './plan-entries.ts';
+import {
+  actionsFor,
+  budgetMsFor,
+  buildReview,
+  joinBudgets,
+  type ReviewAction,
+  removeAction,
+  reviewActions,
+  reviewOf,
+  saveAction,
+  updateAction,
+} from './review.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -104,14 +117,77 @@ describe('practice review', () => {
     expect(actionsFor(actions, '2026-12', monthOf).map((a) => a.id)).toEqual(['1', '3']);
   });
 
-  it('compares a job before and after a change', () => {
-    const history = [
-      { month: '2026-09', ms: 6 * HOUR },
-      { month: '2026-10', ms: 8 * HOUR },
-      { month: '2026-11', ms: 5 * HOUR },
-      { month: '2026-12', ms: 3 * HOUR },
+  it('says nothing about what the time on one client went on', () => {
+    expect(JSON.stringify(review())).not.toMatch(/finding_invoices|bank_reconciliation|payroll/);
+  });
+});
+
+describe('the review from what this Mirror holds', () => {
+  const NOW = Date.UTC(2027, 0, 12, 12);
+  let n = 0;
+  async function withPractice(role: 'owner' | 'member' = 'owner') {
+    const db = await openMirrorDB(`${DB_NAME}-review-${++n}`);
+    await db.put('meta', { id: 'p', key: 'k', salt: 's', role, joinedAt: 0 }, 'practice');
+    await db.put('meta', { a: 'xero.A', b: 'xero.B', c: 'xero.C' }, 'practiceOrgs');
+    await db.put('meta', { at: NOW, ok: true }, 'practiceSync');
+    await db.put('meta', months, 'practiceView');
+    for (const [key, name] of [
+      ['a', 'Client A'],
+      ['b', 'Client A books'],
+      ['c', 'Client C'],
+    ] as const) {
+      await ensureClient(db, key, 1);
+      await setLabel(db, key, name);
+    }
+    return db;
+  }
+
+  it('shows a client with linked entries once, with all its time and both its budgets', async () => {
+    const db = await withPractice();
+    await setBudget(db, 'a', { period: 'month', minutes: 360 });
+    await setBudget(db, 'b', { period: 'month', minutes: 120 });
+    const apart = await buildReview(db, '2026-12', NOW);
+    expect(apart?.clients).toBe(3);
+    await linkClients(db, 'a', 'b', 'one');
+    const r = await buildReview(db, '2026-12', NOW);
+    expect(r?.clients).toBe(2);
+    expect(r?.ms).toBe(apart?.ms);
+    expect(r?.names).toHaveLength(2);
+    expect(r?.jobs.filter((j) => j.key === 'xero.A' || j.key === 'xero.B')).toMatchObject([
+      { key: 'xero.A', ms: 10 * HOUR, budgetMs: 8 * HOUR, varianceMs: 2 * HOUR },
+    ]);
+  });
+
+  it('turns budgets of different kinds into one for the month', () => {
+    expect(joinBudgets([], 30)).toBeUndefined();
+    const list: Budget[] = [
+      { orgKey: 'a', period: 'month', minutes: 100 },
+      { orgKey: 'b', period: 'week', minutes: 70 },
     ];
-    expect(beforeAndAfter(history, '2026-11')).toEqual({ before: 7 * HOUR, after: 3 * HOUR });
-    expect(beforeAndAfter(history, '2026-12')).toBeNull();
+    expect(joinBudgets(list, 28)).toMatchObject({ period: 'month', minutes: 380 });
+    expect(joinBudgets(list.slice(1), 28)).toMatchObject({ period: 'week', minutes: 70 });
+  });
+
+  it('is for the owner only', async () => {
+    expect(await buildReview(await withPractice('member'), null, NOW)).toBeNull();
+  });
+
+  it('reads actions kept before there was anything to measure, and changes one at a time', async () => {
+    const db = await withPractice();
+    const old = { client: 'xero.A', decision: 'x', owner: '', due: '', status: 'open', created: 1 };
+    await db.put('meta', [{ ...old, id: '1' }], 'reviewActions');
+    expect(await reviewActions(db)).toEqual([{ ...old, id: '1' }]);
+    await Promise.all([
+      saveAction(db, { ...old, status: 'open', id: '2' }),
+      updateAction(db, '1', (a) => ({ ...a, decision: 'y' })),
+      saveAction(db, { ...old, status: 'open', id: '3' }),
+    ]);
+    expect((await reviewActions(db)).map((a) => [a.id, a.decision])).toEqual([
+      ['1', 'y'],
+      ['2', 'x'],
+      ['3', 'x'],
+    ]);
+    await removeAction(db, '2');
+    expect((await reviewActions(db)).map((a) => a.id)).toEqual(['1', '3']);
   });
 });

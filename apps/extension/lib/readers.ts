@@ -122,6 +122,15 @@ export function answerClock(now: () => number = Date.now): {
   };
 }
 
+/** How long after a page has loaded the browser may still be starting its reader. */
+const START_MS = 2_000;
+
+/** Whether this reader started as the page loaded, not in a page that was already open. */
+export function startedWithPage(now = performance.now()): boolean {
+  const [page] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return page !== undefined && (page.loadEventEnd === 0 || now - page.loadEventEnd < START_MS);
+}
+
 /** Whether a reader should stop: the message lists what is allowed, and this page is not on it. */
 export function mustStop(message: unknown, host: string): boolean {
   const m = message as Partial<Extract<Message, { type: 'allowed-sites' }>> | null;

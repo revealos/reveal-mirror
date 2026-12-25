@@ -105,6 +105,10 @@ export function HelpMenu({ onDiscuss }: { onDiscuss?: () => void }) {
             </span>
           </a>
           <hr />
+          <a role="menuitem" href={`${pageUrl('help')}#recommend`}>
+            <span className="mt">Recommend Mirror</span>
+            <span className="md">A message to copy or email</span>
+          </a>
           <a role="menuitem" href={pageUrl('reveal')}>
             <span className="mt">Try Reveal</span>
             <span className="md">Document retrieval for practices</span>
@@ -167,6 +171,7 @@ export function SiteFooter({ note }: { note?: string }) {
       </span>
       <nav className="foot-nav" aria-label="About Mirror">
         <a href={pageUrl('help')}>Help</a>
+        <a href={`${pageUrl('help')}#recommend`}>Recommend Mirror</a>
         <a href={pageUrl('settings')}>Privacy</a>
         <a href={pageUrl('reveal')}>About Reveal</a>
         <a href={`mailto:${LINKS.email}`}>{LINKS.email}</a>

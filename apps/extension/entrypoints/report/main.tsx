@@ -6,7 +6,9 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { openMirrorDB } from '../../lib/db.ts';
 import { percent } from '../../lib/economics.ts';
+import { missing, serviceText, valueFor } from '../../lib/explore.ts';
 import { Lockup, Mark } from '../../lib/Mark.tsx';
+import { loadProfit, type ProfitMonth, rowsIn } from '../../lib/profit.ts';
 import {
   buildReport,
   pounds,
@@ -46,7 +48,11 @@ function lede(report: Report): string {
   }
   const { below, of } = report.below;
   parts.push(
-    `${below} of the ${of} client${of === 1 ? '' : 's'} with fees ${below === 1 ? 'was' : 'were'} under the ${pounds(report.targetPence)} target.`,
+    `${
+      of === 1
+        ? `The one client with a fee was ${below === 1 ? '' : 'not '}under`
+        : `${below === 0 ? 'None' : below} of the ${of} clients with fees ${below === 1 ? 'was' : 'were'} under`
+    } the ${pounds(report.targetPence)} target.`,
   );
   const lowest = rated[0];
   const highest = rated[rated.length - 1];
@@ -59,7 +65,20 @@ function lede(report: Report): string {
   return parts.join(' ');
 }
 
-function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
+function Sheet({
+  report,
+  profit,
+  withNames,
+}: {
+  report: Report;
+  profit: ProfitMonth | null;
+  withNames: boolean;
+}) {
+  // Worth a table once some of the time has a service.
+  const services = profit ? rowsIn(profit, 'service', {}) : [];
+  const byService = services.some((s) => s.key !== null) ? services : [];
+  /** Any fee given to a service. Without one, those columns would be all dashes. */
+  const divided = byService.some((s) => s.key !== null && s.figures.feePence !== null);
   const { rows, others, total } = summaryRows(report, 8, withNames);
   const rangeLabel = `1–${zoneParts(report.to - 1, report.zone).day} ${zoneFormat(report.zone, { month: 'long' }).format(report.from)}`;
   const rate = (p: number | null, low = false) => (
@@ -135,7 +154,7 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
                       Labour
                     </th>
                     <th scope="col" className="num">
-                      Fee less labour
+                      Contribution
                     </th>
                     <th scope="col" className="num">
                       Margin
@@ -182,11 +201,58 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
             Effective hourly = monthly fee ÷ measured time, for clients with a fee and at least 15
             minutes.
             {costed
-              ? ` Labour is time × ${pounds(report.labourPence ?? 0)} an hour of staff time. Fee less labour and margin are shown only for clients the practice said one person works on, and are before overheads.`
+              ? ` Labour is time × ${pounds(report.labourPence ?? 0)} an hour of staff time, the practice’s own estimate. Contribution is the fee less labour, before overheads. It and margin are shown for clients the practice said one person works on, and in a combined row when every client in it has them.`
               : ' Staff cost is not included.'}
             {report.current &&
               ` The month is still running, so ${report.feeDays} of ${report.monthDays} days of each fee are counted.`}{' '}
             Figures under the {pounds(report.targetPence)} target are in bold.
+          </p>
+        </>
+      )}
+
+      {profit && byService.length > 0 && (
+        <>
+          <h2>Services</h2>
+          <table className="rtable">
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                {[
+                  'Time',
+                  ...(divided ? ['Fees'] : []),
+                  ...(costed ? ['Labour'] : []),
+                  ...(costed && divided ? ['Contribution', 'Margin'] : []),
+                ].map((h) => (
+                  <th key={h} scope="col" className="num">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {byService.map(({ key, figures: f }) => (
+                <tr key={key ?? 'none'}>
+                  <th scope="row">{serviceText(profit, key)}</th>
+                  <td className="num">{formatDuration(f.ms)}</td>
+                  {divided && <td className="num">{money(f.feePence)}</td>}
+                  {costed && <td className="num">{money(f.labourPence)}</td>}
+                  {costed && divided && (
+                    <>
+                      <td className="num">{money(valueFor(f, 'contribution'))}</td>
+                      <td className="num">{f.margin === null ? '—' : percent(f.margin)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="note">
+            {divided
+              ? 'Fees count towards a service only where the practice said how they divide; they are never divided by time.'
+              : 'The practice has not said how its fees divide between services, so what each one makes is not shown.'}
+            {divided &&
+              byService.some((s) => missing(s.figures, 'contribution', { service: s.key })) &&
+              ' A dash means something needed for that figure is not known.'}
           </p>
         </>
       )}
@@ -230,6 +296,8 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
             : 'All measured time was placed with a client.'}
           {report.confirmedMs > 0 &&
             ` ${formatDuration(report.confirmedMs)} was assigned to clients by hand.`}
+          {report.filling.ms > 0 &&
+            ` ${formatDuration(report.filling.ms)} was filled in by Mirror from earlier answers.`}
           {report.manualMs > 0 &&
             ` ${formatDuration(report.manualMs)} of work away from the browser was entered by hand and is included.`}
         </p>
@@ -258,12 +326,14 @@ function Sheet({ report, withNames }: { report: Report; withNames: boolean }) {
 
 function ReportPage() {
   const [report, setReport] = useState<Report | null>(null);
+  const [profit, setProfit] = useState<ProfitMonth | null>(null);
   const [withNames, setWithNames] = useState(false);
 
   useEffect(() => {
     (async () => {
       const db = await openMirrorDB();
       const r = await buildReport(db, requestedMonth(), Date.now());
+      setProfit(await loadProfit(db, r.from, r.to));
       db.close();
       setReport(r);
       document.title = `Mirror report, ${r.title}`;
@@ -286,7 +356,7 @@ function ReportPage() {
           Print or save as PDF
         </button>
       </div>
-      <Sheet report={report} withNames={withNames} />
+      <Sheet report={report} profit={profit} withNames={withNames} />
     </>
   );
 }

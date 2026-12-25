@@ -38,6 +38,16 @@ export interface PracticeMonth {
    * A Mirror from before marks keeps those that are there and adds none.
    */
   marks?: string[];
+  /**
+   * Set by the owner's Mirror when the practice takes part in comparisons with other practices, so
+   * that every other Mirror in it asks its own person. Absent in a practice that does not.
+   */
+  asks?: true;
+  /**
+   * How many of `contributors` agreed to that before the month began. A count only. Figures leave
+   * the practice only when it is all of them; a Mirror too old to ask never adds to it.
+   */
+  agreed?: number;
 }
 
 /** More than two months of daily additions from thirty Mirrors, in about 30 KB. */
@@ -169,6 +179,8 @@ export function parseMonth(value: unknown, month: string): PracticeMonth | null 
     }
   }
   for (const label of Object.values(m.labels)) if (typeof label !== 'string') return null;
+  if (m.asks !== undefined && m.asks !== true) return null;
+  if (m.agreed !== undefined && !(Number.isInteger(m.agreed) && m.agreed >= 0)) return null;
   if (
     m.marks !== undefined &&
     !(Array.isArray(m.marks) && m.marks.every((k) => typeof k === 'string'))

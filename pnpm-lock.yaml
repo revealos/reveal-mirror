@@ -4,6 +4,8 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+packageExtensionsChecksum: sha256-2PlMz07xerRQIYMdFeWczo2qHbwaApSqRxPSvMuFGW8=
+
 importers:
 
   .:
@@ -1508,6 +1510,7 @@ snapshots:
     dependencies:
       '@huggingface/jinja': 0.5.13
       '@huggingface/tokenizers': 0.2.0
+      onnxruntime-common: 1.31.0-dev.20260911-2a43ec07e
       onnxruntime-node: 1.30.0
       onnxruntime-web: 1.31.0-dev.20260914-8d85527a0
       sharp: 0.35.6(@types/node@24.19.5)

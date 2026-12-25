@@ -6,6 +6,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LINKS, pageUrl, REPLIER } from '../../lib/links.ts';
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
+import { Recommend } from '../../lib/Recommend.tsx';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import { useDb } from '../../lib/useDb.ts';
 
@@ -19,6 +20,8 @@ function Help() {
   const discuss = () => setSheet({ kind: 'review', mode: 'video', source: 'help-menu' });
 
   useEffect(() => {
+    // The page is drawn after the browser looked for the place the address names.
+    if (location.hash === '#recommend') document.getElementById('recommend')?.scrollIntoView();
     if (location.hash === '#talk') setSheet({ kind: 'review', mode: 'video', source: 'help-menu' });
   }, []);
 
@@ -77,6 +80,8 @@ function Help() {
           </button>
         </div>
       </section>
+
+      <Recommend />
 
       <section className="card inline-card" id="talk">
         <div>

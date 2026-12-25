@@ -1,0 +1,14 @@
+{
+  "extension_pages_csp_adds": [
+    "https://benchmarks.revealos.com/mirror/v1/benchmarks/contribute",
+    "https://benchmarks.revealos.com/mirror/v1/benchmarks/releases"
+  ],
+  "network": {
+    "urls": [
+      "https://benchmarks.revealos.com/mirror/v1/benchmarks/contribute",
+      "https://benchmarks.revealos.com/mirror/v1/benchmarks/releases"
+    ]
+  },
+  "permissions": [],
+  "optional_host_permissions": []
+}
