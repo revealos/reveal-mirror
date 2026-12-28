@@ -7,9 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.2.0]
+## [1.2.0] - 2026-12-28
 
-Not yet in either store.
+The first version in the Chrome Web Store and Microsoft Edge Add-ons.
 
 ### Added
 
@@ -41,7 +41,7 @@ Not yet in either store.
 
 ## [1.1.3]
 
-Not yet in either store.
+Never released in a store.
 
 ### Fixed
 
@@ -50,7 +50,7 @@ Not yet in either store.
 
 ## [1.1.2]
 
-Not released.
+Never released in a store.
 
 ### Fixed
 
@@ -61,7 +61,7 @@ Not released.
 
 ## [1.1.1]
 
-Not released.
+Never released in a store.
 
 ### Changed
 
@@ -79,7 +79,7 @@ Not released.
 
 ## [1.1.0]
 
-Not released.
+Never released in a store.
 
 ### Added
 
@@ -145,7 +145,7 @@ Not released.
 
 ## [1.0.0]
 
-The first version, for Chrome and Microsoft Edge 120 and later. Not yet in either store.
+The first version, for Chrome and Microsoft Edge 120 and later. Never released in a store.
 
 ### Added
 

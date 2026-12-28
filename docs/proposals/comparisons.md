@@ -58,7 +58,7 @@ anything made from them, are not sent and have no field to go in.
    coarse?
 4. **Store rules.** Chrome's and Microsoft's rules limit what an extension's data may be used for, even
    once it is combined. The figures are used only inside Mirror, for the comparison and for finding
-   pages Mirror gets wrong. The listings and the privacy page need the wording below before release.
+   pages Mirror gets wrong. The published listings and the privacy page need the wording below before comparisons are switched on.
 5. **Keeping it separate.** The service has its own process, storage and address, so that nothing sent
    by the request form or a practice's sealed total can be joined to it.
 
@@ -78,7 +78,7 @@ anything made from them, are not sent and have no field to go in.
 - This discussion settled, and a privacy review of re-identification and of monitoring at work.
 - The service running at its own address, with logs that keep no request bodies, a stated period for
   the host's own connection records, and backups that expire no later than the figures do.
-- The privacy page, store listings and in-app wording published together.
+- The privacy page, both store listings and the in-app wording updated together.
 - Practices checked by hand before each is given an invitation.
 - At least 20 of them, before anything can be shown. Until then Mirror says that there are not enough.
 

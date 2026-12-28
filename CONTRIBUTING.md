@@ -5,6 +5,11 @@ new provider support.
 
 ## Getting started
 
+To use Mirror, install it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo)
+or [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce).
+The steps below are for working on it.
+
 Requirements: Node.js 24 (see `.nvmrc`) and pnpm 10.
 
 ```bash
@@ -52,6 +57,26 @@ Mirror's privacy guarantees are part of its design, so they apply to every contr
 - Never read tab titles, page text or form contents beyond what [docs/PRIVACY-MODEL.md](docs/PRIVACY-MODEL.md) describes.
 - Never persist URLs, query strings, record identifiers or client names.
 - Do not add analytics, telemetry or error-reporting services.
+
+## Releasing
+
+Released versions are built from `main` and published by a maintainer. Both stores review every
+version before anyone receives it, so a release is not immediate.
+
+1. Raise the version in `apps/extension/package.json`.
+2. Add the version to [CHANGELOG.md](CHANGELOG.md). Date its heading when it reaches the stores.
+3. Run the checks above, then build the packages:
+
+```bash
+node scripts/fetch-model.mjs
+pnpm --filter @mirror/extension zip   # writes a package per browser to apps/extension/.output
+```
+
+4. Upload the Chrome package to the Chrome Web Store listing and the Edge package to the Microsoft
+   Edge Add-ons listing, and submit both for review. Browsers then update people automatically.
+
+Anything merged to `main` is public before it ships, so a security fix should go out as a release
+promptly rather than waiting for other work.
 
 ## Code of conduct
 

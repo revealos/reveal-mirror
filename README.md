@@ -5,12 +5,14 @@
 Free, privacy-first operational intelligence for accounting and bookkeeping practices.
 Built by [Reveal](https://www.revealos.com).
 
-[Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
+[Add to Chrome](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo) ·
+[Add to Edge](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce) ·
+[Mirror](https://www.revealos.com/mirror) · [Reveal](https://www.revealos.com) ·
+[Issues](https://github.com/revealos/reveal-mirror/issues)
 
 > [!NOTE]
-> **Status: first version ready, not yet in the browser stores.** Until it is, you can build Mirror
-> from this repository. What it observes, stores and sends is set out in the
-> [privacy model](docs/PRIVACY-MODEL.md).
+> Mirror is free, and each released version is built from this repository. What it observes, stores
+> and sends is set out in the [privacy model](docs/PRIVACY-MODEL.md).
 
 ## What is Mirror?
 
@@ -107,11 +109,16 @@ Reveal. Find out more at [revealos.com](https://www.revealos.com).
 
 ## Project status
 
-The current version is 1.2.0. Mirror is not in the Chrome Web Store or Microsoft Edge Add-ons yet.
+The current version is 1.2.0, released in both stores on 28 December 2026:
 
-To try it now, follow [CONTRIBUTING.md](CONTRIBUTING.md) to build it. Then open
+- [Chrome Web Store](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo), for Chrome
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce), for Edge
+
+Your browser keeps Mirror up to date. The [changelog](CHANGELOG.md) lists what each version adds.
+
+To build it from this repository instead, follow [CONTRIBUTING.md](CONTRIBUTING.md). Then open
 `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select
-`apps/extension/.output/chrome-mv3`. The [changelog](CHANGELOG.md) lists what each version adds.
+`apps/extension/.output/chrome-mv3`.
 
 ## Security and responsible disclosure
 

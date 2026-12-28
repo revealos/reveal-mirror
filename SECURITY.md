@@ -2,8 +2,9 @@
 
 ## Supported versions
 
-Mirror has not yet had a public release. Security fixes are applied to the `main` branch and will
-be included in the first and all subsequent releases.
+The supported version is the current release, 1.2.0, in the Chrome Web Store and Microsoft Edge
+Add-ons. Security fixes are applied to the `main` branch and go into the next release, which
+browsers install automatically. Earlier versions are not supported.
 
 ## Reporting a vulnerability
 
