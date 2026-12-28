@@ -4,7 +4,8 @@ This document describes what the Mirror browser extension observes, what it stor
 never collects. It is the reference for contributors and reviewers. If the code and this document
 ever disagree, that is a bug.
 
-> This document describes Mirror as it is built in this repository, and changes with it.
+> This document describes Mirror as it is built in this repository, and changes with it. It
+> matches the released version, 1.2.0, and may run ahead of the version you have installed.
 
 ## Principles
 

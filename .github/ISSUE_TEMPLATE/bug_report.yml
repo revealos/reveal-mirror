@@ -30,6 +30,16 @@ body:
       description: Shown at the foot of Mirror's Help page, and on your browser's extensions page.
       placeholder: e.g. 1.2.0
   - type: dropdown
+    id: install
+    attributes:
+      label: How did you install Mirror?
+      options:
+        - Chrome Web Store
+        - Microsoft Edge Add-ons
+        - Built from this repository
+    validations:
+      required: true
+  - type: dropdown
     id: browser
     attributes:
       label: Browser

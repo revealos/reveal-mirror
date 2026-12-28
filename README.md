@@ -5,12 +5,14 @@
 Free, privacy-first operational intelligence for accounting and bookkeeping practices.
 Built by [Reveal](https://www.revealos.com).
 
-[Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
+[Add to Chrome](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo) ·
+[Add to Edge](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce) ·
+[Mirror](https://www.revealos.com/mirror) · [Reveal](https://www.revealos.com) ·
+[Issues](https://github.com/revealos/reveal-mirror/issues)
 
 > [!NOTE]
-> **Mirror is free in the [Chrome Web Store](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo)
-> and [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce).**
-> What it observes, stores and sends is set out in the [privacy model](docs/PRIVACY-MODEL.md).
+> Mirror is free, and each released version is built from this repository. What it observes, stores
+> and sends is set out in the [privacy model](docs/PRIVACY-MODEL.md).
 
 ## What is Mirror?
 
