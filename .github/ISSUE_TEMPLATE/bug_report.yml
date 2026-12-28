@@ -27,7 +27,8 @@ body:
     id: version
     attributes:
       label: Mirror version
-      placeholder: e.g. 0.1.0
+      description: Shown at the foot of Mirror's Help page, and on your browser's extensions page.
+      placeholder: e.g. 1.2.0
   - type: dropdown
     id: browser
     attributes:

@@ -8,8 +8,8 @@ Built by [Reveal](https://www.revealos.com).
 [Reveal](https://www.revealos.com) · [Issues](https://github.com/revealos/reveal-mirror/issues)
 
 > [!NOTE]
-> **Mirror is free in the [Chrome Web Store](https://chromewebstore.google.com/detail/ikmhilpbgkmojkoncnckioicglnbibfo)
-> and [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/apnpkkhoalnnppfedeapkhkciembfpce).**
+> **Mirror is free in the [Chrome Web Store](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo)
+> and [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce).**
 > What it observes, stores and sends is set out in the [privacy model](docs/PRIVACY-MODEL.md).
 
 ## What is Mirror?
@@ -109,8 +109,8 @@ Reveal. Find out more at [revealos.com](https://www.revealos.com).
 
 The current version is 1.2.0, released in both stores on 28 December 2026:
 
-- [Chrome Web Store](https://chromewebstore.google.com/detail/ikmhilpbgkmojkoncnckioicglnbibfo), for Chrome
-- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/apnpkkhoalnnppfedeapkhkciembfpce), for Edge
+- [Chrome Web Store](https://chromewebstore.google.com/detail/mirror-by-reveal/ikmhilpbgkmojkoncnckioicglnbibfo), for Chrome
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mirror-by-reveal/apnpkkhoalnnppfedeapkhkciembfpce), for Edge
 
 Your browser keeps Mirror up to date. The [changelog](CHANGELOG.md) lists what each version adds.
 
