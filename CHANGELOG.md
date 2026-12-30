@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0]
+
 ### Added
 
 - Say who your work is for, and what it is, in Mirror's panel while you work. Where a page does not show the
@@ -39,6 +41,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A new hourly target applies from the month shown. Earlier months keep the one they were counted against, where
   changing it used to change their count of clients below target too.
 - The chat answers questions about the target: what it is, which clients are below it and how to change it.
+- The chat no longer takes an amount in dollars or euros for pounds in a "what if". It asks for it in pounds.
 
 ## [1.2.0] - 2026-12-28
 
