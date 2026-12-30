@@ -492,7 +492,7 @@ function feesFor(
   zone: string,
 ): Map<string, number> {
   const share = daysShare(from, to, zone);
-  return new Map([...fees].map(([orgKey, pence]) => [orgKey, pence * share]));
+  return new Map([...fees].map(([orgKey, pence]) => [orgKey, Math.round(pence * share)]));
 }
 
 /** Everything the dashboard shows for the month containing `month`, as of `now`. */

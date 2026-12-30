@@ -552,8 +552,12 @@ export async function targetPence(db: MirrorDB, month: MonthKey): Promise<number
   );
 }
 
-/** Sets the target from `month` on. Earlier months keep the one they were counted against. */
+/**
+ * Sets the target from `month` on. Earlier months keep the one they were counted against. Giving the
+ * one already in force keeps nothing, so a change made later to an earlier month still carries on.
+ */
 export async function setTargetPence(db: MirrorDB, pence: number, month: MonthKey): Promise<void> {
+  if (Math.round(pence) === (await targetPence(db, month))) return;
   const tx = db.transaction('meta', 'readwrite');
   const changes = ((await tx.store.get('targets')) as TargetChange[] | undefined) ?? [];
   const kept = changes.filter((c) => c.from !== month);

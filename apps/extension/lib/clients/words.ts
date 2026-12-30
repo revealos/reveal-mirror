@@ -107,6 +107,8 @@ export const ISSUE_WORDS: Record<Issue['kind'], (n: number) => string> = {
   'not-joined': (n) =>
     `${count(n, 'line', 'lines')} could be for more than one client with that name, and ${n === 1 ? 'was' : 'were'} not used`,
   'zero-fee': (n) => `${count(n, 'fee is', 'fees are')} £0, and taken as not known`,
+  'other-money': (n) =>
+    `${count(n, 'amount', 'amounts')} invoiced or paid ${n === 1 ? 'is' : 'are'} not in pounds, and not shown`,
   'bad-company': (n) =>
     `${count(n, 'company number is', 'company numbers are')} not in the usual form, and not used`,
   'bad-day': (n) =>

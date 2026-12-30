@@ -252,6 +252,17 @@ describe('asking Mirror to do something', () => {
     ['set target hourly rate to £80', /change under Below target/],
     ['change my target to £80 an hour', /change under Below target/],
     ['raise the hourly target by £10', /change under Below target/],
+    ['set targets', /change under Below target/],
+    ['change our targets to £80', /change under Below target/],
+    ['set the monthly target to £80', /change under Below target/],
+    ['set a £80 target', /change under Below target/],
+    ['make £80 the target', /change under Below target/],
+    ['set the hourly rate target to £80', /change under Below target/],
+    ['edit the target', /change under Below target/],
+    ['get rid of the target', /change under Below target/],
+    ['set the target margin to 40%', /The one target Mirror has/],
+    ['set the sales target to £900', /The one target Mirror has/],
+    ["set Target Furniture's fee to £500", /no client called/],
     ["set Client A's fee to $500", /did not follow|How much|pounds/],
     ["set Client A's fee to €500", /did not follow|How much|pounds/],
     ['rename Client A to Client B', /already called/],
@@ -463,6 +474,18 @@ describe('asking Mirror to do something', () => {
       : null;
     const got = await askedToDo(db, q, { ...on(a), operation }, month, NOW, ZONE, before);
     expect(got).toMatchObject({ say: expect.stringMatching(say) });
+  });
+
+  it('takes "it" for the target after a question about the target, and not for a client’s fee', async () => {
+    const after = (q: string, client?: string) => {
+      const where = client ? { client } : {};
+      const operation = { op: 'target', where, period: 'now' } as const;
+      return askedToDo(db, q, { ...NO_CONTEXT, where, operation }, month, NOW, ZONE, 'targets?');
+    };
+    for (const q of ['change it to £80', 'set it to £100', 'raise it by £5', 'change it'])
+      expect(await after(q), q).toMatchObject({ say: expect.stringContaining('Below target') });
+    // One client was asked about since, so their fee is meant.
+    expect(await after('raise it to £600 a month', a)).toMatchObject({ proposal: {} });
   });
 
   it.each<[string, RegExp]>([

@@ -83,6 +83,7 @@ export interface Issue {
     | 'same-client'
     | 'not-joined'
     | 'zero-fee'
+    | 'other-money'
     | 'bad-company'
     | 'bad-day'
     | 'list-moved'

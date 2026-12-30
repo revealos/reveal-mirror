@@ -116,7 +116,7 @@ export type Operation =
   /** "Costing the most" can mean the most labour or the least left. */
   | { op: 'which-cost' }
   /** A period other than the ones shown, or something Mirror does not hold. */
-  | { op: 'not-here'; about: 'period' | 'data' | 'average' }
+  | { op: 'not-here'; about: 'period' | 'data' | 'average' | 'currency' }
   | { op: 'unclear'; two?: true };
 
 export interface Months {
@@ -187,7 +187,8 @@ const OPERATIONS = new Set<Operation['op']>([
  * Kinds the learnt readers were never shown an example of, so neither can say that a question is or
  * is not one. The rules alone tell, and nothing else changes what they made of it.
  */
-export const byRulesAlone = (o: Operation): boolean => o.op === 'target';
+export const byRulesAlone = (o: Operation): boolean =>
+  o.op === 'target' || (o.op === 'not-here' && o.about === 'currency');
 
 /**
  * Checks an operation from outside this file, such as one a model chose, against the month. Null
@@ -498,11 +499,13 @@ function workOut(operation: Operation, months: Months): Answer {
       };
     case 'not-here':
       return unknown(
-        operation.about === 'average'
-          ? 'Mirror adds figures up here and doesn’t average them, except fees for each hour.'
-          : operation.about === 'period'
-            ? `These figures are for ${month.title}. For another month, choose it above. Mirror gives a month at a time here, and can’t say what comes next.`
-            : 'Mirror doesn’t hold that. It has the time on work, what that time costs and the fees you have given. It has no invoices, payments or charge-out rates.',
+        operation.about === 'currency'
+          ? 'Mirror works in pounds and doesn’t change other money into them. Say the amount in pounds.'
+          : operation.about === 'average'
+            ? 'Mirror adds figures up here and doesn’t average them, except fees for each hour.'
+            : operation.about === 'period'
+              ? `These figures are for ${month.title}. For another month, choose it above. Mirror gives a month at a time here, and can’t say what comes next.`
+              : 'Mirror doesn’t hold that. It has the time on work, what that time costs and the fees you have given. It has no invoices, payments or charge-out rates.',
         { slice: null, next: STARTERS },
       );
     case 'no-client':
@@ -545,7 +548,9 @@ function workOut(operation: Operation, months: Months): Answer {
       const blocked = withheld(shown, where, 'client');
       if (blocked) return refused(blocked);
       const target = shown.targetPence;
-      const set = `${period === 'now' ? 'Your target is' : `In ${shown.title} the target was`} ${money(target)} for each hour.`;
+      // A month that is over had its own target, which may not be the one in force now.
+      const going = period === 'now' && shown.partial;
+      const set = `${going ? 'Your target is' : `In ${shown.title} the target was`} ${money(target)} for each hour.`;
       const rows = shownRows(shown, null, 'client', where, 'rate').filter((r) => r.key !== null);
       const known = rows.flatMap(({ value, ...r }) => (value === null ? [] : [{ ...r, value }]));
       const slice: ExploreState = {
@@ -571,11 +576,18 @@ function workOut(operation: Operation, months: Months): Answer {
         return {
           ...base,
           kind: 'answer',
-          lead: `${subject()} ${period === 'now' ? 'brings' : 'brought'} in ${money(one.value)} for each hour, ${
+          lead: `${subject()} ${going ? 'brings' : 'brought'} in ${money(one.value)} for each hour, ${
             gap === 0
               ? 'which is the target'
               : `${money(Math.abs(gap))} ${gap < 0 ? 'below' : 'above'} the ${money(target)} target`
           }.`,
+          support:
+            gap < 0
+              ? [
+                  `At the target, ${hoursText(one.figures.ms)} would take a fee of ${money((target * one.figures.ms) / 3_600_000)}${shown.partial ? ' for those days' : ''}.`,
+                ]
+              : [],
+          scope: scopeText(shown, where),
           caution: days,
           next: ['Which clients are below target?', 'How sure are you?'],
           slice,
@@ -583,8 +595,9 @@ function workOut(operation: Operation, months: Months): Answer {
       }
       const below = known.filter((r) => r.value < target);
       const without = rows.length - known.length;
-      const verb = (n: number) =>
-        period === 'now' ? (n === 1 ? 'is' : 'are') : n === 1 ? 'was' : 'were';
+      const verb = (n: number) => (going ? (n === 1 ? 'is' : 'are') : n === 1 ? 'was' : 'were');
+      // Only as much of an earlier month as has passed of this one.
+      const part = !going && shown.partial ? `, counting only ${shown.range}` : '';
       return {
         ...base,
         kind: known.length === 0 ? 'unknown' : 'answer',
@@ -592,8 +605,8 @@ function workOut(operation: Operation, months: Months): Answer {
           known.length === 0
             ? 'No client has both a fee and enough time to compare with it.'
             : below.length === 0
-              ? `No client ${verb(1)} below it.`
-              : `${below.length} of ${plural(known.length, 'client')} ${verb(below.length)} below it.`
+              ? `No client ${verb(1)} below it${part}.`
+              : `${below.length} of ${plural(known.length, 'client')} ${verb(below.length)} below it${part}.`
         }`,
         support: [
           ...(below.length > 0
@@ -613,10 +626,12 @@ function workOut(operation: Operation, months: Months): Answer {
             ? ['To change the target, press change under Below target, at the top of the page.']
             : []),
         ],
+        scope: scopeText(shown, where),
         caution: known.length === 0 ? null : days,
         next: [...(without > 0 ? ['Which clients have no fee?'] : []), ...STARTERS].slice(0, 3),
         slice,
-        ...(below[0] ? { focus: below[0].where } : {}),
+        // "It" and "they" are not the first of several.
+        ...(below.length === 1 && below[0] ? { focus: below[0].where } : {}),
       };
     }
     case 'pairs': {

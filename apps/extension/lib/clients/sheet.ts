@@ -295,12 +295,14 @@ function numberStyles(xml: string): { date: boolean; money: string | null }[] {
     return /[dy]/i.test(code) && !/[#0]/.test(code);
   };
   // "[$€-2]" shows a euro sign, "[$£-809]" a pound sign, and "[$-809]" only says which country's.
-  const moneyOf = (id: number) =>
-    otherMoney(
-      (custom.get(id) ?? '')
-        .replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1')
-        .replace(/\[[^\]]*\]|["\\]/g, ''),
-    );
+  const moneyOf = (id: number) => {
+    const code = custom.get(id) ?? '';
+    const shown = [...code.matchAll(/\[\$([^\]-]*)[^\]]*\]/g)].map(([, sign = '']) => sign.trim());
+    const other = shown.find((sign) => sign !== '' && !/^(£|GBP)$/i.test(sign));
+    // Any sign there is one for money, so one Mirror does not know is still not pounds.
+    if (other) return otherMoney(other) ?? '¤';
+    return otherMoney(code.replace(/\[[^\]]*\]|["\\]/g, ''));
+  };
   return tagsOf(firstOf(xml, 'cellXfs'), 'xf').map((tag) => {
     const id = Number(attribute(tag, 'numFmtId') ?? 0);
     return { date: isDate(id), money: moneyOf(id) };
@@ -403,10 +405,14 @@ export async function readSheets(name: string, bytes: Uint8Array, inside = 0): P
 
 /** A sign, code or word for money that is not pounds. */
 const OTHER_MONEY =
-  /(?!£)\p{Sc}|(?<![a-z])(?:USD|EUR|AUD|CAD|NZD|SGD|HKD|CHF|JPY|CNY|INR|ZAR|AED|SEK|NOK|DKK|PLN|dollars?|euros?)(?![a-z])/iu;
+  /(?!£)\p{Sc}|(?<![\p{L}])(?:USD|EUR|AUD|CAD|NZD|SGD|HKD|CHF|JPY|CNY|INR|ZAR|AED|SEK|NOK|DKK|PLN|CZK|HUF|dollars?|euros?|rupees?|dirhams?|kr|zł|kč)(?![\p{L}])/iu;
+/** Codes that are also words or names, unless in capitals. */
+const OTHER_CODES =
+  /(?<![\p{L}])(?:RON|TRY|THB|ILS|BRL|MXN|KRW|IDR|MYR|PHP|TWD|QAR|KWD|BHD|KES|NGN|GHS|EGP|PKR|LKR|BDT|VND|UAH|RSD|ISK|BGN|RUB)(?![\p{L}])/u;
 
 /** The money a heading or a cell names, such as "$" or "EUR". Null when it names none but pounds. */
-export const otherMoney = (text: string): string | null => OTHER_MONEY.exec(text)?.[0] ?? null;
+export const otherMoney = (text: string): string | null =>
+  (OTHER_MONEY.exec(text) ?? OTHER_CODES.exec(text))?.[0] ?? null;
 
 /** An amount, with what the cell says beside it. */
 export interface Price {

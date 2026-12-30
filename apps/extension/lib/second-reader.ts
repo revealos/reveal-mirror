@@ -505,6 +505,8 @@ function allowed(own: Operation, reading: Reading, slots: Slots, last: Operation
   // Why a client is slow to reply is not something the time can show.
   if (own.op === 'not-here' && own.about === 'data' && ['why', 'rank'].includes(reading.op))
     return false;
+  // A target Mirror does not have, such as one for sales or for one service.
+  if (own.op === 'not-here' && /\btargets?\b/.test(text)) return false;
   // The margin of the whole practice is its average margin, which the rules had already read.
   if (own.op === 'figure' && own.measure === 'margin' && reading.op === 'average')
     return /\b(like (us|ours)|others?|similar|industry)\b/.test(text);

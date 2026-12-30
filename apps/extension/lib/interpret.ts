@@ -16,12 +16,10 @@ const has = (text: string, pattern: RegExp) => pattern.test(text);
 
 /** Words worth recognising when a letter is missing, doubled or swapped. */
 const WORDS =
-  'bookkeeping payroll advisory margin margins profit profitable contribution contribute labour reconciliation documents paperwork chasing invoices client clients service services compare compared hourly practice accounts overheads'.split(
+  'bookkeeping payroll advisory margin margins profit profitable contribution contribute labour reconciliation documents paperwork chasing invoices client clients service services compare compared hourly practice accounts overheads target targets'.split(
     ' ',
   );
-const KNOWN = new Set(
-  'chases chased accountants accountant servicing charging target targets'.split(' '),
-);
+const KNOWN = new Set('chases chased accountants accountant servicing charging'.split(' '));
 
 /** True when one letter was added, left out or changed, or two neighbours swapped. */
 export function near(a: string, b: string): boolean {
@@ -52,6 +50,7 @@ const SAME: [RegExp, string][] = [
   [/\b(worsened|deteriorated)\b/g, 'got worse'],
   [/\b(wots|wats|whts)\b/g, 'whats'],
   [/\bwot\b/g, 'what'],
+  [/\bbellow\b/g, 'below'],
   [/\byr(s?)\b/g, 'year$1'],
   [/\bmth(s?)\b/g, 'month$1'],
   [/\b(this|the same|same) time last year\b/g, 'last year'],
@@ -684,7 +683,13 @@ export function unknownName(
       )
       .map((w) => w.replace(/['’]s$/, ''))
       .filter((w) => w.length > 1 && !NOT_NAMES.test(w) && !own.has(w.toLowerCase()));
-    if (kept.length > 0) return { name: kept.join(' '), inside };
+    // "Below Target" is no name, and "Target Furniture" is.
+    if (
+      kept.some(
+        (w) => !/^(targets?|below|under|above|over)$/i.test(w) && !MISSES.has(w.toLowerCase()),
+      )
+    )
+      return { name: kept.join(' '), inside };
   }
   return null;
 }
@@ -721,9 +726,22 @@ const WHO_PAYS =
 const WHO_TARGET =
   /\bwho(s|m|se)? (is |are |isnt |arent |was |were |has |have )?(\w+ ){0,2}?(below|under|above|over|beneath|missing|missed|meeting|met|hitting|hit|on|off|short of) (the |our |my )?targets?\b/;
 /** Said of a target, and not everyday words anywhere else. */
-const MISSES = new Set(['miss', 'misses', 'missed', 'hit', 'hits', 'hitting', 'beat', 'beating']);
+const MISSES = new Set(
+  'miss misses missed hit hits hitting beat beating meet meets meeting met exceed exceeds exceeding exceeded reach reaches reaching reached achieve achieves achieving achieved fail fails failing failed furthest farthest'.split(
+    ' ',
+  ),
+);
+/** Staff meant in a question that has "target" in it, where "accountant" is no client of the practice. */
+const STAFF_TARGET =
+  /\b(accountants?|managers?|directors?|admins?|whos? (else )?(here|in|on|at))\b/;
+/** The clients the last answer counted, asked for by name. */
+const WHICH_ONES =
+  /^(and |so |ok )*(which|who|what)( (ones?|clients?|clients? (are|is) (they|it|that|those|these)|(ones? )?(are|is|was|were) (they|those|these|it|that)))?$/;
+/** An amount in dollars, euros or other money. */
+const NOT_POUNDS =
+  /(?!£)\p{Sc}\s?\d|\d[\d,.]*\s?k?\s?(?:(?!£)\p{Sc}|(?:usd|eur|euros?|dollars?)(?![\p{L}]))/iu;
 /** A target for something other than what an hour brings in. */
-const OTHER_TARGET =
+export const OTHER_TARGET =
   /\b(sales|revenue|turnover|profits?|margins?|growth|billing|billable|time|hours|budgets?|income|cash|filing|savings?|team|market|audience)\b|\bfees? targets?\b|\btargets? fees?\b/;
 /** "Anyone" of someone with a fee, so a client: "is anyone costing us more than they pay?" */
 const ANY_PAYS =
@@ -1059,7 +1077,15 @@ function wholeOf(
   month: ProfitMonth,
   now: number | undefined,
 ): Operation {
+  // Never taken for pounds.
+  if (NOT_POUNDS.test(question)) return { op: 'not-here', about: 'currency' };
   const operation = single(read(question, context, month, now));
+  // The target is for a client's whole fee and time, and not for one service or activity.
+  if (operation.op === 'target') {
+    const { service, activity, except } = operation.where;
+    if (service !== undefined || activity !== undefined || except)
+      return { op: 'not-here', about: 'data' };
+  }
   const asked = tidy(clientsIn(question, month).rest);
   if (ignores(asked, operation)) return { op: 'unclear' };
   const unused = leftOver(asked, question, operation, context, month, now);
@@ -1439,6 +1465,7 @@ function read(
       !has(q, WHO_TARGET) &&
       !(has(q, ANY_PAYS) && !has(q, /\b(hours|hrs|time|spen[dt]|work\w*)\b/))) ||
     has(q, OF_TEAM) ||
+    (has(q, /\btargets?\b/) && has(q, STAFF_TARGET)) ||
     (month.scope === 'practice' && has(q, ME)) ||
     (!has(q, EVERY_CLIENT) &&
       !has(q, ALL_TOGETHER) &&
@@ -1739,7 +1766,15 @@ function read(
     !service &&
     !activity &&
     (named !== undefined || period !== last.period);
+  if (last?.op === 'target' && has(q, WHICH_ONES)) return { ...last, where: {} };
   if (ofTarget || stillTarget) {
+    // One is answered for at a time, and leaving the other out would not say so.
+    if (other)
+      return {
+        op: 'which',
+        names: [found[0] as string, other].map((c) => clientText(month, c)),
+        text: question,
+      };
     // "Targets?" is of every client, whoever was asked about before.
     const it = has(q, /\b(it|they|them|(this|that|the) (client|one))\b/) || (stillTarget && !named);
     const client = named ?? (it ? where.client : undefined);

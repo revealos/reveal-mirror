@@ -31,7 +31,14 @@ import {
   withdraw,
 } from './db.ts';
 import { clientText, hoursText, money } from './explore.ts';
-import { clientsIn, interpret, isWord, SERVICE_WORDS, unknownName } from './interpret.ts';
+import {
+  clientsIn,
+  interpret,
+  isWord,
+  OTHER_TARGET,
+  SERVICE_WORDS,
+  unknownName,
+} from './interpret.ts';
 import { membersOf } from './linked.ts';
 import { practiceRole } from './practice.ts';
 import type { ProfitMonth } from './profit.ts';
@@ -145,9 +152,13 @@ const goesOn = (rest: string) =>
 const COST_SAID =
   /\b(staff|labour|hourly|team) (time )?(cost|rate)s?\b|\bcost (of|per) (an |staff )?(hour|time)\b/;
 
-/** The hourly target, and not a fee to be put at some target. */
+/** The hourly target, and not a fee to be put at some target or a client with Target in its name. */
 const TARGET_SAID =
-  /^\w+ (up |down )?(the |my |our |a |an |new )*((hourly|practice|per hour|hour) )?target\b/;
+  /^(set|put|change|update|make|move|switch|adjust|amend|edit|raise|increase|up|bump|lift|hike|lower|reduce|decrease|cut|drop|bring|push|add|remove|delete|clear|take|get rid of) (up |down |off |away |out )?((the|my|our|a|an|new|current|£ ?\d[\d.]*|\d[\d.]*|hourly|monthly|practice|per|hour|rate|below) )*targets?( hourly)?( rate)?(?= (to|at|by|from|up|down|of|is|as|for|on|per|an?|back|please|now|£ ?\d[\d.]*|\d[\d.]*)\b| £|$)/;
+const NO_SUCH_TARGET =
+  /^(set|put|change|update|make|adjust|edit|raise|increase|lower|reduce|add|remove)\b.*\b((sales|revenue|turnover|profit|margin|growth|income|cash) targets?|targets? (sales|revenue|turnover|profit|margin|growth|income|cash))\b/;
+const TARGET_PLACE =
+  'press change under Below target, at the top. It applies from the month shown, and earlier months keep theirs.';
 
 /** Words of a request for the spreadsheet or the report that ask for no more than that. */
 const OF_A_FILE =
@@ -576,9 +587,23 @@ export async function askedToDo(
       say: 'If that is the cost of staff time, say so. For example, “Set staff cost to £30 an hour”.',
     };
 
-  if (verb && TARGET_SAID.test(text))
+  // "Change it to £80", straight after a question about the target, is not about the fee of the
+  // client the answer named first.
+  if (
+    verb &&
+    found.length === 0 &&
+    /\b(it|that|this|them)\b/.test(text) &&
+    !/\b(fees?|prices?|budget|hours?|mins|minutes)\b/.test(text) &&
+    context.operation?.op === 'target' &&
+    context.operation.where.client === undefined
+  )
+    return { say: `If that is the target, ${TARGET_PLACE} To change a fee, say whose.` };
+
+  if (TARGET_SAID.test(text) && !OTHER_TARGET.test(text))
+    return { say: `The target is set on the page: ${TARGET_PLACE}` };
+  if (NO_SUCH_TARGET.test(text))
     return {
-      say: 'The target is set on the page: press change under Below target, at the top. It applies from the month shown, and earlier months keep theirs.',
+      say: 'The one target Mirror has is what an hour of work should bring in, before costs. It is set on the page, under Below target.',
     };
 
   // What an hour of staff time costs the practice.

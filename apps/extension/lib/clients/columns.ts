@@ -249,13 +249,14 @@ export function leftOut(
   sheet.header.forEach((header, i) => {
     const h = key(header);
     const values = roles[i]?.is === 'skip' ? valuesIn(sheet, i) : [];
-    if (values.length === 0 || NOT_THE_FEE.test(h)) return;
+    if (values.length === 0) return;
     const money = share(values, isAmount) >= 0.6;
-    const day = HEADINGS.some(([is, r]) => (is === 'to' || is === 'from') && r.test(h));
-    if (money && otherMoney(header)) {
+    if (money && inOtherMoney(header, values)) {
       out.set(i, 'other-money');
       return;
     }
+    if (NOT_THE_FEE.test(h)) return;
+    const day = HEADINGS.some(([is, r]) => (is === 'to' || is === 'from') && r.test(h));
     if (
       (beforeMoney(h) !== null && !money) ||
       (day && share(values, (v) => parseDay(v) !== null) < 0.6 && !money)
@@ -278,6 +279,14 @@ export function leftOut(
   return out;
 }
 
+/**
+ * Whether a column is of money that is not pounds, by its heading. One whose cells have their own
+ * pound signs, or whose heading names pounds as well, is read cell by cell.
+ */
+const inOtherMoney = (header: string, values: readonly string[]) =>
+  otherMoney(header) !== null && !IN_POUNDS.test(header) && !values.some((v) => IN_POUNDS.test(v));
+const IN_POUNDS = /£|\bGBP\b|\bsterling\b/i;
+
 /** Works out what each column is. Anything doubtful is left out, for the person to set. */
 export function guessRoles(sheet: Sheet): Role[] {
   const values = sheet.header.map((_, i) => valuesIn(sheet, i));
@@ -286,7 +295,8 @@ export function guessRoles(sheet: Sheet): Role[] {
 
   // A column headed in dollars or euros is left for the person, who may have the same in pounds.
   const isMoney = (i: number) =>
-    !otherMoney(sheet.header[i] ?? '') && share(values[i] ?? [], isAmount) >= 0.6;
+    !inOtherMoney(sheet.header[i] ?? '', values[i] ?? []) &&
+    share(values[i] ?? [], isAmount) >= 0.6;
   heads.forEach((h, i) => {
     // "Invoice frequency" is how often the fee is charged, and no amount that was invoiced.
     const often = NOT_THE_FEE.test(h.replace(/\binvoice\b/, '')) ? null : HOW_OFTEN.exec(h);
@@ -426,11 +436,11 @@ export interface SavedMapping {
   roles: Role[];
 }
 
-/** Headings can repeat, so each is known by its words and which one of them it is. */
+/** Headings can repeat, so each is known by its words, its money and which one of them it is. */
 const names = (header: readonly string[]) => {
   const seen = new Map<string, number>();
   return header.map((h) => {
-    const k = key(h);
+    const k = `${key(h)}${otherMoney(h) ?? ''}`;
     const n = (seen.get(k) ?? 0) + 1;
     seen.set(k, n);
     return `${k}#${n}`;

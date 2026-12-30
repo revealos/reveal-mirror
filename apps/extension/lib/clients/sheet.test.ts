@@ -148,6 +148,10 @@ describe('Excel workbooks and zips', () => {
       '[$£-809]#,##0.00',
       '[$-809]dd/mm/yyyy',
       '[Red]\\$#,##0',
+      '[$kr-41D]\\ #,##0',
+      '[$EUR]General',
+      '[$SAR]\\ #,##0',
+      '[$GBP] #,##0',
     ];
     const book = zip({
       'xl/workbook.xml': '<workbook><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>',
@@ -159,7 +163,7 @@ describe('Excel workbooks and zips', () => {
         .map((_, i) => `<xf numFmtId="${164 + i}"/>`)
         .join('')}</cellXfs></styleSheet>`,
       'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Fee</v></c></row>${[
-        0, 1, 2, 3, 4, 5, 6,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
       ]
         .map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" s="${s}"><v>500</v></c></row>`)
         .join('')}</sheetData></worksheet>`,
@@ -173,6 +177,10 @@ describe('Excel workbooks and zips', () => {
       '500',
       '1901-05-14',
       '$500',
+      'kr500',
+      'EUR500',
+      '¤500',
+      '500',
     ]);
   });
   it('reads every sheet in a zip', async () => {

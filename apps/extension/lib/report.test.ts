@@ -262,6 +262,14 @@ describe('buildReport', () => {
     expect((await buildReport(db, nov - 31 * 24 * HOUR, now)).targetPence).toBe(6_000);
   });
 
+  it('keeps nothing when the target is left as it was', async () => {
+    const { db, dec, nov, now } = await seed();
+    await setTargetPence(db, 6_000, '2026-12');
+    await setTargetPence(db, 8_000, '2026-11');
+    expect((await buildReport(db, nov, now)).targetPence).toBe(8_000);
+    expect((await buildReport(db, dec, now)).targetPence).toBe(8_000);
+  });
+
   it('counts months against the target kept before changes were dated', async () => {
     const { db, dec, nov, now } = await seed();
     await db.put('meta', 9_000, 'targetPence');

@@ -1,5 +1,6 @@
 import { type Answer, byRulesAlone, type Context, type Operation } from './ask.ts';
 import type { Measure } from './explore.ts';
+import { OTHER_TARGET } from './interpret.ts';
 import { LINKS, REPLIER } from './links.ts';
 import type { ProfitMonth } from './profit.ts';
 import type { SheetRequest } from './RequestSheet.tsx';
@@ -851,7 +852,22 @@ export function helpAsked(question: string, context: Context | null = null): Hel
     return helpFor(HOW_WORKED[measureOf(context)]);
   }
   const figures = OF_FIGURES.test(text);
-  const topic = TOPICS.find((t) => !(figures && t.notFigures) && t.when.some((w) => w.test(text)));
+  // "How do I change it?", straight after a question about the target.
+  if (
+    context?.operation?.op === 'target' &&
+    /^(how|where) (do|can|would) (i|we|you) (change|set|edit|raise|lower|update) (it|that|this)$/.test(
+      text,
+    )
+  )
+    return helpFor('target');
+  // Mirror has no target for sales, margin or hours, so where to change its own is no answer.
+  const otherTarget = OTHER_TARGET.test(text);
+  const topic = TOPICS.find(
+    (t) =>
+      !(figures && t.notFigures) &&
+      !(otherTarget && t.id === 'target') &&
+      t.when.some((w) => w.test(text)),
+  );
   return topic ? only(topic) : null;
 }
 

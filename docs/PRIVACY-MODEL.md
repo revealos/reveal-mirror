@@ -5,7 +5,7 @@ never collects. It is the reference for contributors and reviewers. If the code 
 ever disagree, that is a bug.
 
 > This document describes Mirror as it is built in this repository, and changes with it. It
-> matches the released version, 1.2.0, and may run ahead of the version you have installed.
+> matches version 1.3.0, and may run ahead of the version you have installed.
 
 ## Principles
 
@@ -168,8 +168,10 @@ including to a practice, unless you add the time as work.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
-- What you say about fees and services: the month each fee, staff cost or target applies from, how a
-  fee divides between services, which service a task was for, which entries are one client, and which
+- Your target hourly rate, with the month each one applies from and when you set it. Setting it again
+  for the same month replaces it.
+- What you say about fees and services: the month each fee or staff cost applies from, how a fee
+  divides between services, which service a task was for, which entries are one client, and which
   with the same name are not. The names of services you add are the only words typed here. Each is
   kept with when you said it, and can be undone.
 - If you bring in your clients: what the spreadsheet, Sodium or Senta gave for each one, which is its name,

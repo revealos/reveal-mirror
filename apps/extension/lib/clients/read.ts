@@ -335,6 +335,10 @@ function readRows(
           doubts.push({ why: 'quantity', service, quantity });
       }
       // Its amount may be in a column that is not used, which is not the same as having none.
+      const amountIn = (i: number) => {
+        const other = priceAt(i);
+        return (parseMoney(other) ?? 0) > 0 || (otherMoney(other) !== null && /[1-9]/.test(other));
+      };
       const beside =
         text === ''
           ? others.find((i) => {
@@ -343,12 +347,16 @@ function readRows(
                 otherPrice(header) &&
                 (serviceOfHeading(header) ?? '').toLowerCase() ===
                   (f.service ?? '').toLowerCase() &&
-                (parseMoney(priceAt(i)) ?? 0) > 0
+                amountIn(i)
               );
             })
           : undefined;
       if (beside !== undefined)
-        doubts.push({ why: 'other-column', text: (sheet.header[beside] ?? '').slice(0, 40) });
+        doubts.push(
+          otherMoney(priceAt(beside))
+            ? { why: 'other-money', text: priceAt(beside).slice(0, 40) }
+            : { why: 'other-column', text: (sheet.header[beside] ?? '').slice(0, 40) },
+        );
       const vat = price?.vat ?? rowVat ?? options.vat;
       const zero = pence === 0 && !options.zeroIsFee;
       if (zero) issue('zero-fee', where);
@@ -381,6 +389,12 @@ function readRows(
         },
       };
     });
+    /** What was invoiced or paid, which is only shown when it is in pounds. */
+    const sum = (is: 'invoiced' | 'collected') => {
+      const written = priceAt(column.get(is));
+      if (/[1-9]/.test(written) && otherMoney(written)) issue('other-money', where);
+      return parseMoney(written);
+    };
     out.push({
       where,
       sheet: index,
@@ -402,8 +416,8 @@ function readRows(
         net,
         others: others.flatMap((i) => parseMoney(priceAt(i)) ?? []),
       }),
-      invoiced: parseMoney(priceAt(column.get('invoiced'))),
-      collected: parseMoney(priceAt(column.get('collected'))),
+      invoiced: sum('invoiced'),
+      collected: sum('collected'),
       perService,
       saysPackage: column.has('package'),
     });
