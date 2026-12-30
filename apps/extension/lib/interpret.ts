@@ -751,7 +751,7 @@ const WHICH_ONES =
   /^(and |so |ok )*(which|who|what)( (ones?|clients?|clients? (are|is) (they|it|that|those|these)|(ones? )?(are|is|was|were) (they|those|these|it|that)|(one |client )?(is|are) (the )?(furthest|farthest|most)( below)?))?$/;
 /** An amount in dollars, euros or other money. */
 const NOT_POUNDS =
-  /(?!£)\p{Sc}\s?\d|\d[\d,.]*\s?k?\s?(?!£)\p{Sc}|(?<!\p{L})(?:usd|eur|euros|dollars)(?!\p{L})|(?<!\p{L})(?:usd|eur)\s?\d|\d[\d,.]*\s?k?\s?(?:in |us |american )?(?:euro|dollar|yen|francs?|bucks)(?!\p{L})/iu;
+  /(?!£)\p{Sc}\s?\d|\d[,.]?\s?k?\s?(?!£)\p{Sc}|(?<!\p{L})(?:usd|eur|euros|dollars)(?!\p{L})|(?<!\p{L})(?:usd|eur)\s?\d|\d[,.]?\s?k?\s?(?:in |us |american )?(?:euro|dollar|yen|francs?|bucks)(?!\p{L})/iu;
 /** A target for something other than what an hour brings in. */
 const OTHER_TARGET =
   /\b(sales|revenue|turnover|profits?|margins?|growth|billing|billable|time|hours|budgets?|income|cash|filing|savings?|team|market|audience|services?|activit(y|ies)|tasks?|jobs?)\b|\bfees? targets?\b|\btargets? fees?\b/;
