@@ -19,6 +19,7 @@ const summary = (clientRef: number | null): TodaySummary => ({
   toCheckMs: 0,
   clientCount: 1,
   weekMs: 60_000,
+  elsewhereMs: 0,
   inPractice: false,
   current: {
     provider: 'xero',
@@ -29,6 +30,10 @@ const summary = (clientRef: number | null): TodaySummary => ({
     nameShared: false,
     workflow: 'sales',
     attribution: clientRef === null ? 'unknown' : 'observed',
+    shown: clientRef !== null,
+    suggested: null,
+    usualTask: null,
+    beforeMs: 0,
     msOnClientToday: 60_000,
     state: null,
   },
@@ -46,6 +51,8 @@ describe('marking a task', () => {
         onOpenDashboard: () => {},
         onMark,
         onName: async () => true,
+        clients: [],
+        onWorking: async () => true,
       }),
     );
 

@@ -55,17 +55,19 @@ export type Attribution = 'observed' | 'inferred' | 'confirmed' | 'unknown';
  * - `address`: the page's address said it.
  * - `layout`: the page matched a known page layout, or an approved mapping for its kind of page.
  * - `model`: smart mode's on-device model recognised it from the page's labels.
+ * - `person`: the person said what they were doing.
  * - `none`: nothing said; the task is `other`.
  * - `unknown`: recorded before Mirror kept this.
  */
-export type TaskSource = 'address' | 'layout' | 'model' | 'none' | 'unknown';
+export type TaskSource = 'address' | 'layout' | 'model' | 'person' | 'none' | 'unknown';
 
 /**
  * Format of the records Mirror writes. Records without a version were written by version 1, which
  * kept neither the task source nor whether there was input each minute. Version 3 added the kind of
- * page (`family`). Older records are read as they always were.
+ * page (`family`). Since version 4 one late checkpoint no longer loses the time around it. Older
+ * records are read as they always were.
  */
-export const RECORD_VERSION = 3;
+export const RECORD_VERSION = 4;
 
 /** Milliseconds since the Unix epoch. */
 export type Timestamp = number;
@@ -108,6 +110,19 @@ export type Observation =
        */
       family?: FamilyId;
     }
+  /**
+   * What the person said they are working on in a tab. The client holds until a page there shows
+   * one, and the task while the pages give the same task they gave when it was said. Both end when
+   * the tab leaves the application. With neither, they took back what they had said.
+   */
+  | {
+      kind: 'working';
+      ts: Timestamp;
+      tabId: number;
+      provider: ProviderId;
+      orgKey: string | null;
+      workflow?: WorkflowId;
+    }
   | { kind: 'focus'; ts: Timestamp; windowFocused: boolean }
   | { kind: 'activeTab'; ts: Timestamp; tabId: number }
   | { kind: 'idle'; ts: Timestamp; state: IdleState }
@@ -148,6 +163,8 @@ export interface Resolution {
   end: Timestamp;
   /** Null takes back an earlier decision about the same time. */
   orgKey: string | null;
+  /** The task the person gave the time along with its client. Absent when they left it as it was. */
+  workflow?: WorkflowId;
   /** Filled in by Mirror from earlier answers. Absent on the person's own decisions. */
   by?: 'mirror';
   /** When it was decided. Absent on decisions kept before this was. */

@@ -24,7 +24,9 @@ export default defineContentScript({
     const clock = answerClock();
 
     const read = (): string | null => {
-      const link = document.querySelector<HTMLAnchorElement>('a[href*="/app/!"]');
+      const link = document.querySelector<HTMLAnchorElement>(
+        'a[href*="/app/!"], a[href*="/app/%21"]',
+      );
       return link ? xeroCodeFromNavHref(link.getAttribute('href') ?? '') : null;
     };
 

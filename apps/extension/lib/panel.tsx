@@ -107,6 +107,22 @@ function Panel({ onClose }: { onClose: () => void }) {
         await refresh();
         return kept === true;
       }}
+      clients={state.clients}
+      onWorking={async (said) => {
+        const kept = await browser.runtime
+          .sendMessage({ type: 'working', ...said } satisfies Message)
+          .catch(() => false);
+        await refresh();
+        return kept === true;
+      }}
+      onUpdate={
+        state.update
+          ? () => {
+              send({ type: 'update-now' });
+              onClose();
+            }
+          : undefined
+      }
       onOpenDashboard={() => {
         send({ type: 'open-dashboard' });
         onClose();
@@ -150,7 +166,8 @@ export function createPanel() {
   };
   const onKey = (event: KeyboardEvent) => {
     // In the box that names a client, Escape closes the box and leaves the panel.
-    if (event.key === 'Escape' && !inside?.activeElement?.closest('.name-box')) close();
+    if (event.key === 'Escape' && !inside?.activeElement?.closest('.name-box, .new-client'))
+      close();
   };
 
   function close() {

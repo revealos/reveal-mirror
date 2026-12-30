@@ -201,9 +201,10 @@ export async function takeBack(
   db: MirrorDB,
   item: { id: string; end: number; stretches: readonly { start: number; end: number }[] },
   now: number,
-): Promise<void> {
-  await placeItem(db, item, null, now);
+): Promise<number[]> {
+  const keys = await placeItem(db, item, null, now);
   await dismiss(db, item);
+  return keys;
 }
 
 /** Undoes tasks Mirror filled in. */

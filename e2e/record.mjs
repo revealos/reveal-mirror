@@ -288,7 +288,7 @@ try {
 
   const contexts = stored.observations.filter((o) => o.kind === 'context');
   assert(
-    contexts.every((o) => o.v === 3 && typeof o.taskSource === 'string'),
+    contexts.every((o) => o.v === 4 && typeof o.taskSource === 'string'),
     'every context record says its format and where its task came from',
   );
   assert(

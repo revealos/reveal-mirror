@@ -504,20 +504,29 @@ export async function addResolution(db: MirrorDB, resolution: Resolution): Promi
 }
 
 /**
- * Places each stretch of an item with a client, and nothing that lies between them. Null takes
- * back an earlier placing.
+ * Places each stretch of an item with a client, and nothing that lies between them, and gives it a
+ * task if one is said. Null takes back an earlier placing, task and all. Returns what `unplace` needs.
  */
 export async function placeItem(
   db: MirrorDB,
   item: { stretches: readonly { start: number; end: number }[] },
   orgKey: string | null,
   ts: number,
-): Promise<void> {
+  workflow?: WorkflowId,
+): Promise<number[]> {
   const tx = db.transaction('resolutions', 'readwrite');
-  await Promise.all([
-    ...item.stretches.map(({ start, end }) => tx.store.add({ start, end, orgKey, ts })),
-    tx.done,
-  ]);
+  const said = { orgKey, ts, ...(workflow ? { workflow } : {}) };
+  const keys = await Promise.all(
+    item.stretches.map(({ start, end }) => tx.store.add({ start, end, ...said })),
+  );
+  await tx.done;
+  return keys;
+}
+
+/** Undoes a placing as if it had not been made, so that nothing is learned from it either. */
+export async function unplace(db: MirrorDB, keys: readonly number[]): Promise<void> {
+  const tx = db.transaction('resolutions', 'readwrite');
+  await Promise.all([...keys.map((key) => tx.store.delete(key)), tx.done]);
 }
 
 export const DEFAULT_TARGET_PENCE = 6000;
@@ -542,15 +551,36 @@ export async function dismissed(db: MirrorDB): Promise<Map<string, number | null
   return new Map(kept.map((d) => (typeof d === 'string' ? [d, null] : d)));
 }
 
-export async function dismiss(db: MirrorDB, item: { id: string; end: number }): Promise<void> {
+/** Puts an item back on the list it was left out of, or as it was with what `dismiss` returned. */
+export async function restore(
+  db: MirrorDB,
+  id: string,
+  before?: number | null | undefined,
+): Promise<void> {
   const kept = await dismissed(db);
+  if (before === undefined) kept.delete(id);
+  else kept.set(id, before);
+  await keepDismissed(db, kept);
+}
+
+/** Leaves an item out. Returns where one with its id ended before, if it was left out already. */
+export async function dismiss(
+  db: MirrorDB,
+  item: { id: string; end: number },
+): Promise<number | null | undefined> {
+  const kept = await dismissed(db);
+  const before = kept.get(item.id);
   kept.set(item.id, item.end);
-  await db.put(
+  await keepDismissed(db, kept);
+  return before;
+}
+
+const keepDismissed = (db: MirrorDB, kept: Map<string, number | null>) =>
+  db.put(
     'meta',
     [...kept].map(([id, end]) => (end === null ? id : [id, end])),
     'dismissed',
   );
-}
 
 /** Keeps something the person told Mirror. Facts are added, never edited: the latest one wins. */
 export async function addFact(db: MirrorDB, fact: Fact): Promise<void> {

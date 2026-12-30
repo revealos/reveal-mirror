@@ -7,6 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Say who your work is for, and what it is, in Mirror's panel while you work. Where a page does not show the
+  client, the panel asks. The time just before can be included.
+- To check on the dashboard asks for the client and the task together, on one line, with one Save and an Undo.
+  A client Mirror does not have yet can be added there by name.
+- To check shows how long you were active outside the applications you allowed, so that you can add what was
+  work. Mirror does not know where you were, and says so.
+- The client is also read in Socket, Content Snare and Xama. More pages of Xero, QuickBooks, Sage, FreeAgent and
+  KashFlow are given a task. FreeAgent's practice dashboard counts as practice work for no client, and HMRC's pages
+  for filing a Self Assessment return and for Making Tax Digital for Income Tax are measured.
+- Mirror says when a new version is ready, in the panel and at the top of its pages, with Update now. Settings shows
+  the version you have and can check for a newer one. A version that is waiting is also put in place while you are
+  away, where it could wait until the browser was next restarted.
+- The client is read from the address in Engager, Pixie, Sodium, FYI, IRIS Elements, BrightTax, BrightPay,
+  AutoEntry, Apron, Briefcase, Reveal, Mayday, Silverfin and Joiin, on the pages that name one. In many of
+  them, and in Dext, FloQast, XBert and Link My Books, pages for another kind of work, such as email, sales or
+  tax, count as that work. These come from what each maker publishes, not from a practice's account.
+
+### Fixed
+
+- Xero organisations with a `-` in their code are recognised. Their time was always left without a client.
+- In a practice, time you give a client in your own list counts towards the shared total once a page's client is
+  joined to it.
+- A check-in the browser held back no longer loses the minutes around it. Up to three minutes between two
+  check-ins now count, where it was a minute and a half. Time already measured is not changed.
+
 ## [1.2.0] - 2026-12-28
 
 The first version in the Chrome Web Store and Microsoft Edge Add-ons.

@@ -1,4 +1,4 @@
-import { intervalId } from './timeline.ts';
+import { intervalId, withTask } from './timeline.ts';
 import type { Attribution, Interval, Resolution } from './types.ts';
 
 const RANK: Record<Attribution, number> = { confirmed: 3, observed: 2, inferred: 1, unknown: 0 };
@@ -82,7 +82,8 @@ export function normalise(intervals: readonly Interval[]): Interval[] {
  * suggested one, becomes `confirmed` for the chosen one. Time already placed stays where it is: a
  * resolution can cover several stretches of unplaced time with another client's work in between,
  * and the decision was not about that. A later decision about exactly the same time replaces the
- * earlier one, or takes it back when it names no organisation. Time outside is unchanged.
+ * earlier one, or takes it back when it names no organisation. A decision can give the task too.
+ * Time outside is unchanged.
  */
 export function applyResolutions(
   intervals: readonly Interval[],
@@ -104,7 +105,7 @@ export function applyResolutions(
       }
       if (i.start < from) next.push({ ...i, end: from });
       next.push({
-        ...i,
+        ...(r.workflow === undefined ? i : withTask(i, r.workflow)),
         start: from,
         end: to,
         orgKey: r.orgKey,

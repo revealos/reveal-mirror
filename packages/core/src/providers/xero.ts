@@ -18,16 +18,18 @@ export interface XeroPage {
 /** Hosts that make up a Xero session. Account pages on my.xero.com are deliberately absent. */
 export const XERO_HOSTS = ['go.xero.com', 'reporting.xero.com', 'payroll.xero.com'] as const;
 
-/** Xero short codes start with "!" and contain letters, digits and further "!". */
-const CODE = /^![A-Za-z0-9!]{3,12}$/;
+/** Xero short codes start with "!" and contain letters, digits, "-" and further "!". */
+const CODE = /^![A-Za-z0-9!-]{3,12}$/;
 
 function codeOrNull(value: string | undefined | null): string | null {
-  return value && CODE.test(value) ? value : null;
+  // Some addresses write "!" as %21. It is the same organisation.
+  const code = value?.replaceAll('%21', '!');
+  return code && CODE.test(code) ? code : null;
 }
 
 /**
  * Reads the organisation short code from a Xero page address, where present:
- * - go.xero.com/app/!code/…
+ * - go.xero.com/app/!code/… and go.xero.com/app/expenses/!code/…
  * - reporting.xero.com/!code/…
  * - payroll.xero.com/…?CID=!code
  *
@@ -40,7 +42,7 @@ export function classifyXero(loc: PageLocation): XeroPage | null {
 
   let orgCode: string | null = null;
   if (host === 'go.xero.com' && segments[0]?.toLowerCase() === 'app') {
-    orgCode = codeOrNull(segments[1]);
+    orgCode = codeOrNull(segments[segments[1]?.toLowerCase() === 'expenses' ? 2 : 1]);
   } else if (host === 'reporting.xero.com') {
     orgCode = codeOrNull(segments[0]);
   } else if (host === 'payroll.xero.com') {
@@ -50,7 +52,7 @@ export function classifyXero(loc: PageLocation): XeroPage | null {
   return { orgCode, workflow: xeroWorkflow(host, segments) };
 }
 
-/** One raw query value. Short codes never need decoding, so anything encoded is rejected. */
+/** One raw query value. */
 function queryValue(search: string, name: string): string | null {
   for (const pair of search.replace(/^\?/, '').split('&')) {
     const eq = pair.indexOf('=');
@@ -79,6 +81,9 @@ export function xeroCodeFromNavHref(href: string): string | null {
 }
 
 const RULES: readonly [RegExp, WorkflowId][] = [
+  [/^(add-bank-account|financial-connect)/, 'settings'],
+  [/^fixed-assets/, 'transactions'],
+  [/^files$/, 'documents'],
   [/^(bankrec|bank-rec|bank-rules|reconcil)/, 'bank_reconciliation'],
   [
     /^(bank|banking|manage-bank-accounts|manual-transaction-upload|journal|generalledger|recoding)/,
@@ -92,7 +97,7 @@ const RULES: readonly [RegExp, WorkflowId][] = [
     /^(accountspayable|payable|bills|purchase-orders|purchaseorders|expenses|payments)/,
     'purchases',
   ],
-  [/^(vatuk|vat|mtd|tax)/, 'tax'],
+  [/^(vatuk|vat|mtd|tax|bas$)/, 'tax'],
   [/^(payroll|payrun|timesheets|leave|employees)/, 'payroll'],
   [/^(reports?|business-snapshot|cashflow|activity-summary|assurance-dashboard)/, 'reporting'],
   [/^(contacts?)/, 'contacts'],
@@ -103,8 +108,10 @@ function xeroWorkflow(host: string, segments: readonly string[]): WorkflowId {
   if (host === 'reporting.xero.com') return 'reporting';
   if (host === 'payroll.xero.com') return 'payroll';
   // Skip "app" and the short code so the first meaningful segment decides.
-  const meaningful = segments.filter((s) => s.toLowerCase() !== 'app' && !s.startsWith('!'));
+  const meaningful = segments.filter((s) => s.toLowerCase() !== 'app' && !/^(!|%21)/.test(s));
   const head = meaningful.slice(0, 2).map((s) => s.toLowerCase());
+  // The older page for reconciling one bank account is under /Bank.
+  if (head[0] === 'bank' && head[1] === 'bankrec.aspx') return 'bank_reconciliation';
   // Legacy paths such as /Accounts/Receivable/… put the area in the second segment.
   const candidates = head[0] === 'accounts' ? head.slice(1) : head.slice(0, 1);
   for (const segment of candidates) {

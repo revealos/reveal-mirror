@@ -723,10 +723,7 @@ export async function applyImport(
   { endFees = false, now = Date.now() }: { endFees?: boolean; now?: number } = {},
 ): Promise<Applied> {
   await ownersOnly(db);
-  const tx = db.transaction(
-    ['clients', 'fees', 'facts', 'directory', 'resolutions', 'meta'],
-    'readwrite',
-  );
+  const tx = db.transaction(IMPORT_STORES, 'readwrite');
   try {
     const done = await store(tx, plan, choices, said, endFees, now);
     await tx.done;
@@ -736,11 +733,17 @@ export async function applyImport(
   }
 }
 
-type ImportTx = IDBPTransaction<
-  MirrorSchema,
-  ('clients' | 'fees' | 'facts' | 'directory' | 'resolutions' | 'meta')[],
-  'readwrite'
->;
+const IMPORT_STORES: (
+  | 'clients'
+  | 'fees'
+  | 'facts'
+  | 'directory'
+  | 'resolutions'
+  | 'observations'
+  | 'meta'
+)[] = ['clients', 'fees', 'facts', 'directory', 'resolutions', 'observations', 'meta'];
+
+type ImportTx = IDBPTransaction<MirrorSchema, (typeof IMPORT_STORES)[number][], 'readwrite'>;
 
 /** Takes back everything a transaction did. */
 async function undone(tx: ImportTx, error: unknown): Promise<never> {
@@ -764,7 +767,26 @@ async function inUse(tx: ImportTx, sources: ReadonlySet<string>): Promise<Set<st
     if (!f.source || !sources.has(f.source)) used.add(f.orgKey);
   const budgets = ((await tx.objectStore('meta').get('budgets')) as { orgKey: string }[]) ?? [];
   for (const b of budgets) used.add(b.orgKey);
+  for (const key of await saidWorkingOn(tx)) used.add(key);
   return used;
+}
+
+/** Every client the person said they were working on. Read a part at a time: the log is long. */
+async function saidWorkingOn(tx: ImportTx): Promise<Set<string>> {
+  const part = 5_000;
+  const store = tx.objectStore('observations');
+  const said = new Set<string>();
+  let after: IDBKeyRange | undefined;
+  for (;;) {
+    const [keys, some] = await Promise.all([
+      store.getAllKeys(after, part),
+      store.getAll(after, part),
+    ]);
+    for (const o of some) if (o.kind === 'working' && o.orgKey) said.add(o.orgKey);
+    const last = keys.at(-1);
+    if (last === undefined || keys.length < part) return said;
+    after = IDBKeyRange.lowerBound(last, true);
+  }
 }
 
 /** Deletes the facts for which `is` is true, and what withdrew them, which is then of no use. */
@@ -1213,6 +1235,57 @@ async function waiting(db: MirrorDB): Promise<Waiting[]> {
   });
 }
 
+/**
+ * A client the person named that no page has shown: work in an application that never says whose
+ * it is still needs one. A client that has the name already is that client. Later, a page given
+ * the same name is joined to it, as for one from a list.
+ */
+export async function clientNamed(
+  db: MirrorDB,
+  name: string,
+  now = Date.now(),
+): Promise<{ client: ClientRecord; added: boolean } | null> {
+  const label = name.trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!label) return null;
+  const links = await clientLinks(db);
+  // Looked for and added in one go, so that asking twice at once adds one.
+  const tx = db.transaction('clients', 'readwrite');
+  const all = await tx.store.getAll();
+  const same = all.find((c) =>
+    [c.label, c.sharedLabel].some((n) => n && n.toLowerCase() === label.toLowerCase()),
+  );
+  const client: ClientRecord = same
+    ? (all.find((c) => c.orgKey === links.get(same.orgKey)) ?? same)
+    : {
+        orgKey: `${IMPORTED}${crypto.randomUUID()}`,
+        ref: all.reduce((most, c) => Math.max(most, c.ref), 0) + 1,
+        firstSeen: now,
+        label,
+      };
+  if (!same) tx.store.add(client);
+  await tx.done;
+  return { client, added: !same };
+}
+
+/** Takes away a client the person added by name, once the answer it was added for is undone. */
+export async function forgetNamed(db: MirrorDB, orgKey: string): Promise<void> {
+  if (!orgKey.startsWith(IMPORTED)) return;
+  const tx = db.transaction(IMPORT_STORES, 'readwrite');
+  const facts = (await tx.objectStore('facts').getAll()) as { id?: string; target?: string }[];
+  const undone = new Set(facts.map((f) => f.target));
+  const names = (f: object) => Object.values(f).includes(orgKey);
+  const budgets = ((await tx.objectStore('meta').get('budgets')) as object[] | undefined) ?? [];
+  const used =
+    facts.some((f) => names(f) && !undone.has(f.id ?? '')) ||
+    (await tx.objectStore('resolutions').getAll()).some(names) ||
+    (await tx.objectStore('directory').getAll()).some(names) ||
+    (await tx.objectStore('fees').get(orgKey)) !== undefined ||
+    budgets.some(names) ||
+    (await saidWorkingOn(tx)).has(orgKey);
+  if (!used) tx.objectStore('clients').delete(orgKey);
+  await tx.done;
+}
+
 /** Every name Mirror holds for any client, however it came by it and whichever one it shows. */
 export async function everyName(db: MirrorDB): Promise<string[]> {
   const clients = (await db.getAll('clients')).flatMap((c) => [c.label, c.sharedLabel]);
@@ -1331,10 +1404,7 @@ export async function removeImport(
   const month = monthKeyOf(now, await practiceZone(db));
   const paid = await feesIn(db, month, now);
   const links = await clientLinks(db);
-  const tx = db.transaction(
-    ['clients', 'fees', 'facts', 'directory', 'resolutions', 'meta'],
-    'readwrite',
-  );
+  const tx = db.transaction(IMPORT_STORES, 'readwrite');
   try {
     const directory = tx.objectStore('directory');
     const [mine, others] = [new Set<string>(), new Set<string>()];

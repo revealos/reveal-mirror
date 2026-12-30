@@ -210,7 +210,7 @@ const TOPICS: Topic[] = [
     ],
     lead: 'It is time Mirror measured but could not tell which client it was for.',
     support: [
-      'That happens on pages that do not say, such as a list of all clients. Mirror leaves it unplaced instead of guessing. You can place it under To check on the dashboard.',
+      'That happens on pages that do not say, such as a list of all clients. Mirror leaves it apart instead of guessing. You can say who it was for, and what it was, under To check on the dashboard, or in the panel while you work.',
     ],
     next: ['fix-time', 'time-counts'],
   },
@@ -225,7 +225,8 @@ const TOPICS: Topic[] = [
     ],
     lead: 'From the business that is open in the page you are working in. Mirror turns its code into a scrambled one straight away and keeps only that.',
     support: [
-      'When a page does not say, Mirror may suggest the client you were just working on. That time is kept apart until you confirm it.',
+      'When a page does not say, open Mirror’s panel and choose the client and the task. It holds until a page shows a client, you leave the application or you take a long break.',
+      'If you do not, Mirror may suggest the client you were just working on. That time is kept apart until you confirm it.',
     ],
     next: ['no-client', 'fix-time'],
   },
@@ -297,6 +298,7 @@ const TOPICS: Topic[] = [
     lead: 'Time counts while the open tab is on an application you allowed.',
     support: [
       'It keeps counting while you work in another program beside that tab. It stops when you leave the tab, lock the computer, close the laptop, or do not touch the keyboard or mouse for 10 minutes. Tabs in the background are never counted.',
+      'If you were active for a while outside those applications, To check on the dashboard says for how long, and you can add it. Mirror cannot see where you were.',
     ],
     next: ['calls', 'fix-time'],
   },
@@ -452,6 +454,27 @@ const TOPICS: Topic[] = [
     lead: 'Press Mirror’s button in the browser toolbar, then Pause. It starts again by itself after an hour, or when you press Resume.',
     support: ['While it is paused it notes nothing about your work.'],
     next: ['apps', 'delete'],
+  },
+  {
+    id: 'update',
+    notFigures: true,
+    ask: 'How do I get the newest version of Mirror?',
+    words: 'update upgrade version latest newest automatic',
+    when: [
+      how('(update|upgrade) (mirror|the extension|this extension|the plugin)$'),
+      how(
+        '(get|install|have) (the |a )?(latest|newest|new|updated) (version|update)( of (mirror|this|the extension))?$',
+      ),
+      /\b(does|will|do|is) (mirror|it|this|you) (auto ?|automatically |self )?(updates?|updated)( (itself|yourself|by itself|automatically|on its own))?$/,
+      /\b(what|which) version (of mirror |of this )?(is this|am i (on|using)|do i have|is it)$/,
+    ],
+    lead: 'Your browser updates Mirror by itself, usually within a few hours of a new version.',
+    support: [
+      'When one is waiting, Mirror shows Update now. Your time, clients and settings stay as they are.',
+      'Settings shows the version you have and can check for a newer one.',
+    ],
+    go: [{ text: 'Open Settings', page: 'settings', at: 'version' }],
+    next: ['apps', 'broken'],
   },
   {
     id: 'apps',

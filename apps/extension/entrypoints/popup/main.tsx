@@ -4,16 +4,19 @@ import './popup.css';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { anyAppAllowed } from '../../lib/apps.ts';
+import { type ClientChoice, clientChoices } from '../../lib/choices.ts';
 import { openMirrorDB } from '../../lib/db.ts';
 import type { Message } from '../../lib/messages.ts';
 import { PopupView } from '../../lib/PopupView.tsx';
 import { PAUSED, resumesAt } from '../../lib/pause.ts';
 import { type TodaySummary, todaySummary } from '../../lib/summary.ts';
+import { useUpdate } from '../../lib/UpdateLine.tsx';
 
 const REFRESH_MS = 5000;
 
 interface PopupState {
   summary: TodaySummary;
+  clients: ClientChoice[];
   resumesAt: number | null;
   enabled: boolean;
 }
@@ -22,18 +25,20 @@ function Popup() {
   // Everything is read before anything is drawn, so the popup never shows one view and then
   // another.
   const [state, setState] = useState<PopupState | null>(null);
+  const update = useUpdate();
 
   const refresh = useCallback(async () => {
-    const [summary, stored, enabled] = await Promise.all([
+    const [{ summary, clients }, stored, enabled] = await Promise.all([
       openMirrorDB().then(async (db) => {
-        const result = await todaySummary(db, Date.now());
+        const summary = await todaySummary(db, Date.now());
+        const result = { summary, clients: await clientChoices(db) };
         db.close();
         return result;
       }),
       browser.storage.local.get(PAUSED),
       anyAppAllowed(),
     ]);
-    setState({ summary, resumesAt: resumesAt(stored[PAUSED], Date.now()), enabled });
+    setState({ summary, clients, resumesAt: resumesAt(stored[PAUSED], Date.now()), enabled });
   }, []);
 
   useEffect(() => {
@@ -72,6 +77,15 @@ function Popup() {
         await refresh().catch(() => {});
         return kept === true;
       }}
+      clients={state.clients}
+      onWorking={async (said) => {
+        const kept = await browser.runtime
+          .sendMessage({ type: 'working', ...said } satisfies Message)
+          .catch(() => false);
+        await refresh().catch(() => {});
+        return kept === true;
+      }}
+      onUpdate={update ? () => send({ type: 'update-now' }) : undefined}
       onOpenDashboard={openDashboard}
       onOpenWeek={openWeek}
     />

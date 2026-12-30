@@ -505,7 +505,8 @@ a:hover,
   max-width: 100%;
 }
 
-.check-actions select {
+.check-actions select,
+.check-actions input {
   height: 36px;
   max-width: 220px;
   padding: 0 10px;
@@ -514,6 +515,42 @@ a:hover,
   background: #fff;
   font: 500 13px / 1 var(--sans);
   color: var(--ink);
+}
+
+.check-actions .link {
+  align-self: center;
+  font-size: 13px;
+}
+
+.check-actions .small-button {
+  height: 36px;
+}
+
+.check-minutes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 13px / 1 var(--sans);
+  color: var(--ink-2);
+}
+
+.check-actions .check-minutes input {
+  width: 68px;
+}
+
+.done-line {
+  margin: 0;
+  padding: 0 0 12px;
+}
+
+.elsewhere-part h3 {
+  margin: 0 0 6px;
+  font: 600 15px / 1.3 var(--sans);
+  letter-spacing: -0.02em;
+}
+
+.elsewhere-part .checks {
+  margin-top: 12px;
 }
 
 /* By task */

@@ -595,6 +595,19 @@ describe('changing an answer', () => {
     expect([await fee('Elm', '2027-01'), await fee('Elm', '2027-02')]).toEqual([10_000, null]);
     expect(await removeImport(db, 'file||')).toMatchObject({ kept: 0 });
   });
+  it('keeps a client the person said they were working on, and nothing else about', async () => {
+    await bring(oak());
+    const [client] = await db.getAll('clients');
+    if (!client) throw new Error('no client');
+    const { orgKey } = client;
+    const beats = Array.from({ length: 5_001 }, (_, ts) => ({ kind: 'checkpoint' as const, ts }));
+    const tx = db.transaction('observations', 'readwrite');
+    for (const beat of beats) tx.store.add(beat);
+    tx.store.add({ kind: 'working', ts: NOW, tabId: 1, provider: 'engager', orgKey });
+    await tx.done;
+    expect(await removeImport(db, 'file||')).toEqual({ clients: 0, kept: 1 });
+    expect(await db.getAll('clients')).toHaveLength(1);
+  });
   it('removes a client two imports had once neither has it', async () => {
     await bring(oak());
     const live = found([client('Oak')], { source: 'sodium' });

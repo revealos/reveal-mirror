@@ -99,6 +99,20 @@ five minutes after you last worked on a client, the client you were working on i
 application, unless you paused Mirror in between. Suggested time is kept apart until you confirm it
 on the dashboard.
 
+You can also say who the work is for and what it is, in the panel, while you do it. Mirror keeps the
+client you gave for that tab until a page there shows one, and the task while the pages give the same
+task and client. Both end when the tab leaves the application, you pause, or no time has counted for
+half an hour. They can end after three minutes in which the browser was silent, such as while the
+computer sleeps, as it may have been closed. To let you choose, the panel is given the names and
+numbers of your clients, only while it is open over the page being measured and that page does not
+show its own client. The page cannot reach into the panel, but the panel is drawn inside it, so that
+site's own scripts could in principle read the list, or a name you type (see Mirror's panel).
+
+Mirror also works out how long the computer was in use while the open tab was not on an application
+you allowed. It uses only what is already kept, as listed below, and never knows which site or program
+it was. The figure is shown to you alone, is in none of your totals, and is not sent anywhere,
+including to a practice, unless you add the time as work.
+
 ## What is stored
 
 - Timestamped activity intervals: start, end, application, area of work and where it came from,
@@ -111,10 +125,14 @@ on the dashboard.
 - When you switch tabs, when a browser window gains or loses focus, and when the open tab is not on
   an application you allowed: the time and the browser's own number for the tab, never the site or
   its address. Like the rest, these are kept until you delete them.
-- Mappings you create between a hashed organisation key and a label you choose.
+- What you say in the panel about the work in front of you: when, the application, the browser's number
+  for the tab, the hashed or random key of the client, and the task from Mirror's fixed list.
+- Mappings you create between a hashed organisation key and a label you choose. A client you add by
+  name has a random key instead, which is joined to a page's client when you give that one the same name.
 - Information you enter yourself: monthly fees, your target hourly rate, the hours you usually
   work in a week, the practice's time zone, stretches of time you place with a client (with when
-  you did, so that a correction made earlier does not move them) or choose to leave unplaced, and
+  you did, and the task if you gave one, so that a correction made earlier does not move them) or
+  choose to leave out, and
   the status you give a client's task (such as done, or waiting on the client). Mirror never sets a
   status itself; it is kept apart from what Mirror observed and never changes it.
 - Your answers to Mirror's questions about a client's task: whether a pause of several days was
@@ -132,7 +150,9 @@ on the dashboard.
   - moving a day's time on a client's task to another client or task;
   - leaving time out of the figures;
   - adding work done away from the browser, such as a call. It is shown as entered by you,
-    not measured. With a start time, it takes the place of any measured time in the same span;
+    not measured. With a start time, it takes the place of any measured time in the same span.
+    Time added from "Active outside your applications" also keeps the times it stands for, so that
+    you are not asked about them again;
   - a reason a client's work was returned to, which adds no time.
 - Time budgets you set for a client: hours a week or a month.
 - On a practice owner's Mirror, actions written down in the practice review: the client, the
@@ -234,7 +254,8 @@ that id and the time above to the extension, which hashes the id before storing 
 **FreeAgent.** Mirror measures on FreeAgent account pages (`*.freeagent.com`) once you allow
 FreeAgent. Each FreeAgent business has its own address, such as `yourbusiness.freeagent.com`, and
 that part of the address is hashed to tell businesses apart. FreeAgent's own pages, such as
-`www.freeagent.com`, are not measured.
+`www.freeagent.com`, are not measured. The practice dashboard, `/practice_dashboard`, counts as
+practice work for no client.
 
 **Companies House.** Mirror measures on `find-and-update.company-information.service.gov.uk`,
 which holds both the public register and the services for filing for a company, and on the older
@@ -269,9 +290,11 @@ list of jobs, have none.
 
 **Other applications read by their address.** These are measured from the application's address
 alone, once each is allowed. Mirror does not read which client is open in them, except where the
-table says so, so time there usually has no client of its own: the client you last worked on, in
-any tab or application, is suggested for it and kept out of client figures until you confirm it, or
-ask Mirror to fill in what it is sure of (see Learning from your answers).
+table says so, so time there usually has no client of its own: you can say who it is for in the panel,
+or the client you last worked on, in any tab or application, is suggested for it and kept out of client
+figures until you confirm it, or ask Mirror to fill in what it is sure of (see Learning from your
+answers). Where the table does name a client's address, the identifier in it is hashed like any other
+and the rest is dropped.
 A page whose address shows that it is for signing in, signing up, signing out or resetting a
 password is not counted, in these or any other application, nor is a maker's own website, help or
 sign-in address beside the application. Signing a client up to an HMRC service is work, and is
@@ -285,45 +308,45 @@ pages as settings:
 | Accounting and bookkeeping | Zoho Books | `books.zoho.com`, `books.zoho.eu`, `books.zoho.uk` | Other, unless smart mode recognises the task |
 | Accounting and bookkeeping | FreshBooks | `my.freshbooks.com` | Other, unless smart mode recognises the task |
 | Accounting and bookkeeping | KashFlow | `app.kashflow.com`, `kfc-app.kashflow.com` | Other, unless smart mode recognises the task |
-| Document capture | Dext | `app.dext.com` | Purchases |
+| Document capture | Dext | `app.dext.com` | Purchases; customers as sales; bank transactions as transactions; the client list as practice work |
 | Document capture | Hubdoc | `app.hubdoc.com` | Purchases |
-| Document capture | Apron | `app.getapron.com` | Purchases |
-| Document capture | AutoEntry | `data.autoentry.com` | Purchases |
-| Document capture | Briefcase | `app.briefcase.so` | Other, unless smart mode recognises the task |
+| Document capture | Apron | `app.getapron.com`; the client from `/companies/<id>`, hashed like any client identifier | Purchases; pages for sales, bank, payroll and contacts as those; the practice’s own area as practice work |
+| Document capture | AutoEntry | `data.autoentry.com`; the client from `/invoices/<id>` and similar pages, such as `/statements/<id>` and `/supplierstatement/view/<id>`, hashed like any client identifier | Purchases; sales pages as sales; statements as transactions |
+| Document capture | Briefcase | `app.briefcase.so`; the client from `/business/<id>`, hashed like any client identifier | By the page’s section, such as sales, purchases, tax or payroll. Elsewhere other, unless smart mode recognises the task |
 | Document capture | Lightyear | `app.lightyear.cloud` | Purchases |
 | Document capture | WellyBox | `app.wellybox.com` | Purchases |
 | Document capture | GetMyInvoices | `login.getmyinvoices.com` | Purchases |
 | Document capture | Datamolino | `app.datamolino.com` | Purchases |
 | Document capture | Receipt Bot | `app.receipt-bot.com` | Purchases |
 | Document capture | Otto Capture | `capture.withotto.app`, `portal.withotto.app` | Purchases |
-| Document capture | Reveal | `app.revealos.com` | Purchases |
+| Document capture | Reveal | `app.revealos.com`; the client from `/v3/clients/<id>`, hashed like any client identifier | Purchases |
 | Practice management | BrightManager | `manager.brightsg.com` | Practice work |
-| Practice management | Engager | `<practice>.engager.app` | Practice work |
-| Practice management | Pixie | `usepixie.net`, `app.usepixie.net` | Practice work |
-| Practice management | Sodium | `app.sodiumhq.com` | Practice work |
+| Practice management | Engager | `<practice>.engager.app`; the client from `/clients/hub/<id>`, hashed like any client identifier | Practice work; emails, messages and meetings as email and calls; checks as compliance; files as documents |
+| Practice management | Pixie | `usepixie.net`, `app.usepixie.net`; the client from `/clients/<id>`, hashed like any client identifier | Practice work; the inbox as email and calls |
+| Practice management | Sodium | `app.sodiumhq.com`; the client from `/clients/<code>`, hashed like any client identifier | Practice work; email and messages as email and calls; payroll as payroll; tax pages as tax; files as documents |
 | Practice management | TaxDome | `<practice>.taxdome.com` | Practice work |
 | Practice management | Glide | `gapp.glideworkpm.com` | Practice work |
-| Practice management | FYI | `go.fyi.app` | Practice work |
+| Practice management | FYI | `go.fyi.app`; the client from `/search/<group>/<client>`, hashed like any client identifier | Practice work; documents as documents |
 | Practice management | CCH iFirm | `ukie.cchifirm.com`, `uk.cchifirm.com` | Practice work |
 | Practice management | CCH OneClick | `<practice>.accountantspace.co.uk` | Practice work |
 | Practice management | IRIS OpenSpace | `www.irisopenspace.co.uk` | Practice work |
 | Practice management | Sage for Accountants | `app.sageone.com` (under `/accountants` only) | Practice work |
 | Practice management | Vinyl | `app.usevinyl.com` | Practice work |
-| Accounts production and tax | IRIS Elements | `elements.iris.co.uk`, `www.irishub.co.uk` | Other, unless smart mode recognises the task |
-| Accounts production and tax | BrightTax | `tax.brightsg.com` | Tax and VAT |
+| Accounts production and tax | IRIS Elements | `elements.iris.co.uk`, `www.irishub.co.uk`; the client from `/client-management/client/<id>` and similar pages under `/accounts-production`, `/capital-assets`, `/corporation-tax`, `/external` and `/mtd`, hashed like any client identifier | By area: tax, company filings, compliance checks or practice work. Elsewhere other, unless smart mode recognises the task |
+| Accounts production and tax | BrightTax | `tax.brightsg.com`; the client from `/client/<kind>/<id>`, `/task/new/<id>` and the pages of each return, such as `/vat/<id>`, hashed like any client identifier | Tax and VAT; accounts as company filings; client and task lists as practice work |
 | Accounts production and tax | Capium | `app.capium.com`, `appv4.capium.com`, `account.capium.com` | Company filings |
 | Accounts production and tax | Nomi | `live.nomi.co.uk` | Company filings |
 | Accounts production and tax | GoSimpleTax | `accounts.gosimpletax.com` | Tax and VAT |
 | Review and month-end close | Xenon Connect | `app.xenonconnect.com` | Transactions |
-| Review and month-end close | XBert | `app.xbert.io` | Transactions |
+| Review and month-end close | XBert | `app.xbert.io` | Transactions; receipts clients send as purchases |
 | Review and month-end close | Dext Precision | `precision.dext.com`, `app.xavier-analytics.com` | Transactions |
-| Review and month-end close | Mayday | `my.getmayday.com` | Transactions |
-| Review and month-end close | Silverfin | `live.getsilverfin.com` | Company filings |
+| Review and month-end close | Mayday | `my.getmayday.com`; the client from `/groups/<group>/entities/<id>`, hashed like any client identifier | Transactions; reconciliations, variance pages and workflow as bank reconciliation, reporting and practice work |
+| Review and month-end close | Silverfin | `live.getsilverfin.com`; the client from `/f/<firm>/<id>/ledgers`, hashed like any client identifier | Company filings |
 | Review and month-end close | Caseware Cloud | `uk.casewarecloud.com`, `eu.casewarecloud.com` | Company filings |
 | Review and month-end close | BlackLine | the company's own address on its region, such as `acme.eu3.blackline.com` | Bank reconciliation |
-| Review and month-end close | FloQast | `www.floqast.app`, `eu.floqast.app` | Bank reconciliation |
+| Review and month-end close | FloQast | `www.floqast.app`, `eu.floqast.app` | Bank reconciliation; the checklist as practice work, analysis as reporting, amortisation as transactions |
 | Payroll | Staffology | `app.staffology.co.uk` | Payroll |
-| Payroll | BrightPay | `brightpay.cloud`, and `uk-<year>-<year>.brightpay.com` for each tax year | Payroll |
+| Payroll | BrightPay | `brightpay.cloud`, and `uk-<year>-<year>.brightpay.com` for each tax year; the employer from `/<id>/payroll` and similar pages, hashed like any client identifier | Payroll |
 | Payroll | Employment Hero | `<payroll provider>.yourpayroll.co.uk`, `secure.employmenthero.com`; the business from `/Business/<number>`, hashed like any client identifier | Payroll |
 | Payroll | FreshPay | `app.freshpay.cloud` | Payroll |
 | Payroll | PayFit | `app.payfit.com` | Payroll |
@@ -331,15 +354,15 @@ pages as settings:
 | Reporting and forecasting | Spotlight Reporting | `go.spotlightreporting.com` | Reports |
 | Reporting and forecasting | Float | `my.floatapp.com` | Reports |
 | Reporting and forecasting | Futrli | `do.futrli.com`, `app.futrli.com` | Reports |
-| Reporting and forecasting | Joiin | `app.joiin.co` | Reports |
+| Reporting and forecasting | Joiin | `app.joiin.co`; the client from `/companies/<id>` and similar pages, such as `/adjustments/<id>`, hashed like any client identifier | Reports |
 | Reporting and forecasting | Calxa | `cloud.calxa.com` | Reports |
 | Proposals and onboarding | GoProposal | `app.goproposal.com` | Practice work |
-| Proposals and onboarding | Socket | `app.usesocket.com` | Practice work |
-| Proposals and onboarding | Content Snare | `app.contentsnare.com` | Practice work |
+| Proposals and onboarding | Socket | `app.usesocket.com`; the client from `/client/<id>`, hashed like any client identifier | Practice work; money laundering checks as compliance |
+| Proposals and onboarding | Content Snare | `app.contentsnare.com`; the client from `/clients/<id>`, hashed like any client identifier | Practice work; money laundering checks as compliance |
 | Proposals and onboarding | DocuSign | `app.docusign.com`, `apps.docusign.com` | Practice work |
 | Proposals and onboarding | Adobe Acrobat Sign | `secure.adobesign.com` (and the account's own address on its region) | Practice work |
 | E-commerce accounting | A2X | `app.a2xaccounting.com` | Sales |
-| E-commerce accounting | Link My Books | `app.linkmybooks.com` | Sales |
+| E-commerce accounting | Link My Books | `app.linkmybooks.com` | Sales; VAT reports as tax and VAT |
 | E-commerce accounting | Synder | `go.synder.com` | Sales |
 | E-commerce accounting | Tradebox | `app.tradebox.co.uk` | Sales |
 | E-commerce accounting | Webgility | `my.webgility.com`, `portal.webgility.com` | Sales |
@@ -352,8 +375,8 @@ pages as settings:
 
 Where a practice has its own address, such as `<practice>.taxdome.com`, the practice's name is in
 the address but is not kept. A practice that runs TaxDome on its own domain is not measured there.
-Document tools are used for sales documents as well as purchases; all their time is counted as
-purchases. Like the practice tools, these addresses come from published pages and have not yet
+Document tools are used for sales documents as well as purchases; unless the table says otherwise, all
+their time is counted as purchases. Like the practice tools, these addresses come from published pages and have not yet
 been checked against the running applications.
 
 **Email, files, payments, sales platforms, HMRC and identity checks.** These are measured the same
@@ -377,11 +400,11 @@ page that shows none, and kept out of client figures until you confirm it:
 | Payments and spend | Spendesk | `app.spendesk.com` | Purchases |
 | Compliance and AML | SmartSearch | `app.smartsearch.com` | Compliance checks |
 | Compliance and AML | AMLCC | `1.amlcc.com` | Compliance checks |
-| Compliance and AML | Xama | `platform.xamatech.com` | Compliance checks |
+| Compliance and AML | Xama | `platform.xamatech.com`; the client from `/portal/hub/clients/<id>` and `/portal/crm/clients/<id>`, hashed like any client identifier | Compliance checks |
 | Compliance and AML | Credas | `portal.credas.com` | Compliance checks |
 | Compliance and AML | Thirdfort | `portal.thirdfort.com` | Compliance checks |
 | Compliance and AML | Veriphy | `secure.veriphy.co.uk` | Compliance checks |
-| Government | HMRC online services | `www.tax.service.gov.uk` (under `/agent-services-account`, `/agent-client-relationships`, `/agent-subscription`, `/business-account`, `/vat-through-software` and `/self-assessment` only) | Tax and VAT |
+| Government | HMRC online services | `www.tax.service.gov.uk` (under `/agent-services-account`, `/agent-client-relationships`, `/agent-subscription`, `/business-account`, `/vat-through-software`, `/self-assessment`, `/self-assessment-file`, `/manage-self-assessment/agents`, `/report-quarterly/income-and-expenses/view/agents` and `/update-and-submit-income-tax-return` only) | Tax and VAT |
 | Email, chat and calls | Gmail | `mail.google.com` (under `/mail` only) | Email and calls |
 | Email, chat and calls | Outlook | `outlook.office.com`, `outlook.office365.com`, `outlook.cloud.microsoft`, `outlook.live.com` | Email and calls |
 | Email, chat and calls | Microsoft Teams | `teams.microsoft.com`, `teams.cloud.microsoft`, `teams.live.com` | Email and calls |
@@ -417,7 +440,9 @@ your own is counted like a client's once HMRC is allowed.
 **Mirror's panel.** Clicking Mirror's toolbar button shows Mirror's panel over the page you are on.
 Chrome lends Mirror that one tab for the click; the panel is not in any page until you click. The
 panel shows the same figures as the dashboard summary: today's time, the current client and its
-name: yours, or in a practice the owner's where you gave none. It reads nothing from the page and
+name: yours, or in a practice the owner's where you gave none. Where the page does not show its
+client, the panel also lists your clients to choose from, with a box to add one, and it shows how long
+you were active outside your applications today. It reads nothing from the page and
 stores nothing about it. Its typeface is carried inside the extension, so showing it makes no
 network request. You can name the client in the panel. The name is kept on this computer, as on the
 dashboard; if you own a practice, it is also shared with the practice's other Mirrors, sealed (see A
@@ -556,7 +581,8 @@ the practice. Nothing changes for anyone until the owner starts a practice.
   day you give it. Paused time was never measured, so it is never added. Time not given to a client,
   and time measured before joining, is not added. Time for a client not opened on that computer
   since joining is added once the client is next opened there, and so is the owner's name for a
-  client.
+  client. Time for a client you added by name or brought in is added once a page's client is joined to
+  it, and not before.
 - **What the total holds.** Time per client and activity for the practice as a whole, return
   visits and reasons given per client, a count of how many Mirrors have added to that month,
   the owner's names for clients, and a random mark for each addition. A Mirror looks for its last
@@ -787,6 +813,15 @@ client names, staff, fees or page contents. You can use Mirror fully without tak
   and since when, hashes of its invitation, its token and its last request, the number of that request
   and the day it came.
   It does not log or store the sender's internet address or what was sent.
+
+## New versions
+
+Your browser looks for new versions of Mirror in the store it came from, as it does for every
+extension. Mirror sends nothing to do this. "Check for updates" in Settings asks the browser to look
+now. When the browser has fetched a new version, Mirror keeps its number until it starts again, to
+show that it is ready. It is put in place when you press "Update now", or while you are away and none of
+Mirror's pages is open. "Update now" closes those that are open, so Mirror keeps which they were
+until it has opened them again. What is stored on your computer stays as it is.
 
 ## Export and deletion
 

@@ -354,7 +354,36 @@ try {
   await page.keyboard.press('Escape');
 
   step('the longest times keep to the margins, and a short window cuts nothing off');
+  // Half an hour of today on a site that is not allowed, so that the line about it shows too.
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const hasRoom = Date.now() - midnight > 60 * 60_000;
+  await popup.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const open = indexedDB.open('mirror');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const tx = db.transaction('observations', 'readwrite');
+    const from = Date.now() - 50 * 60_000;
+    const add = (o) => tx.objectStore('observations').add({ v: 4, ...o });
+    add({ kind: 'idle', ts: from, state: 'active' });
+    add({ kind: 'activeTab', ts: from, tabId: 99_999 });
+    const page = { provider: null, orgKey: null, workflow: 'other', source: 'none' };
+    add({ kind: 'context', ts: from, tabId: 99_999, taskSource: 'none', ...page });
+    for (let m = 1; m <= 30; m++) add({ kind: 'checkpoint', ts: from + m * 60_000, input: true });
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    db.close();
+  });
   await openPanel();
+  await popup.reload({ waitUntil: 'load' });
+  await sleep(1500);
+  if (hasRoom)
+    for (const [where, root] of [
+      [page, panelRoot],
+      [popup, documentRoot],
+    ])
+      assert.match(JSON.stringify(await read(where, root)), /active, not counted.*Add it/);
   for (const time of ['59h 59m', '100h 00m', '167h 59m']) {
     checkMargins(`panel at ${time}`, await read(page, panelRoot, time));
     checkMargins(`popup at ${time}`, await read(popup, documentRoot, time));
@@ -371,7 +400,7 @@ try {
 
   await page.goto('https://app.dext.com/costs/inbox');
   await sleep(4000);
-  await both('without a client', [...always, 'Now · Dext', 'Not placed']);
+  await both('without a client', [...always, 'Now · Dext', 'Who is this for?', 'Save']);
 
   await page.goto('https://other.test/');
   await sleep(1000);

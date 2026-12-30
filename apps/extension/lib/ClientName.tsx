@@ -110,7 +110,7 @@ export function ClientName({
           {current.clientLabel && <span className="client-label">{current.clientLabel}</span>}
         </>
       ) : (
-        <span className="client unplaced">Not placed · to check</span>
+        <span className="client unplaced">Who is this for?</span>
       )}
     </div>
   );

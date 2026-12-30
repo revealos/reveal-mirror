@@ -1,11 +1,19 @@
 import type { JobState } from '@mirror/core';
 import type { ReactNode } from 'react';
 import { ClientName, type NameClient } from './ClientName.tsx';
+import type { ClientChoice } from './choices.ts';
 import { DurationFigure } from './DurationFigure.tsx';
 import { LiveMark, Lockup } from './Mark.tsx';
 import { pausedLine } from './pause.ts';
 import { QUICK_LABELS, QUICK_STATES, STATE_LABELS } from './states.ts';
-import { formatDuration, PROVIDER_LABELS, type TodaySummary, WORKFLOW_LABELS } from './summary.ts';
+import {
+  formatDuration,
+  minutes,
+  PROVIDER_LABELS,
+  type TodaySummary,
+  WORKFLOW_LABELS,
+} from './summary.ts';
+import { type SayWorking, WorkingOn } from './WorkingOn.tsx';
 
 function Duration({ ms, warn = false }: { ms: number; warn?: boolean }) {
   const style = warn && ms > 0 ? { color: 'var(--amber-on-dark)' } : undefined;
@@ -36,6 +44,11 @@ export interface ViewProps {
   /** Marks the client's task shown. Optional: nothing needs marking. */
   onMark?: (state: JobState, shown: { client: number; workflow: string }) => void;
   onName: NameClient;
+  /** Clients to choose from while the page does not show its own. Null where it cannot be asked. */
+  clients: ClientChoice[] | null;
+  onWorking: SayWorking;
+  /** Starts Mirror on a new version. Given only while one is waiting. */
+  onUpdate?: (() => void) | undefined;
 }
 
 /** What Mirror is measuring now and today, shown in the toolbar popup and the panel on provider pages. */
@@ -52,6 +65,9 @@ export function PopupView({
   headerEnd,
   onMark,
   onName,
+  clients,
+  onWorking,
+  onUpdate,
 }: ViewProps) {
   const paused = resumesAt !== null;
   const status = paused
@@ -100,6 +116,9 @@ export function PopupView({
                   : 'Not on an enabled site'}
             </div>
             <ClientName current={current} onName={onName} />
+            {current && clients && !paused && (
+              <WorkingOn current={current} clients={clients} onWorking={onWorking} />
+            )}
             {current?.clientName && (
               <div className="now-time">
                 <span className="big">{formatDuration(current.msOnClientToday)}</span>
@@ -137,6 +156,14 @@ export function PopupView({
               <Duration ms={summary?.toCheckMs ?? 0} warn />
             </div>
           </div>
+          {summary !== null && summary.elsewhereMs > 0 && (
+            <p className="week-line elsewhere">
+              {minutes(summary.elsewhereMs)} active, not counted
+              <button type="button" className="week-link" onClick={onOpenDashboard}>
+                Add it
+              </button>
+            </p>
+          )}
           {onOpenWeek && (
             <p className="week-line">
               This week so far <strong>{formatDuration(summary?.weekMs ?? 0)}</strong>
@@ -163,11 +190,20 @@ export function PopupView({
               Open dashboard
             </button>
           </div>
-          <p className="footnote">
-            {summary?.inPractice
-              ? 'Client time is shared with your practice'
-              : 'Stored on this device only'}
-          </p>
+          {onUpdate ? (
+            <p className="footnote update-note">
+              A new version is ready.{' '}
+              <button type="button" className="link" onClick={onUpdate}>
+                Update now
+              </button>
+            </p>
+          ) : (
+            <p className="footnote">
+              {summary?.inPractice
+                ? 'Client time is shared with your practice'
+                : 'Stored on this device only'}
+            </p>
+          )}
         </div>
       )}
     </main>

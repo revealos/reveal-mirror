@@ -1,18 +1,35 @@
-import type { FamilyId, Remembered, WorkflowId } from '@mirror/core';
+import type { Activity, FamilyId, Remembered, WorkflowId } from '@mirror/core';
 import { zoneFormat } from '@mirror/core';
-import { useEffect, useState } from 'react';
-import { addFact, type MirrorDB, placeItem } from '../../lib/db.ts';
+import { useEffect, useRef, useState } from 'react';
+import { NAMED_ACTIVITY_LABELS } from '../../lib/activities.ts';
+import { ADD_CLIENT, choiceName, inChoiceOrder } from '../../lib/choices.ts';
+import { clientNamed, forgetNamed } from '../../lib/clients/directory.ts';
+import {
+  addFact,
+  dismiss,
+  type MirrorDB,
+  placeItem,
+  restore,
+  unplace,
+  withdraw,
+} from '../../lib/db.ts';
+import { addElsewhere, type Elsewhere } from '../../lib/elsewhere.ts';
 import { answerFact, giveTask, setFillsIn, takeBack, takeBackTasks } from '../../lib/fill.ts';
 import { familyName, type Pages, readPages, whyTask } from '../../lib/learn.ts';
 import type { CheckItem, ClientName, FilledItem, NoTaskItem, Report } from '../../lib/report.ts';
-import { formatDuration, PROVIDER_LABELS, WORKFLOW_LABELS } from '../../lib/summary.ts';
+import {
+  formatDuration,
+  minutes,
+  PROVIDER_LABELS,
+  TASK_CHOICES,
+  WORKFLOW_LABELS,
+} from '../../lib/summary.ts';
 import { useDb } from '../../lib/useDb.ts';
 
 const CHECKS_SHOWN = 4;
 
 type Change = (work: (db: MirrorDB) => Promise<unknown>) => Promise<unknown>;
 
-const clientOption = (c: ClientName) => (c.label ? `${c.name} · ${c.label}` : c.name);
 const appName = (item: { provider: string }) => PROVIDER_LABELS[item.provider] ?? item.provider;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -21,76 +38,343 @@ function ClientSelect({
   value,
   clients,
   empty,
+  none,
+  add = false,
   onChange,
 }: {
   label: string;
   value: string;
   clients: ClientName[];
   empty?: string;
+  /** Offers to say that it was for no client, in these words. */
+  none?: string;
+  /** Offers to add one that is not in the list. */
+  add?: boolean;
   onChange: (orgKey: string) => void;
 }) {
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {empty && <option value="">{empty}</option>}
-      {clients.map((c) => (
+      {empty !== undefined && <option value="">{empty}</option>}
+      {none !== undefined && <option value={NO_CLIENT}>{none}</option>}
+      {inChoiceOrder(clients).map((c) => (
         <option key={c.orgKey} value={c.orgKey}>
-          {clientOption(c)}
+          {choiceName(c)}
         </option>
       ))}
+      {add && <option value={ADD_CLIENT}>Add a client…</option>}
     </select>
   );
+}
+
+/** Chosen when the time was for no client. */
+const NO_CLIENT = 'none';
+
+/** Who some time was for: a client from the list, or the name of one to add. */
+interface Who {
+  orgKey: string;
+  name: string;
+}
+
+/** A client to choose or, where Mirror does not have them yet, to add by name. */
+function WhoSelect({
+  label,
+  who,
+  clients,
+  none,
+  onWho,
+}: {
+  label: string;
+  who: Who;
+  clients: ClientName[];
+  none?: string;
+  onWho: (who: Who) => void;
+}) {
+  return (
+    <>
+      <ClientSelect
+        label={label}
+        value={who.orgKey}
+        clients={clients}
+        empty="Choose a client"
+        {...(none ? { none } : {})}
+        add
+        onChange={(orgKey) => onWho({ ...who, orgKey })}
+      />
+      {who.orgKey === ADD_CLIENT && (
+        <input
+          aria-label="Name of the client to add"
+          placeholder="Client name"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={120}
+          value={who.name}
+          onChange={(e) => onWho({ ...who, name: e.target.value })}
+        />
+      )}
+    </>
+  );
+}
+
+const isSaid = (who: Who) =>
+  who.orgKey === ADD_CLIENT ? who.name.trim() !== '' : who.orgKey !== '';
+
+/** The client's key, once one that was only named is added. Notes in `added` that it was. */
+const keyOf = async (db: MirrorDB, who: Who, added: string[]): Promise<string | null> => {
+  if (who.orgKey !== ADD_CLIENT) return who.orgKey === NO_CLIENT ? null : who.orgKey || null;
+  const named = await clientNamed(db, who.name);
+  if (named?.added) added.push(named.client.orgKey);
+  return named?.client.orgKey ?? null;
+};
+
+/** Undoes an answer, and then the clients added for it that nothing else is about. */
+const withNames =
+  (undo: Done['undo'], added: readonly string[]): Done['undo'] =>
+  async (db) => {
+    await undo(db);
+    for (const orgKey of added) await forgetNamed(db, orgKey);
+  };
+
+/** Does one thing at a time: a second press while the first is being kept does nothing. */
+type Once = (work: () => Promise<void>) => Promise<void>;
+
+/** What the person did last here, so that they can take it back. */
+interface Done {
+  text: string;
+  undo: (db: MirrorDB) => Promise<unknown>;
+}
+
+/** Client and task for one item, as they stand: what the person chose, or what Mirror suggests. */
+interface Answer {
+  who: Who;
+  /** Empty when the pages gave several tasks and each is to stay as it is. */
+  task: string;
 }
 
 function CheckRow({
   item,
   report,
-  choice,
-  onChoice,
-  change,
+  answer,
+  onAnswer,
+  onSave,
+  onLeave,
 }: {
   item: CheckItem;
   report: Report;
-  choice: string;
-  onChoice: (orgKey: string) => void;
-  change: Change;
+  answer: Answer;
+  onAnswer: (answer: Partial<Answer>) => void;
+  onSave: () => void;
+  onLeave: () => void;
 }) {
+  const when = zoneFormat(report.zone, { day: 'numeric', month: 'short' }).format(item.start);
+  const about = `${formatDuration(item.ms)} in ${appName(item)} on ${when}`;
   return (
     <li>
       <div className="check-text">
         <div className="check-head">
           <span className="check-time">{formatDuration(item.ms)}</span>
           <span className="check-when">
-            {appName(item)} ·{' '}
-            {zoneFormat(report.zone, { day: 'numeric', month: 'short' }).format(item.start)}
+            {appName(item)} · {when}
           </span>
         </div>
-        <div className="check-why">{item.why ?? 'The page didn’t show the organisation.'}</div>
+        <div className="check-why">{item.why ?? 'The page didn’t show the client.'}</div>
       </div>
-      <div className="check-actions">
-        <button
-          type="button"
-          className="small-button"
-          onClick={() => change((db) => takeBack(db, item, Date.now()))}
-        >
-          Leave unplaced
-        </button>
-        <ClientSelect
-          label="Client to place this time with"
-          value={choice}
+      <form
+        className="check-actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave();
+        }}
+      >
+        <WhoSelect
+          label={`Client for ${about}`}
+          who={answer.who}
           clients={report.allClients}
-          empty="Choose a client"
-          onChange={onChoice}
+          onWho={(who) => onAnswer({ who })}
         />
+        <select
+          aria-label={`Task for ${about}`}
+          value={answer.task}
+          onChange={(e) => onAnswer({ task: e.target.value })}
+        >
+          {item.tasks.length > 1 && <option value="">Tasks as measured</option>}
+          {TASK_CHOICES.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="small-button dark" disabled={!isSaid(answer.who)}>
+          Save
+        </button>
+        <button type="button" className="link" onClick={onLeave}>
+          Leave out
+        </button>
+      </form>
+    </li>
+  );
+}
+
+/** One day's time outside the allowed applications, to be added as work or left out. */
+function ElsewhereRow({
+  item,
+  report,
+  change,
+  once,
+  onDone,
+}: {
+  item: Elsewhere;
+  report: Report;
+  change: Change;
+  once: Once;
+  onDone: (done: Done) => void;
+}) {
+  const [who, setWho] = useState<Who>({ orgKey: '', name: '' });
+  const [activity, setActivity] = useState('');
+  // Null until they change it, so that it follows a day that is still going on.
+  const [typed, setTyped] = useState<string | null>(null);
+  const day = zoneFormat(report.zone, { weekday: 'short', day: 'numeric', month: 'short' });
+  const clock = zoneFormat(report.zone, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const most = Math.round(item.ms / 60_000);
+  const length = typed ?? String(most);
+  const mins = Math.round(Number(length));
+  const about = `${minutes(item.ms)} on ${day.format(item.day)}`;
+  return (
+    <li>
+      <div className="check-text">
+        <div className="check-head">
+          <span className="check-time">{minutes(item.ms)}</span>
+          <span className="check-when">{day.format(item.day)}</span>
+        </div>
+        <div className="check-why">
+          Between {clock.format(item.spans[0]?.start ?? item.day)} and {clock.format(item.end)}
+        </div>
+      </div>
+      <form
+        className="check-actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          once(async () => {
+            let id = '';
+            const added: string[] = [];
+            await change(async (db) => {
+              const orgKey = await keyOf(db, who, added);
+              const work = { orgKey, activity: activity as Activity, ms: mins * 60_000 };
+              id = await addElsewhere(db, item, work, Date.now());
+            });
+            onDone({
+              text: `Added ${minutes(mins * 60_000)}.`,
+              undo: withNames((db) => withdraw(db, [id]), added),
+            });
+          });
+        }}
+      >
+        <label className="check-minutes">
+          <input
+            type="number"
+            aria-label={`Minutes to add of ${about}`}
+            min={1}
+            max={most}
+            required
+            value={length}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          min
+        </label>
+        <WhoSelect
+          label={`Client for ${about}`}
+          who={who}
+          clients={report.allClients}
+          none="Not for a client"
+          onWho={setWho}
+        />
+        <select
+          aria-label={`What ${about} was`}
+          value={activity}
+          onChange={(e) => setActivity(e.target.value)}
+        >
+          <option value="">What was it?</option>
+          {[...TASK_CHOICES, ...Object.entries(NAMED_ACTIVITY_LABELS)].map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="small-button dark"
+          disabled={!(mins >= 1 && mins <= most) || !isSaid(who) || !activity}
+        >
+          Add
+        </button>
         <button
           type="button"
-          className="small-button dark"
-          disabled={!choice}
-          onClick={() => change((db) => placeItem(db, item, choice, Date.now()))}
+          className="link"
+          onClick={() =>
+            once(async () => {
+              let before: number | null | undefined;
+              await change(async (db) => {
+                before = await dismiss(db, item);
+              });
+              onDone({
+                text: `Left out ${about}.`,
+                undo: (db) => restore(db, item.id, before),
+              });
+            })
+          }
         >
-          Assign
+          Leave out
         </button>
-      </div>
+      </form>
     </li>
+  );
+}
+
+/** Time the computer was in use that no figure has, because Mirror was not allowed to see where. */
+function ElsewhereList({
+  report,
+  change,
+  once,
+  onDone,
+}: {
+  report: Report;
+  change: Change;
+  once: Once;
+  onDone: (done: Done) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const days = report.elsewhere;
+  if (days.length === 0) return null;
+  const ms = days.reduce((s, d) => s + d.ms, 0);
+  return (
+    <div className="fill-part elsewhere-part">
+      <h3>Active outside your applications</h3>
+      <p className="cost-sources">
+        You were active for {minutes(ms)} more{days.length > 1 ? ` on ${days.length} days` : ''},
+        outside the applications you allowed. It is in none of your figures. Mirror can’t see what
+        it was. Add what was work, or{' '}
+        <a className="link" href={browser.runtime.getURL('/welcome.html')}>
+          allow another application
+        </a>
+        .
+      </p>
+      <ul className="checks">
+        {(all ? days : days.slice(0, 1)).map((d) => (
+          <ElsewhereRow
+            key={d.id}
+            item={d}
+            report={report}
+            change={change}
+            once={once}
+            onDone={onDone}
+          />
+        ))}
+      </ul>
+      {days.length > 1 && (
+        <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Fewer days' : `All ${days.length} days`}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -359,10 +643,54 @@ function Filled({ report, change }: { report: Report; change: Change }) {
  */
 export function Checks({ report, change }: { report: Report; change: Change }) {
   const [all, setAll] = useState(false);
-  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [chosen, setChosen] = useState<Record<string, Partial<Answer>>>({});
+  const [done, setDone] = useState<Done | null>(null);
+  const busy = useRef(false);
+  const once: Once = async (work) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await work();
+    } finally {
+      busy.current = false;
+    }
+  };
   const items = all ? report.checks : report.checks.slice(0, CHECKS_SHOWN);
-  const choiceOf = (i: CheckItem) => chosen[i.id] ?? i.suggestion?.orgKey ?? '';
-  const ready = items.filter((i) => choiceOf(i));
+  const answerOf = (i: CheckItem): Answer => {
+    const said = chosen[i.id];
+    const who = said?.who ?? { orgKey: i.suggestion?.orgKey ?? '', name: '' };
+    const known = who.orgKey === ADD_CLIENT ? null : who.orgKey || null;
+    const measured = i.tasks.length > 1 ? '' : (i.tasks[0] ?? '');
+    return { who, task: said?.task ?? i.taskFor(known) ?? measured };
+  };
+  const ready = items.filter((i) => isSaid(answerOf(i).who));
+  /** Keeps the answers shown for these items, each as an answer of its own. */
+  const save = async (list: readonly CheckItem[]) => {
+    const keys: number[] = [];
+    const added: string[] = [];
+    await change(async (db) => {
+      const now = Date.now();
+      for (const [k, i] of list.entries()) {
+        const { who, task } = answerOf(i);
+        const orgKey = await keyOf(db, who, added);
+        if (orgKey)
+          keys.push(
+            ...(await placeItem(
+              db,
+              i,
+              orgKey,
+              now - list.length + k,
+              (task as WorkflowId) || undefined,
+            )),
+          );
+      }
+    });
+    const ms = list.reduce((s, i) => s + i.ms, 0);
+    setDone({
+      text: `Saved ${formatDuration(ms)}.`,
+      undo: withNames((db) => unplace(db, keys), added),
+    });
+  };
   // Time in the total above that is not in the list, so that the two always add up.
   const unlisted = report.toCheckMs - report.checks.reduce((ms, item) => ms + item.ms, 0);
   return (
@@ -380,10 +708,27 @@ export function Checks({ report, change }: { report: Report; change: Change }) {
           </button>
         )}
       </div>
+      {done && (
+        <p className="cost-sources done-line" role="status">
+          {done.text}{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              once(async () => {
+                await change(done.undo);
+                setDone(null);
+              })
+            }
+          >
+            Undo
+          </button>
+        </p>
+      )}
       {items.length === 0 ? (
         <p className="empty" style={{ marginBottom: 14 }}>
           {unlisted >= 1_000
-            ? `Nothing to place. The ${formatDuration(unlisted)} with no client is in stretches under a minute, or time you left unplaced.`
+            ? `Nothing to place. The ${formatDuration(unlisted)} with no client is in stretches under a minute, or time you left out.`
             : report.filling.on
               ? 'Nothing to check. Time Mirror isn’t sure about waits here for you.'
               : 'Nothing to check. When a page doesn’t show which client it belongs to, the time waits here for you instead of being guessed.'}
@@ -395,9 +740,26 @@ export function Checks({ report, change }: { report: Report; change: Change }) {
               key={item.id}
               item={item}
               report={report}
-              choice={choiceOf(item)}
-              onChoice={(orgKey) => setChosen({ ...chosen, [item.id]: orgKey })}
-              change={change}
+              answer={answerOf(item)}
+              onAnswer={(part) =>
+                setChosen((now) => ({ ...now, [item.id]: { ...now[item.id], ...part } }))
+              }
+              onSave={() => once(() => save([item]))}
+              onLeave={() =>
+                once(async () => {
+                  let keys: number[] = [];
+                  await change(async (db) => {
+                    keys = await takeBack(db, item, Date.now());
+                  });
+                  setDone({
+                    text: `Left out ${formatDuration(item.ms)}.`,
+                    undo: async (db) => {
+                      await unplace(db, keys);
+                      await restore(db, item.id);
+                    },
+                  });
+                })
+              }
             />
           ))}
         </ul>
@@ -407,24 +769,18 @@ export function Checks({ report, change }: { report: Report; change: Change }) {
           <button
             type="button"
             className="small-button dark"
-            onClick={() =>
-              change(async (db) => {
-                const now = Date.now();
-                // A moment apart, so that each is an answer of its own.
-                for (const [k, i] of ready.entries())
-                  await placeItem(db, i, choiceOf(i), now - ready.length + k);
-              })
-            }
+            onClick={() => once(() => save(ready))}
           >
-            Place these {ready.length} as shown
+            Save these {ready.length} as shown
           </button>
         </div>
       )}
       {items.length > 0 && unlisted >= 1_000 && (
         <p className="empty" style={{ marginBottom: 14 }}>
-          {formatDuration(unlisted)} more is in stretches under a minute, or time you left unplaced.
+          {formatDuration(unlisted)} more is in stretches under a minute, or time you left out.
         </p>
       )}
+      <ElsewhereList report={report} change={change} once={once} onDone={setDone} />
       <NoTask report={report} change={change} />
       <Filled report={report} change={change} />
     </section>

@@ -65,13 +65,14 @@ const RULES: readonly [RegExp, WorkflowId][] = [
   // Before sales and purchases: reports such as the sales day book are reporting.
   [/\/reports?\b|\/dashboards?\b|\/business_insights/, 'reporting'],
   [
-    /\/banking|\/bank_|\/journals?\b|\/opening_balances|\/chart_of_accounts|\/ledger/,
+    /\/banking|\/accounts\/transactions|\/bank_|\/journals?\b|\/opening_balances|\/chart_of_accounts|\/ledger/,
     'transactions',
   ],
-  [/\/payments\/income|\/sales_|\/customer|\/quotes|\/estimates/, 'sales'],
+  [/\/payments\/income|^\/accounts\/invoicing\/|\/sales_|\/customer|\/quotes|\/estimates/, 'sales'],
   [/\/payments\/expense|\/purchase_|\/supplier|\/expenses?\b/, 'purchases'],
-  [/\/tax\b|\/vat|\/mtd|\/tax_returns/, 'tax'],
+  [/\/tax\b|\/partnership-tax|\/vat|\/mtd|\/tax_returns/, 'tax'],
   [/\/payroll|\/employees/, 'payroll'],
+  [/^\/client-management/, 'practice'],
   [/\/contacts/, 'contacts'],
   [/\/settings|\/apps\b|\/subscription|\/users\b/, 'settings'],
 ];

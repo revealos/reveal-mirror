@@ -92,6 +92,11 @@ export interface ManualFact extends Base {
   ms: number;
   orgKey: string | null;
   activity: Activity;
+  /**
+   * The time in use outside the allowed applications that this says something about, so that it is
+   * not asked about again. None of it was counted, so nothing is counted twice.
+   */
+  covers?: { start: Timestamp; end: Timestamp }[];
 }
 
 /** Why a client's work was returned to on a day. Adds no time. */
@@ -523,8 +528,24 @@ export function correctedWork(
   const reasons: ReasonFact[] = [];
   let overlapMs = 0;
   let entered: [number, number][] = [];
+  /** Offline work said of certain times, and how much of those it did not take. */
+  const covered: { spans: { start: Timestamp; end: Timestamp }[]; spare: number }[] = [];
+  /** How much of a stretch is in work said of the same times already. */
+  const alreadyCovered = (from: Timestamp, to: Timestamp): number => {
+    let taken = 0;
+    for (const c of covered) {
+      const within = c.spans.reduce(
+        (s, x) => s + Math.max(0, Math.min(to, x.end) - Math.max(from, x.start)),
+        0,
+      );
+      const fits = Math.min(within, c.spare);
+      c.spare -= fits;
+      taken += within - fits;
+    }
+    return taken;
+  };
   /** The part of a stretch of offline work that no earlier entry covers. */
-  const notYetEntered = (from: Timestamp, to: Timestamp): number => {
+  const notYetEntered = (from: Timestamp, to: Timestamp): [number, number][] => {
     let free: [number, number][] = [[from, to]];
     for (const [a, b] of entered) {
       free = free.flatMap(([x, y]): [number, number][] =>
@@ -533,7 +554,7 @@ export function correctedWork(
       free = free.filter(([x, y]) => y > x);
     }
     entered = [...entered, [from, to]];
-    return free.reduce((s, [x, y]) => s + y - x, 0);
+    return free;
   };
 
   for (const c of live) {
@@ -541,7 +562,18 @@ export function correctedWork(
       case 'manual': {
         const day = c.start === null ? c.day : dayStart(c.start, zone);
         if (!inPeriod(day) || !(c.ms > 0)) break;
-        const ms = c.start === null ? c.ms : notYetEntered(c.start, c.start + c.ms);
+        const ms =
+          c.start === null
+            ? c.ms
+            : notYetEntered(c.start, c.start + c.ms).reduce(
+                (s, [x, y]) => s + y - x - alreadyCovered(x, y),
+                0,
+              );
+        if (c.start === null && c.covers) {
+          const spans = c.covers;
+          const all = spans.reduce((s, x) => s + x.end - x.start, 0);
+          covered.push({ spans, spare: Math.max(0, all - c.ms) });
+        }
         overlapMs += c.ms - ms;
         lines.push({
           day,

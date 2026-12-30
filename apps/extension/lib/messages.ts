@@ -1,5 +1,7 @@
+import type { ClientChoice } from './choices.ts';
 import type { Reading } from './shared-company.ts';
 import type { TodaySummary } from './summary.ts';
+import type { WorkingSaid } from './WorkingOn.tsx';
 
 /** Messages between the popup, Mirror's readers on accounting pages and the background worker. */
 export type Message =
@@ -26,6 +28,13 @@ export type Message =
   | { type: 'mark-state'; state: string; client: number; workflow: string }
   /** From the panel or popup: name the client with this number; answered true once kept. */
   | { type: 'name-client'; client: number; name: string }
+  /**
+   * From the panel or popup: what the person says they are working on, on the page they are on.
+   * Answered true once kept.
+   */
+  | ({ type: 'working' } & WorkingSaid)
+  /** From Mirror's pages, the popup or the panel: start again on the version that is waiting. */
+  | { type: 'update-now' }
   | { type: 'pause' }
   | { type: 'resume' }
   /** From Mirror's pages: the practice was joined, made or closed, so the daily turn is set again. */
@@ -36,8 +45,15 @@ export type Message =
 /** What the panel shows. It runs inside a web page, so it cannot read Mirror's storage itself. */
 export interface PanelState {
   summary: TodaySummary;
+  /**
+   * Clients to choose from, only while the page in front does not show its own. Null where the
+   * panel is not over the page being measured, and so has nothing to ask.
+   */
+  clients: ClientChoice[] | null;
   /** When measuring starts again by itself; null while measuring. */
   resumesAt: number | null;
+  /** A new version of Mirror is waiting to be put in place. */
+  update: boolean;
   /** At least one accounting application has been allowed. */
   enabled: boolean;
 }

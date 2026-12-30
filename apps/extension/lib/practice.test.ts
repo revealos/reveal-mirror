@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { emptyMonth, type Observation, parseMonth, type WorkflowId } from '@mirror/core';
 import { describe, expect, it } from 'vitest';
+import { clientNamed, nameAndJoin } from './clients/directory.ts';
 import {
   addFact,
   DB_NAME,
@@ -158,6 +159,22 @@ describe('syncPractice', () => {
     // Only the owner keeps the practice's months.
     expect(await practiceView(member)).toEqual({});
     expect(await syncStatus(member)).toEqual({ at: NOW, ok: true, okAt: NOW });
+  });
+
+  it('adds time given to a client in the person’s own list, once a page’s client is joined to it', async () => {
+    const { owner, member } = await practice();
+    const listed = (await clientNamed(member, 'Harbour Bakery', DEC))?.client.orgKey ?? '';
+    for (const o of session(DEC + 8 * HOUR, 20, listed, 'sales')) await record(member, o);
+    const server = fakeServer();
+    await syncPractice(member, server.transport, NOW);
+    await syncPractice(owner, server.transport, NOW);
+    const sales = async () => (await total(owner))?.clients[0]?.sales;
+    expect(await sales()).toBe(30 * MIN);
+    await nameAndJoin(member, 'xero.memberKey', 'Harbour Bakery', DEC);
+    await syncPractice(member, server.transport, NOW + HOUR);
+    await syncPractice(owner, server.transport, NOW + HOUR);
+    expect(await sales()).toBe(50 * MIN);
+    expect((await total(owner))?.contributors).toBe(2);
   });
 
   it('adds return visits and reasons given, as counts with no per-person figure', async () => {

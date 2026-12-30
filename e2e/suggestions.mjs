@@ -142,7 +142,7 @@ try {
   step('time with no client suggests the one before it, and waits to be told');
   assert.match(kept, /before it: client 003/);
   await page.evaluate(() => {
-    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Assign')?.click();
+    document.querySelector('.checks button[type="submit"]').click();
   });
   const placed = await until('all time is placed', (t) => t.includes('4h 05m placed'));
   assert.match(placed, /observed hours 4h 05m 4h 05m placed/);

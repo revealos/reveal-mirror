@@ -22,7 +22,14 @@ import {
   practiceTotals,
   visitsIn,
 } from '@mirror/core';
-import { allFacts, type MirrorDB, monthKeyOf, observationsBetween, practiceZone } from './db.ts';
+import {
+  allFacts,
+  clientLinks,
+  type MirrorDB,
+  monthKeyOf,
+  observationsBetween,
+  practiceZone,
+} from './db.ts';
 import {
   newMark,
   newPractice,
@@ -368,6 +375,12 @@ async function addMonths(
   const zone = await practiceZone(db);
   const token = await writeToken(member);
   const keys = await practiceKeys(db);
+  // Time given to a client in the person's list is for the page's client joined to it, by whose
+  // key the practice knows it.
+  for (const [own, shown] of await clientLinks(db)) {
+    const key = keys.get(own);
+    if (key && !keys.has(shown)) keys.set(shown, key);
+  }
   const added = ((await db.get('meta', 'practiceAdded')) as Record<string, Added>) ?? {};
   const view = await practiceView(db);
   const clients = await db.getAll('clients');
