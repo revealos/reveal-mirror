@@ -293,7 +293,7 @@ const isCode = (text: string) =>
 function moneyShown(code: string): string | null {
   const signs: { text: string; placed: boolean }[] = [];
   const rest = code.replace(
-    /"([^"]*)"|\\(.)|[_*].|\[([^\]]*)\]/gu,
+    /"([^"]*)"?|\\(.)|[_*].|\[([^\]]*)\]?/gu,
     (_, quoted?: string, escaped?: string, inside?: string) => {
       if (quoted) signs.push({ text: quoted.trim(), placed: false });
       const [, sign = '', place] = /^\$([^-]*)(-.*)?$/u.exec(inside ?? '') ?? [];
@@ -454,7 +454,7 @@ const OF_MONEY =
 export function headedIn(heading: string): string | null {
   const sign = /(?!£)\p{Sc}/u.exec(heading)?.[0];
   if (sign) return sign;
-  const bracketed = [...heading.matchAll(/[([]([^)\]]*)[)\]]/g)].map(([, inside = '']) => inside);
+  const bracketed = [...heading.matchAll(/[([]([^()[\]]*)/g)].map(([, inside = '']) => inside);
   for (const inside of bracketed) {
     const other = otherMoney(inside);
     if (other) return other;

@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A list with a very long heading is read without holding up the page.
+
 ## [1.3.0]
 
 ### Added

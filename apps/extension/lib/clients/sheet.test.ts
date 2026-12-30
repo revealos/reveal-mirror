@@ -2,6 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   delimiterOf,
+  headedIn,
   otherMoney,
   parseCsv,
   parseDay,
@@ -327,5 +328,17 @@ describe('a file that would fill the memory', () => {
   it('is read when the extra cells are empty', async () => {
     const [sheet] = await readSheets('a.csv', utf8(`Client,Fee\nOak,10${','.repeat(900)}`));
     expect(sheet?.header).toEqual(['Client', 'Fee']);
+  });
+});
+
+describe('the money a heading names', () => {
+  it('is found in brackets, closed or not', () => {
+    for (const h of ['Fee (EUR)', 'Fee [per month, EUR]', 'Fee (EUR', 'Fee (monthly (EUR))'])
+      expect([h, headedIn(h)]).toEqual([h, 'EUR']);
+  });
+  it('is quick on a long heading', () => {
+    const start = performance.now();
+    for (const piece of ['(', '[', '"', 'euro ']) headedIn(piece.repeat(200_000));
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
