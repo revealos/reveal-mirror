@@ -61,13 +61,15 @@ try {
   await says('was open before and after it.');
   assert.equal(await page.$$eval('.checks > li', (e) => e.length), 4);
   await press('All 10');
-  const picked = await page.$$eval('.checks select', (all) => all.map((s) => s.value));
+  const picked = await page.$$eval('.checks select[aria-label^="Client"]', (all) =>
+    all.map((s) => s.value),
+  );
   assert.equal(picked.length, 10);
   assert.ok(picked.every((v) => v === A || v === B));
 
   step('one press places them all');
   await (await page.$('.checks')).screenshot({ path: 'e2e/.artifacts/fill-suggested.png' });
-  await press('Place these 10 as shown');
+  await press('Save these 10 as shown');
   await says('suggestions matched your answer 10 times');
   assert.equal(await page.$('.checks'), null, 'nothing waits');
 

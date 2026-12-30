@@ -20,6 +20,12 @@ describe('classifyXero', () => {
     ['https://go.xero.com/app/!K7PQ!/payroll/overview', '!K7PQ!', 'payroll'],
     ['https://go.xero.com/app/!K7PQ!/contacts/all', '!K7PQ!', 'contacts'],
     ['https://go.xero.com/app/!!9TwZ/sales/overview', '!!9TwZ', 'sales'],
+    // Some organisations have a "-" in its code, and some addresses write "!" as %21.
+    ['https://go.xero.com/app/!K7-PQ/invoicing/list', '!K7-PQ', 'sales'],
+    ['https://go.xero.com/app/%21K7-PQ/invoicing/list', '!K7-PQ', 'sales'],
+    ['https://go.xero.com/app/expenses/!K7-PQ/all', '!K7-PQ', 'purchases'],
+    ['https://go.xero.com/app/!K7PQR/files/inbox', '!K7PQR', 'documents'],
+    ['https://go.xero.com/Bank/BankRec.aspx?accountID=x', null, 'bank_reconciliation'],
     ['https://reporting.xero.com/!K7PQ!/v1/Run/1200', '!K7PQ!', 'reporting'],
     ['https://payroll.xero.com/PayRun?CID=!K7PQ!', '!K7PQ!', 'payroll'],
   ])('%s', (href, orgCode, workflow) => {
@@ -62,6 +68,7 @@ describe('xeroCodeFromNavHref', () => {
   it('reads the code from a navigation link', () => {
     expect(xeroCodeFromNavHref('https://go.xero.com/app/!K7PQ!/settings')).toBe('!K7PQ!');
     expect(xeroCodeFromNavHref('/app/!K7PQ!/settings#sales')).toBe('!K7PQ!');
+    expect(xeroCodeFromNavHref('/app/%21K-7PQ/settings')).toBe('!K-7PQ');
   });
 
   it('rejects links elsewhere or without a code', () => {

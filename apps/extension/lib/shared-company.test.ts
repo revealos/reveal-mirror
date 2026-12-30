@@ -357,6 +357,7 @@ describe('time in QuickBooks tabs', () => {
       id: 'mirror',
       getURL: (path: string) => `chrome-extension://mirror${path}`,
       onInstalled: event('installed'),
+      onUpdateAvailable: event('update'),
       onMessage: event('message'),
     },
   };

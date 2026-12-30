@@ -11,21 +11,34 @@ export interface QuickBooksPage {
 export const QUICKBOOKS_HOSTS = ['qbo.intuit.com', 'app.qbo.intuit.com'] as const;
 
 const RULES: readonly [RegExp, WorkflowId][] = [
-  [/^(reconcile|banking|bankfeeds|rules)$/, 'bank_reconciliation'],
+  [
+    /^(reconcile|reconcileaccount|banking|bankfeeds|bankfileupload|advancedmatch|rules|olbrules)$/,
+    'bank_reconciliation',
+  ],
   [/^(chartofaccounts|journal|register|deposit|transfer|recurring)$/, 'transactions'],
   [
-    /^(invoices?|sales|estimates?|salesreceipt|receivepayment|creditmemo|refundreceipt|delayedcharge|products)$/,
+    /^(invoices?|sales|estimates?|salesreceipt|receivepayment|creditmemo|refundreceipt|delayedcharge|products|recvpayment|recurringinvoice|recurringsales|salesorders|statements)$/,
     'sales',
   ],
   [
-    /^(expenses?|bills?|paybills|purchaseorders?|vendorcredit|check|creditcardcredit|mileage|receipts)$/,
+    /^(expenses?|bills?|paybills|purchaseorders?|vendorcredit|check|creditcardcredit|creditcardexpense|mileage|receipts|billpayment|bill-payments|billpay|billpay-payments|expense-overview|expense-claims)$/,
     'purchases',
   ],
-  [/^(tax|salestax|vat|mtd)$/, 'tax'],
-  [/^(payroll|employees|employee|timeactivities|time|contractors|payrollhome)$/, 'payroll'],
-  [/^(standardreports|reports?|reportlist|budgets|auditlog|managementreports)$/, 'reporting'],
+  [/^(tax|salestax|vat|mtd|cis)$/, 'tax'],
+  [
+    /^(payroll|employees|employee|timeactivities|time|contractors|payrollhome|runpayroll|payrolltax|timeactivity|timetracking)$/,
+    'payroll',
+  ],
+  [
+    /^(standardreports|reports?|reportv2|customreports?|trialbalance|reportlist|budgets|auditlog|managementreports)$/,
+    'reporting',
+  ],
   [/^(customers|vendors|customerdetail|vendordetail|contacts)$/, 'contacts'],
-  [/^(accountsettings|settings|companysettings|usermngmt|managepartners)$/, 'settings'],
+  [/^(clients|clientdetail)$/, 'practice'],
+  [
+    /^(accountsettings|settings|companysettings|usermngmt|usermgt|importdata|dataimport|bankconnect|managepartners)$/,
+    'settings',
+  ],
 ];
 
 /** Classifies a QuickBooks Online page from its address (`/app/<page>`). */

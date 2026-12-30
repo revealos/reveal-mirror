@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { LINKS, pageUrl, REPLIER } from './links.ts';
 import { Lockup, Mark } from './Mark.tsx';
+import { UpdateLine } from './UpdateLine.tsx';
 
 function Chevron() {
   return (
@@ -138,26 +139,29 @@ export function PageHeader({
   current?: 'settings';
 }) {
   return (
-    <header className="top">
-      <a
-        href={pageUrl('dashboard')}
-        aria-label="Mirror dashboard"
-        style={{ textDecoration: 'none' }}
-      >
-        <Lockup size="large" />
-      </a>
-      <div className="top-right">
-        {children}
+    <>
+      <header className="top">
         <a
-          className="small-button"
-          href={pageUrl('settings')}
-          aria-current={current === 'settings' ? 'page' : undefined}
+          href={pageUrl('dashboard')}
+          aria-label="Mirror dashboard"
+          style={{ textDecoration: 'none' }}
         >
-          Settings
+          <Lockup size="large" />
         </a>
-        <HelpMenu onDiscuss={onDiscuss} />
-      </div>
-    </header>
+        <div className="top-right">
+          {children}
+          <a
+            className="small-button"
+            href={pageUrl('settings')}
+            aria-current={current === 'settings' ? 'page' : undefined}
+          >
+            Settings
+          </a>
+          <HelpMenu onDiscuss={onDiscuss} />
+        </div>
+      </header>
+      <UpdateLine />
+    </>
   );
 }
 

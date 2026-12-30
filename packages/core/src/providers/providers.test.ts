@@ -26,6 +26,11 @@ describe('classifyPage', () => {
     ['https://qbo.intuit.com/app/employees', 'payroll'],
     ['https://qbo.intuit.com/app/vendors', 'contacts'],
     ['https://qbo.intuit.com/app/accountsettings', 'settings'],
+    ['https://qbo.intuit.com/app/recvpayment', 'sales'],
+    ['https://qbo.intuit.com/app/billpayment', 'purchases'],
+    ['https://qbo.intuit.com/app/reconcileAccount', 'bank_reconciliation'],
+    ['https://qbo.intuit.com/app/reportv2', 'reporting'],
+    ['https://qbo.intuit.com/app/clients', 'practice'],
     ['https://qbo.intuit.com/app/homepage', 'other'],
   ])('reads QuickBooks %s as %s', (url, workflow) => {
     expect(at(url)).toEqual({ provider: 'quickbooks', orgCode: null, workflow });
@@ -41,6 +46,8 @@ describe('classifyPage', () => {
     [`https://accounts-extra.sageone.com/banking/bank_accounts?bid=${BID}`, 'transactions'],
     [`https://accounts-extra.sageone.com/reports/sales_day_book?bid=${BID}`, 'reporting'],
     [`https://app.sbc.sage.com/accounting/tax?bid=${BID}`, 'tax'],
+    [`https://app.sbc.sage.com/accounts/invoicing/sales-invoices?bid=${BID}`, 'sales'],
+    [`https://app.sbc.sage.com/accounts/transactions/draft?bid=${BID}`, 'transactions'],
     [`https://payroll.sageone.com/?bid=${BID}`, 'payroll'],
     [`https://accounts-extra.sageone.com/settings?bid=${BID}`, 'settings'],
   ])('reads Sage %s as %s, with the business from the address', (url, workflow) => {
@@ -63,6 +70,8 @@ describe('classifyPage', () => {
     ['https://acme.freeagent.com/accounting/end_of_year/2027-08-31', 'reporting'],
     ['https://acme.freeagent.com/banking/cashflow', 'reporting'],
     ['https://acme.freeagent.com/invoices/recurring', 'sales'],
+    ['https://acme.freeagent.com/accounting/final_accounts/2027-08-31', 'filing'],
+    ['https://acme.freeagent.com/company/tax_timeline', 'tax'],
     ['https://acme.freeagent.com/projects', 'other'],
   ])('reads FreeAgent %s as %s, with the business from the subdomain', (url, workflow) => {
     expect(at(url)).toEqual({ provider: 'freeagent', orgCode: 'acme', workflow });
@@ -214,7 +223,7 @@ describe('tools read by host alone', () => {
     ['https://elements.iris.co.uk/clients', 'iris_elements', 'other'],
     ['https://app.briefcase.so/tasks', 'briefcase', 'other'],
     ['https://app.dext.com/practice/settings', 'dext', 'settings'],
-    ['https://books.zoho.eu/app/20071234#/invoices', 'zoho_books', 'other'],
+    ['https://books.zoho.eu/app/20071234#/invoices', 'zoho_books', 'sales'],
     ['https://kfc-app.kashflow.com/', 'kashflow', 'other'],
     ['https://acme.engager.app/jobs', 'engager', 'practice'],
     ['https://acme.taxdome.com/app/jobs', 'taxdome', 'practice'],
@@ -278,6 +287,113 @@ describe('tools read by host alone', () => {
     });
   });
 
+  const ID = '3f2b8c1a-0d4e-4b6f-9a7c-1e2d3c4b5a69';
+  it.each([
+    ['https://acme.engager.app/clients/hub/1234', 'engager', 'acme:1234', 'practice'],
+    ['https://acme.engager.app/clients/hub/1234/invoices', 'engager', 'acme:1234', 'practice'],
+    ['https://acme.engager.app/clients/hub/1234/messages', 'engager', 'acme:1234', 'communication'],
+    ['https://acme.engager.app/clients/hub/1234/xama_aml', 'engager', 'acme:1234', 'compliance'],
+    ['https://acme.engager.app/clients/hub/1234/files', 'engager', 'acme:1234', 'documents'],
+    ['https://app.usesocket.com/client/1234/proposals', 'socket', '1234', 'practice'],
+    ['https://app.usesocket.com/client/1234/aml', 'socket', '1234', 'compliance'],
+    ['https://app.contentsnare.com/clients/1234/requests', 'content_snare', '1234', 'practice'],
+    ['https://platform.xamatech.com/portal/hub/clients/1234/risk', 'xama', '1234', 'compliance'],
+    ['https://usepixie.net/clients/1234/edit', 'pixie', '1234', 'practice'],
+    ['https://app.sodiumhq.com/clients/ABC123', 'sodium', 'ABC123', 'practice'],
+    ['https://app.sodiumhq.com/clients/ABC123/mtd/income-tax', 'sodium', 'ABC123', 'tax'],
+    ['https://app.sodiumhq.com/clients/ABC123/documents/D1', 'sodium', 'ABC123', 'documents'],
+    ['https://go.fyi.app/search/56/1234/0/custom_fields', 'fyi', '1234', 'practice'],
+    ['https://go.fyi.app/search/56/1234/0/documents', 'fyi', '1234', 'documents'],
+    [`https://elements.iris.co.uk/client-management/client/${ID}/mtd`, 'iris_elements', ID, 'tax'],
+    [
+      `https://elements.iris.co.uk/accounts-production/periods/${ID}/${ID.replace('3', '4')}/submission`,
+      'iris_elements',
+      ID,
+      'filing',
+    ],
+    ['https://tax.brightsg.com/client/individual/a1b2/detail', 'brighttax', 'a1b2', 'practice'],
+    ['https://tax.brightsg.com/ap/yea/view/a1b2/77', 'brighttax', 'a1b2', 'filing'],
+    ['https://tax.brightsg.com/itr/2025/a1b2', 'brighttax', 'a1b2', 'tax'],
+    ['https://uk-26-27.brightpay.com/a1b2/payroll/3', 'brightpay', 'a1b2', 'payroll'],
+    ['https://data.autoentry.com/invoices/1234/purchases/inbox', 'autoentry', '1234', 'purchases'],
+    ['https://data.autoentry.com/invoices/1234/sales/inbox', 'autoentry', '1234', 'sales'],
+    [
+      'https://data.autoentry.com/supplierstatement/view/1234/55/99/inbox/1/10',
+      'autoentry',
+      '1234',
+      'purchases',
+    ],
+    [
+      'https://data.autoentry.com/supplierstatement/reconcile/1234/55/99/inbox/1/10',
+      'autoentry',
+      '1234',
+      'purchases',
+    ],
+    ['https://app.getapron.com/companies/a1b2/pay/invoices', 'apron', 'a1b2', 'purchases'],
+    ['https://app.getapron.com/companies/a1b2/pay/invoices/payroll', 'apron', 'a1b2', 'payroll'],
+    ['https://app.briefcase.so/business/a1b2/costs', 'briefcase', 'a1b2', 'purchases'],
+    ['https://app.briefcase.so/business/a1b2/vat-returns', 'briefcase', 'a1b2', 'tax'],
+    [
+      'https://app.briefcase.so/business/a1b2/accounts/9/transactions',
+      'briefcase',
+      'a1b2',
+      'bank_reconciliation',
+    ],
+    ['https://app.briefcase.so/business/a1b2', 'briefcase', 'a1b2', 'other'],
+    ['https://app.revealos.com/v3/clients/a1b2/books', 'reveal', 'a1b2', 'purchases'],
+    [
+      'https://my.getmayday.com/groups/g1/entities/a1b2/recs/balance-sheet',
+      'mayday',
+      'a1b2',
+      'bank_reconciliation',
+    ],
+    ['https://live.getsilverfin.com/f/123/456/ledgers/789', 'silverfin', '456', 'filing'],
+    ['https://app.joiin.co/adjustments/a1b2', 'joiin', 'a1b2', 'reporting'],
+  ])('reads the client from %s', (url, provider, orgCode, workflow) => {
+    expect(at(url)).toEqual({ provider, orgCode, workflow });
+  });
+
+  it.each([
+    ['https://acme.engager.app/invoices/1234', 'practice'],
+    ['https://acme.engager.app/clients/active', 'practice'],
+    ['https://acme.engager.app/clients/add', 'practice'],
+    ['https://acme.engager.app/emails', 'communication'],
+    ['https://acme.engager.app/aml', 'compliance'],
+    ['https://acme.engager.app/preferences', 'settings'],
+    ['https://usepixie.net/clients/export', 'practice'],
+    ['https://usepixie.net/inbox', 'communication'],
+    ['https://app.sodiumhq.com/clients/saved/X1', 'practice'],
+    ['https://app.sodiumhq.com/clients/enrichment/ABC123', 'practice'],
+    // An organisation there can hold several companies, and the address does not say which.
+    ['https://app.payfit.com/org/a1b2/payroll-preparation', 'payroll'],
+    ['https://app.revealos.com/v3/invite/a1b2', 'purchases'],
+    ['https://app.sodiumhq.com/clients/bulk-update', 'practice'],
+    ['https://app.sodiumhq.com/payroll', 'payroll'],
+    ['https://go.fyi.app/search/864/0/0', 'practice'],
+    ['https://go.fyi.app/clients/77/vista', 'practice'],
+    ['https://go.fyi.app/job_settings', 'settings'],
+    [`https://elements.iris.co.uk/client-management/id-checks/${ID}/completed`, 'compliance'],
+    [`https://elements.iris.co.uk/client-management/nonclient/${ID}`, 'practice'],
+    ['https://elements.iris.co.uk/vat/view-all', 'tax'],
+    ['https://tax.brightsg.com/client/list', 'practice'],
+    ['https://tax.brightsg.com/vat/hmrc_token', 'tax'],
+    ['https://uk-26-27.brightpay.com/employers/payroll', 'payroll'],
+    ['https://acme.engager.app/settings/aml', 'settings'],
+    ['https://app.getapron.com/companies/hub/client-usage', 'practice'],
+    ['https://my.getmayday.com/groups/g123/workflow/tasks', 'practice'],
+    ['https://my.getmayday.com/groups/g123/flux/settings', 'settings'],
+    ['https://live.getsilverfin.com/f/123/456', 'filing'],
+    ['https://app.joiin.co/companies/new', 'reporting'],
+    ['https://app.dext.com/123/customers', 'sales'],
+    ['https://app.dext.com/123/gamma/costs/inbox', 'purchases'],
+    ['https://www.floqast.app/checklist', 'practice'],
+    ['https://www.floqast.app/checklist-generator', 'bank_reconciliation'],
+    ['https://app.xbert.io/app/clients/receipt-capture', 'purchases'],
+    ['https://app.linkmybooks.com/vat-report', 'tax'],
+  ])('reads no client from %s, which is %s', (url, workflow) => {
+    expect(at(url)).toMatchObject({ orgCode: null, workflow });
+  });
+
   it('does not count signing in or up, or the tools’ own sites', () => {
     for (const url of [
       'https://app.dext.com/sign/in',
@@ -292,6 +408,7 @@ describe('tools read by host alone', () => {
       'https://www.taxdome.com/pricing',
       'https://help.taxdome.com/article/197',
       'https://login.engager.app/',
+      'https://portal.engager.app/invoices',
       'https://app.sageone.com/',
       'https://app.sageone.com/accountantsx',
       'https://info.blackline.com/',
@@ -373,5 +490,43 @@ describe('signing in', () => {
     expect(
       at('https://find-and-update.company-information.service.gov.uk/company/99999990/registers'),
     ).toEqual({ provider: 'companies_house', orgCode: '99999990', workflow: 'filing' });
+  });
+});
+
+describe('pages found to be missed', () => {
+  it('gives KashFlow pages a task from the part after #', () => {
+    for (const [part, task] of [
+      ['invoices/new', 'sales'],
+      ['purchaseorders', 'purchases'],
+      ['bankaccounts/1234/reconciliations/new', 'bank_reconciliation'],
+      ['bankaccounts/1234', 'transactions'],
+      ['vat/return/1', 'tax'],
+      ['reports/trialbalance', 'reporting'],
+    ])
+      expect(at(`https://app.kashflow.com/#${part}`)).toMatchObject({
+        orgCode: null,
+        workflow: task,
+      });
+  });
+  it('counts FreeAgent’s practice dashboard for no client', () => {
+    for (const host of ['login', 'acme'])
+      expect(at(`https://${host}.freeagent.com/practice_dashboard/imports`)).toMatchObject({
+        orgCode: null,
+        workflow: 'practice',
+      });
+  });
+  it('takes no client from the lists and tools beside the client pages', () => {
+    for (const url of [
+      'https://app.usesocket.com/client/search',
+      'https://app.contentsnare.com/clients/active',
+      'https://app.contentsnare.com/clients/archived',
+      'https://platform.xamatech.com/portal/hub/clients',
+    ])
+      expect(at(url)?.orgCode).toBeNull();
+  });
+  it('measures filing a Self Assessment return, without its reference', () => {
+    expect(
+      at('https://www.tax.service.gov.uk/self-assessment-file/2526/ind/1234567890/return'),
+    ).toMatchObject({ orgCode: null, workflow: 'tax' });
   });
 });

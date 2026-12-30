@@ -1,8 +1,9 @@
 /**
- * Applications whose addresses do not say which client is open: the tools a practice uses beside
- * its ledgers, and its email, files, payment services and sales platforms. Each one's time counts towards
- * the area of work it is for, and its settings as settings. The client is not read from them; the
- * client last worked on is suggested instead, as for any page that shows none.
+ * The tools a practice uses beside its ledgers, and its email, files, payment services and sales
+ * platforms. Each one's time counts towards the area of work it is for, and its settings as
+ * settings. A few have pages whose address names the client, or a task of its own; those are read
+ * where the maker's published pages show the address. Everywhere else the client is not read: the
+ * person is asked, and the client last worked on is suggested, as for any page that shows none.
  */
 import type { WorkflowId } from '../types.ts';
 import { hashRoute, isAccountPage, isFileStoreAccountPage } from './account.ts';
@@ -29,9 +30,17 @@ export interface HostTool {
   paths?: readonly string[];
   /** A path where signing up is done for a client, so it is work. */
   signsUpClients?: string;
-  /** The business the page is for, when the address names it by a number. */
+  /** The business the page is for, when the address names it. */
   client?: RegExp;
+  /** Whether the maker's identifiers may repeat between practices, each with a subdomain of its own. */
+  perPractice?: true;
+  /** The same for applications that keep the page after `#`, without any leading `/`. */
+  hashTasks?: readonly (readonly [RegExp, WorkflowId])[];
+  /** Pages for another area of work than the rest, by path. The first that matches counts. */
+  tasks?: readonly (readonly [RegExp, WorkflowId])[];
 }
+
+const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
 export const HOST_TOOLS = [
   {
@@ -40,6 +49,7 @@ export const HOST_TOOLS = [
     group: 'accounting',
     hosts: ['books.zoho.com', 'books.zoho.eu', 'books.zoho.uk'],
     workflow: 'other',
+    hashTasks: [[/^invoices(?=[/?]|$)/i, 'sales']],
   },
   {
     id: 'freshbooks',
@@ -54,6 +64,14 @@ export const HOST_TOOLS = [
     group: 'accounting',
     hosts: ['app.kashflow.com', 'kfc-app.kashflow.com'],
     workflow: 'other',
+    hashTasks: [
+      [/^(?:invoices|quotes)(?=[/?]|$)/i, 'sales'],
+      [/^purchase(?:s|orders)(?=[/?]|$)/i, 'purchases'],
+      [/^bankaccounts\/[^/]+\/reconciliations(?=[/?]|$)/i, 'bank_reconciliation'],
+      [/^bankaccounts(?=[/?]|$)/i, 'transactions'],
+      [/^vat\/return(?=[/?]|$)/i, 'tax'],
+      [/^reports(?=[/?]|$)/i, 'reporting'],
+    ],
   },
   {
     id: 'dext',
@@ -61,6 +79,11 @@ export const HOST_TOOLS = [
     group: 'capture',
     hosts: ['app.dext.com'],
     workflow: 'purchases',
+    tasks: [
+      [/\/customers(?:\/\d+)?$/i, 'sales'],
+      [/\/bank\/.*transactions$/i, 'transactions'],
+      [/^\/clients$/i, 'practice'],
+    ],
   },
   {
     id: 'hubdoc',
@@ -75,6 +98,15 @@ export const HOST_TOOLS = [
     group: 'capture',
     hosts: ['app.getapron.com'],
     workflow: 'purchases',
+    // `hub` is the practice's own area.
+    client: /^\/companies\/(?!hub(?:\/|$))([a-z0-9-]{4,64})(?=\/|$)/i,
+    tasks: [
+      [/^\/companies\/hub(?=\/|$)/i, 'practice'],
+      [/^\/companies\/[^/]+\/(?:get-paid|bookkeeping\/sales-documents)(?=\/|$)/i, 'sales'],
+      [/^\/companies\/[^/]+\/(?:bank-feed|bank-statements)(?=\/|$)/i, 'bank_reconciliation'],
+      [/^\/companies\/[^/]+\/pay\/invoices\/payroll(?=\/|$)/i, 'payroll'],
+      [/^\/companies\/[^/]+\/contacts(?=\/|$)/i, 'contacts'],
+    ],
   },
   {
     id: 'autoentry',
@@ -82,6 +114,12 @@ export const HOST_TOOLS = [
     group: 'capture',
     hosts: ['data.autoentry.com'],
     workflow: 'purchases',
+    client:
+      /^\/(?:companies|invoices|expenses|supplierstatement(?:\/(?:view|reconcile))?|statements|lists)\/(\d{1,12})(?=\/|$)/i,
+    tasks: [
+      [/^\/(?:companies|invoices)\/\d+\/sales(?=\/|$)/i, 'sales'],
+      [/^\/statements(?=\/|$)/i, 'transactions'],
+    ],
   },
   {
     id: 'briefcase',
@@ -89,6 +127,33 @@ export const HOST_TOOLS = [
     group: 'capture',
     hosts: ['app.briefcase.so'],
     workflow: 'other',
+    client: /^\/business\/([\w-]{4,64})(?=\/|$)/i,
+    tasks: [
+      [/^\/business\/[^/]+\/(?:briefcase-ledger\/)?sales(?=\/|$)/i, 'sales'],
+      [
+        /^\/business\/[^/]+\/(?:costs|briefcase-ledger\/costs|supplier-statements|expense-claims|payments|payment-runs|mileage-claims|mileage-batches)(?=\/|$)/i,
+        'purchases',
+      ],
+      [
+        /^\/business\/[^/]+\/(?:bank-accounts|bank-statements|accounts\/[^/]+\/transactions)(?=\/|$)/i,
+        'bank_reconciliation',
+      ],
+      [
+        /^\/business\/[^/]+\/(?:accounts\/(?:journals|repeating-journals)|prepayments|accrued-expenses|deferred-income|fixed-assets)(?=\/|$)/i,
+        'transactions',
+      ],
+      [
+        /^\/business\/[^/]+\/accounts\/(?:reports|balance-sheet|profit-and-loss|trial-balance|aged-creditors|aged-debtors)(?=\/|$)/i,
+        'reporting',
+      ],
+      [
+        /^\/business\/[^/]+\/(?:vat-returns|cis|mtd-itsa|self-assessment|accounts\/cis-(?:monthly-return|suffered))(?=\/|$)/i,
+        'tax',
+      ],
+      [/^\/business\/[^/]+\/payroll(?=\/|$)/i, 'payroll'],
+      [/^\/business\/[^/]+\/(?:year-end|working-papers)(?=\/|$)/i, 'filing'],
+      [/^\/business\/[^/]+\/contacts(?=\/|$)/i, 'contacts'],
+    ],
   },
   {
     id: 'lightyear',
@@ -139,6 +204,7 @@ export const HOST_TOOLS = [
     group: 'capture',
     hosts: ['app.revealos.com'],
     workflow: 'purchases',
+    client: /^\/v3\/clients\/([a-z0-9-]{4,64})(?=\/|$)/i,
   },
   {
     id: 'brightmanager',
@@ -155,7 +221,17 @@ export const HOST_TOOLS = [
     hosts: ['*.engager.app'],
     workflow: 'practice',
     aliases: ['Client Engager', 'TaxCalc Engager'],
-    notApp: ['get', 'help', 'support', 'login'],
+    notApp: ['get', 'help', 'support', 'login', 'portal', 'shared', 'hosting'],
+    // The client's hub, and its tabs. Lists such as `/invoices` do not name the client.
+    client: /^\/clients\/hub\/([a-z0-9-]{1,40})(?=\/|$)/i,
+    perPractice: true,
+    tasks: [
+      [/^\/(?:emails|meetings)(?=\/|$)/i, 'communication'],
+      [/^\/clients\/hub\/[^/]+\/(?:messages|meetings)(?=\/|$)/i, 'communication'],
+      [/^\/(?:aml|clients\/hub\/[^/]+\/(?:aml|xama_aml))(?=\/|$)/i, 'compliance'],
+      [/^\/clients\/hub\/[^/]+\/files(?=\/|$)/i, 'documents'],
+      [/^\/preferences(?=\/|$)/i, 'settings'],
+    ],
   },
   {
     id: 'pixie',
@@ -163,6 +239,8 @@ export const HOST_TOOLS = [
     group: 'practice',
     hosts: ['usepixie.net', 'app.usepixie.net'],
     workflow: 'practice',
+    client: new RegExp(`^/clients/(\\d{1,12}|${UUID})(?=/|$)`, 'i'),
+    tasks: [[/^\/inbox(?=\/|$)/i, 'communication']],
   },
   {
     id: 'sodium',
@@ -170,6 +248,14 @@ export const HOST_TOOLS = [
     group: 'practice',
     hosts: ['app.sodiumhq.com'],
     workflow: 'practice',
+    client:
+      /^\/clients\/(?!(?:bulk-[a-z]+|enrichment|export|import|saved|new|internal-reference-availability|third-party-mappings|tidy-contact-details)(?:\/|$))([\w-]{1,64})(?=\/|$)/i,
+    tasks: [
+      [/^\/(?:email|messages)(?=\/|$)/i, 'communication'],
+      [/^\/payroll(?=\/|$)/i, 'payroll'],
+      [/^\/clients\/[^/]+\/mtd(?=\/|$)/i, 'tax'],
+      [/^\/clients\/[^/]+\/documents(?=\/|$)/i, 'documents'],
+    ],
   },
   {
     id: 'taxdome',
@@ -193,6 +279,15 @@ export const HOST_TOOLS = [
     hosts: ['go.fyi.app'],
     workflow: 'practice',
     aliases: ['FYI Docs'],
+    // `/search/<group>/<client>/<job>`. Nought stands for none.
+    client: /^\/search\/\d{1,12}\/([1-9]\d{0,11})(?=\/|$)/i,
+    tasks: [
+      [/^\/(?:documents|search\/\d+\/\d+\/\d+\/documents)(?=\/|$)/i, 'documents'],
+      [
+        /^\/(?:practice|job|task|document|forms|secure_link|time_invoices|invoices)_settings(?=\/|$)/i,
+        'settings',
+      ],
+    ],
   },
   {
     id: 'cch_ifirm',
@@ -241,6 +336,24 @@ export const HOST_TOOLS = [
     hosts: ['elements.iris.co.uk', 'www.irishub.co.uk'],
     workflow: 'other',
     aliases: ['Taxfiler', 'IRIS'],
+    client: new RegExp(
+      `^/(?:client-management/(?:client|prospect|trust)|accounts-production/periods|capital-assets/client|(?:corporation-tax|external|mtd)/(?:[^/]+/){0,6}?client)/(${UUID})(?=/|$)`,
+      'i',
+    ),
+    tasks: [
+      [/^\/client-management\/[a-z-]+\/[^/]+\/(?:vat|mtd|tax-planning|taxfiler)(?=\/|$)/i, 'tax'],
+      [/^\/client-management\/(?:id-checks|[a-z-]+\/[^/]+\/(?:aml|audit))(?=\/|$)/i, 'compliance'],
+      [
+        /^\/(?:corporation-tax|mtd|vat|self-assessment|capital-allowances|tax-accounts-due-dates)(?=\/|$)/i,
+        'tax',
+      ],
+      [/^\/(?:accounts-production|company-secretarial|company-formations)(?=\/|$)/i, 'filing'],
+      [/^\/(?:aml|kyc|risk-assessment|suspicious-activity)(?=\/|$)/i, 'compliance'],
+      [
+        /^\/(?:client-management|proposal-management|time-and-expenses|timesheets-dashboard)(?=\/|$)/i,
+        'practice',
+      ],
+    ],
   },
   {
     id: 'brighttax',
@@ -249,6 +362,12 @@ export const HOST_TOOLS = [
     hosts: ['tax.brightsg.com'],
     workflow: 'tax',
     aliases: ['BTCSoftware', 'BTC Hub'],
+    client:
+      /^\/(?:client\/(?:individual|organisation)|task\/new|[ip]tr\/\d{4}|vat|itsa|ap\/yea\/view|ct\/ctr\/view)\/(?!(?:external|hmrc|hmrc_token)(?:\/|$))([\w-]{1,64})(?=\/|$)/i,
+    tasks: [
+      [/^\/ap(?=\/|$)/i, 'filing'],
+      [/^\/(?:client|task)(?=\/|$)/i, 'practice'],
+    ],
   },
   {
     id: 'capium',
@@ -284,6 +403,7 @@ export const HOST_TOOLS = [
     group: 'review',
     hosts: ['app.xbert.io'],
     workflow: 'transactions',
+    tasks: [[/^\/(?:[^/]+\/)?app\/clients\/receipt-capture(?=\/|$)/i, 'purchases']],
   },
   {
     id: 'dext_precision',
@@ -299,6 +419,13 @@ export const HOST_TOOLS = [
     group: 'review',
     hosts: ['my.getmayday.com'],
     workflow: 'transactions',
+    // A group holds several businesses, so only a business within one is read.
+    client: /^\/groups\/[^/]+\/entities\/([a-z0-9-]{4,64})(?=\/|$)/i,
+    tasks: [
+      [/^\/groups\/[^/]+\/entities\/[^/]+\/recs(?=\/|$)/i, 'bank_reconciliation'],
+      [/^\/groups\/[^/]+\/(?:entities\/[^/]+\/)?flux(?=\/|$)/i, 'reporting'],
+      [/^\/groups\/[^/]+\/workflow(?=\/|$)/i, 'practice'],
+    ],
   },
   {
     id: 'silverfin',
@@ -306,6 +433,8 @@ export const HOST_TOOLS = [
     group: 'review',
     hosts: ['live.getsilverfin.com'],
     workflow: 'filing',
+    // `/f/<firm>/<company>`.
+    client: /^\/f\/\d{1,12}\/(\d{1,12})(?=\/ledgers(?:\/|$))/i,
   },
   {
     id: 'caseware',
@@ -329,6 +458,11 @@ export const HOST_TOOLS = [
     group: 'review',
     hosts: ['www.floqast.app', 'eu.floqast.app'],
     workflow: 'bank_reconciliation',
+    tasks: [
+      [/^\/checklist(?=\/|$)/i, 'practice'],
+      [/^\/(?:flux-analysis|reporting)(?=\/|$)/i, 'reporting'],
+      [/^\/(?:amortization|depreciation)(?=\/|$)/i, 'transactions'],
+    ],
   },
   {
     id: 'staffology',
@@ -346,6 +480,8 @@ export const HOST_TOOLS = [
     workflow: 'payroll',
     aliases: ['BrightPay Connect', 'BrightPay Cloud'],
     hostRule: /^(?:brightpay\.cloud|uk-\d\d-\d\d\.brightpay\.com)$/,
+    client:
+      /^\/(?!(?:go|organisations|employers|accept-invitation)\/)([\w-]{1,64})\/(?:analysis|employees|onboarding|payroll|pensions|profile|revenue|rti)(?=\/|$)/i,
   },
   {
     id: 'employment_hero',
@@ -405,6 +541,8 @@ export const HOST_TOOLS = [
     group: 'reporting',
     hosts: ['app.joiin.co'],
     workflow: 'reporting',
+    client:
+      /^\/(?:companies(?:\/csv)?|adjustments|non-financial-data)\/(?!(?:new|oauth|csv)(?:\/|$))([a-z0-9-]{4,64})\/?$/i,
   },
   {
     id: 'calxa',
@@ -426,6 +564,8 @@ export const HOST_TOOLS = [
     group: 'engagement',
     hosts: ['app.usesocket.com'],
     workflow: 'practice',
+    client: /^\/client\/(?!(?:search|by-registration)(?:\/|$))([a-z0-9-]{1,40})(?=\/|$)/i,
+    tasks: [[/^\/client\/[^/]+\/aml(?=\/|$)/i, 'compliance']],
   },
   {
     id: 'content_snare',
@@ -433,6 +573,9 @@ export const HOST_TOOLS = [
     group: 'engagement',
     hosts: ['app.contentsnare.com'],
     workflow: 'practice',
+    client:
+      /^\/clients\/(?!(?:aml|new|companies|import|active|archived|portal)(?:\/|$))([a-z0-9-]{1,40})(?=\/|$)/i,
+    tasks: [[/^\/clients\/aml(?=\/|$)/i, 'compliance']],
   },
   {
     id: 'docusign',
@@ -463,6 +606,7 @@ export const HOST_TOOLS = [
     group: 'ecommerce',
     hosts: ['app.linkmybooks.com'],
     workflow: 'sales',
+    tasks: [[/^\/(?:vat-report|vat-transactions-summary|ec-sales-list)(?=\/|$)/i, 'tax']],
   },
   {
     id: 'synder',
@@ -613,6 +757,7 @@ export const HOST_TOOLS = [
     group: 'compliance',
     hosts: ['platform.xamatech.com'],
     workflow: 'compliance',
+    client: /^\/portal\/(?:hub|crm)\/clients\/([a-z0-9-]{1,40})(?=\/|$)/i,
   },
   {
     id: 'credas',
@@ -802,6 +947,10 @@ export const HOST_TOOLS = [
       '/business-account',
       '/vat-through-software',
       '/self-assessment',
+      '/self-assessment-file',
+      '/manage-self-assessment/agents',
+      '/report-quarterly/income-and-expenses/view/agents',
+      '/update-and-submit-income-tax-return',
     ],
     signsUpClients: '/vat-through-software/sign-up',
   },
@@ -809,6 +958,7 @@ export const HOST_TOOLS = [
 
 export type HostToolId = (typeof HOST_TOOLS)[number]['id'];
 
+const WHOLE_UUID = new RegExp(`^${UUID}$`, 'i');
 const SETTINGS = /\/settings\b/i;
 
 function servesTool(tool: HostTool, host: string, pathname: string): boolean {
@@ -837,11 +987,18 @@ export function classifyHostTool(
   const named = tool.group === 'files';
   const forClient = tool.signsUpClients && loc.pathname.startsWith(`${tool.signsUpClients}/`);
   if (!forClient && (named ? isFileStoreAccountPage(loc) : isAccountPage(loc))) return null;
-  const orgCode = tool.client?.exec(loc.pathname)?.[1] ?? null;
+  const found = tool.client?.exec(loc.pathname)?.[1];
+  // The same identifier in capitals is the same client.
+  const code = found && WHOLE_UUID.test(found) ? found.toLowerCase() : found;
+  const orgCode = code && tool.perPractice ? `${host.split('.')[0]}:${code}` : (code ?? null);
   const settings = !named && (SETTINGS.test(loc.pathname) || SETTINGS.test(hashRoute(loc) ?? ''));
   return {
     id: tool.id as HostToolId,
     orgCode,
-    workflow: settings ? 'settings' : tool.workflow,
+    workflow: settings
+      ? 'settings'
+      : (tool.tasks?.find(([path]) => path.test(loc.pathname))?.[1] ??
+        tool.hashTasks?.find(([part]) => part.test((loc.hash ?? '').replace(/^#?\/?/, '')))?.[1] ??
+        tool.workflow),
   };
 }

@@ -23,6 +23,7 @@ const TEST_HOSTS = [
   'https://app.dext.com/*',
   'https://app.staffology.co.uk/*',
   'https://*.taxdome.com/*',
+  'https://*.engager.app/*',
   'https://*.yourpayroll.co.uk/*',
   'https://mail.google.com/*',
   'https://*.sharepoint.com/*',

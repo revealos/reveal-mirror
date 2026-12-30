@@ -29,16 +29,20 @@ export const FREEAGENT_ORIGINS = ['https://*.freeagent.com/*'] as const;
 const RULES: readonly [RegExp, WorkflowId][] = [
   [/\/explain|\/bank_transactions\/.*unexplained|reconcil/, 'bank_reconciliation'],
   [/^\/tax\/paye|\/payroll|\/salary\b|\/payslips/, 'payroll'],
-  [/^\/tax\b|\/vat_returns|\/self_assessment/, 'tax'],
+  [/^\/tax\b|^\/company\/tax_timeline|\/vat_returns|\/self_assessment/, 'tax'],
   [
-    /\/journal_sets|\/find_and_fix|^\/bank_accounts|\/bank_transactions|\/opening_balances/,
+    /\/journal_sets|\/find_and_fix|^\/bank_accounts|\/bank_transactions|\/opening_balances|^\/accounting_categories/,
     'transactions',
   ],
+  [/^\/accounting\/final_accounts/, 'filing'],
   [/^\/banking\/cashflow|^\/accounting\b|^\/reports?\b|^\/insights/, 'reporting'],
   [/^\/invoices|^\/estimates|^\/credit_notes|^\/sales/, 'sales'],
   [/^\/bills|\/expenses|^\/smart_capture|^\/purchases/, 'purchases'],
   [/^\/contacts/, 'contacts'],
-  [/^\/settings|^\/addons_and_connections|^\/users\/?$|^\/subscription/, 'settings'],
+  [
+    /^\/settings|^\/addons_and_connections|^\/users\/?$|^\/company\/users|^\/subscription/,
+    'settings',
+  ],
 ];
 
 /** Classifies a FreeAgent page; the business is the account's subdomain. */
@@ -47,6 +51,9 @@ export function classifyFreeAgent(loc: PageLocation): FreeAgentPage | null {
   const m = ACCOUNT_HOST.exec(host);
   if (!m) return null;
   const sub = m[1] as string;
+  // The accountant's own list of clients, whichever address it is opened on, is no one client.
+  if (/^\/practice_dashboard(\/|$)/i.test(loc.pathname))
+    return { orgCode: null, workflow: 'practice' };
   if (SHARED.has(sub)) return null;
   const path = loc.pathname.toLowerCase();
   let workflow: WorkflowId = 'other';

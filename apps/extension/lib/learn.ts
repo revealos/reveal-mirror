@@ -38,10 +38,10 @@ import {
 import { type ResolvedPage, taskByMapping } from './context.ts';
 import { allFacts, type MirrorDB, observationsBetween, practiceZone } from './db.ts';
 import { type Links, shownAs } from './linked.ts';
-import { PROVIDER_LABELS, WORKFLOW_LABELS } from './summary.ts';
+import { MERGE_GAP_MS, PROVIDER_LABELS, WORKFLOW_LABELS } from './summary.ts';
 
-/** Unplaced stretches closer than this, with the same suggestion, are one item to answer. */
-export const MERGE_GAP_MS = 10 * 60_000;
+export { MERGE_GAP_MS };
+
 /** A client opened within this after some time says something about whose time it was. */
 export const AFTER_MS = 30 * 60_000;
 
@@ -49,6 +49,8 @@ export const AFTER_MS = 30 * 60_000;
 export interface Learning {
   clients: Learned<NoClient, string, ClientCue>;
   tasks: Learned<NoTask, WorkflowId, TaskCue>;
+  /** The same for time with no client, whose pages gave the task `not`. */
+  given(not: WorkflowId, of: NoTask): WorkflowId | null;
   /** The client opened soon after `ts`, if one was. */
   after(ts: number): string | null;
   /** The application most of a client's time without a task was in, that day. */
@@ -297,6 +299,19 @@ export function learnFromAnswers(
     );
   };
 
+  /** Tasks given along with a client, by the task the pages had given. */
+  const givenLessons = new Map<WorkflowId, Lesson<NoTask, WorkflowId>[]>();
+  for (const group of together(decisions(resolutions), raw)) {
+    const { start, end, orgKey, workflow, by, ts } = group[0] as Resolution;
+    const i = raw[firstEndingAfter(raw, start)];
+    if (!workflow || orgKey === null || by || !i || i.start >= end) continue;
+    const of = { provider: i.provider, client: shownAs(links, orgKey) };
+    givenLessons.set(i.workflow, [
+      ...(givenLessons.get(i.workflow) ?? []),
+      { ts: ts ?? end, of, answer: workflow },
+    ]);
+  }
+
   const live = new Set(moves.map((m) => m.id));
   const taskLessons = facts
     .filter(isCorrection)
@@ -324,9 +339,13 @@ export function learnFromAnswers(
 
   const forgotten = forgottenAt(liveLearning(facts));
   const since = (l: { ts: number }) => l.ts > forgotten;
+  const given = new Map(
+    [...givenLessons].map(([not, lessons]) => [not, learnTasks(lessons.filter(since))]),
+  );
   return {
     clients: learnClients(clientLessons.filter(since)),
     tasks: learnTasks(taskLessons.filter(since)),
+    given: (not, of) => given.get(not)?.guess(of)?.value ?? null,
     after,
     appOf,
   };

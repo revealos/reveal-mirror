@@ -251,7 +251,7 @@ try {
   assert(items > 0, 'there is time to check');
   await page.select(
     '.checks li select',
-    await page.$eval('.checks li select option:last-child', (o) => o.value),
+    await page.$eval('.checks li select option:nth-last-child(2)', (o) => o.value),
   );
   await page.click('.checks li .small-button.dark');
   await page.waitForFunction(

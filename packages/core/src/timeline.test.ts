@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildIntervals, canonicalise } from './timeline.ts';
+import { applyResolutions } from './normalise.ts';
+import { buildIntervals, canonicalise, timeElsewhere } from './timeline.ts';
 import type { Interval, Observation, ProviderId, TaskSource, WorkflowId } from './types.ts';
 
 const S = 1000;
@@ -528,5 +529,290 @@ describe('the kind of page', () => {
       attribution: 'observed',
       taskSource: 'none',
     });
+  });
+});
+
+/** A checkpoint as Mirror writes it now, with whether there was input in the minute before. */
+const beat = (sec: number, input = true, v = 4): Observation => ({
+  kind: 'checkpoint',
+  ts: at(sec),
+  v,
+  input,
+});
+const beats = (from: number, to: number, every = 60) =>
+  Array.from({ length: Math.floor((to - from) / every) + 1 }, (_, k) => beat(from + k * every));
+const total = (xs: readonly { start: number; end: number }[]) =>
+  xs.reduce((s, i) => s + i.end - i.start, 0) / S;
+
+describe('checkpoints that come late', () => {
+  const open = [tab(0, 1), ctx(0, 1, null, 'practice', 'engager'), beat(1)];
+
+  it('keeps the time when every checkpoint is half a minute late', () => {
+    const log = [...open, ...beats(91, 9001, 90.5)];
+    expect(total(buildIntervals(log))).toBeGreaterThan(8900);
+  });
+
+  it('keeps the time around one missed checkpoint', () => {
+    expect(total(buildIntervals([...open, beat(60), beat(180), beat(240)]))).toBe(240);
+  });
+
+  it('still drops a closed laptop, all of it', () => {
+    expect(total(buildIntervals([...open, beat(60), beat(660), beat(720)]))).toBe(120);
+    expect(total(buildIntervals([...open, beat(60), beat(241), beat(301)]))).toBe(120);
+  });
+
+  it('reads records kept before this as it always did', () => {
+    const old = [
+      tab(0, 1),
+      ctx(0, 1, 'A'),
+      beat(1, true, 3),
+      beat(121, true, 3),
+      beat(181, true, 3),
+    ];
+    expect(total(buildIntervals(old))).toBe(61);
+    // From the first new record on, the new limit.
+    expect(total(buildIntervals([...old, beat(241), beat(361)]))).toBe(241);
+  });
+});
+
+describe('what the person says they are working on', () => {
+  const working = (
+    sec: number,
+    tabId: number,
+    orgKey: string | null,
+    workflow?: WorkflowId,
+    provider: ProviderId = 'engager',
+  ): Observation => ({
+    kind: 'working',
+    ts: at(sec),
+    tabId,
+    provider,
+    orgKey,
+    ...(workflow ? { workflow } : {}),
+  });
+  const page = (sec: number, orgKey: string | null = null, task: WorkflowId = 'practice') =>
+    ctx(sec, 1, orgKey, task, 'engager');
+  const run = (...log: Observation[]) => brief(buildIntervals([tab(0, 1), ...log]));
+
+  it('holds through an update, which starts the worker again', () => {
+    const update: Observation = { kind: 'lifecycle', ts: at(90), event: 'update' };
+    const again = run(
+      page(0),
+      working(30, 1, 'A', 'sales'),
+      beat(60),
+      life(90, 'sw-start'),
+      update,
+      tab(91, 1),
+      page(91),
+      beat(120),
+      beat(180),
+    );
+    expect(again.at(-1)).toEqual([91, 180, 'A', 'sales', 'confirmed']);
+  });
+
+  it('places the time from then on, in every page of the application', () => {
+    expect(run(page(0), working(30, 1, 'A', 'sales'), page(50), beat(60), beat(120))).toEqual([
+      [0, 30, null, 'practice', 'unknown'],
+      [30, 120, 'A', 'sales', 'confirmed'],
+    ]);
+  });
+
+  it('notes that the task is theirs, and when they said it', () => {
+    const [i] = buildIntervals([tab(0, 1), page(0), working(0, 1, 'A', 'sales'), beat(60)]);
+    expect(i).toMatchObject({ taskSource: 'person', placedAt: at(0) });
+    const [same] = buildIntervals([tab(0, 1), page(0), working(0, 1, 'A', 'practice'), beat(60)]);
+    expect(same?.taskSource).toBe('unknown');
+  });
+
+  it('holds for the application it was said in, and ends when the tab leaves it', () => {
+    const elsewhere = ctx(60, 1, null, 'purchases', 'dext');
+    expect(
+      run(page(0), working(0, 1, 'A', 'sales'), elsewhere, beat(100), page(100), beat(160)),
+    ).toEqual([
+      [0, 60, 'A', 'sales', 'confirmed'],
+      [60, 100, 'A', 'purchases', 'inferred'],
+      [100, 160, 'A', 'practice', 'inferred'],
+    ]);
+  });
+
+  it('gives way to a page that shows another client, and is not picked up after it', () => {
+    expect(run(page(0), working(0, 1, 'A', 'sales'), page(60, 'B'), page(100), beat(160))).toEqual([
+      [0, 60, 'A', 'sales', 'confirmed'],
+      [60, 100, 'B', 'practice', 'observed'],
+      [100, 160, 'B', 'practice', 'inferred'],
+    ]);
+  });
+
+  it('never moves a page that shows its client, but can say what was done there', () => {
+    expect(
+      run(
+        page(0, 'B'),
+        working(30, 1, 'A', 'sales'),
+        page(60, 'B'),
+        beat(90),
+        page(90, 'C'),
+        beat(120),
+      ),
+    ).toEqual([
+      [0, 30, 'B', 'practice', 'observed'],
+      [30, 90, 'B', 'sales', 'observed'],
+      [90, 120, 'C', 'practice', 'observed'],
+    ]);
+  });
+
+  it('keeps the task only while the pages give the one it was said of', () => {
+    expect(
+      run(page(0), working(0, 1, 'A', 'sales'), page(30, null, 'settings'), page(60), beat(90)),
+    ).toEqual([
+      [0, 30, 'A', 'sales', 'confirmed'],
+      [30, 60, 'A', 'settings', 'confirmed'],
+      [60, 90, 'A', 'sales', 'confirmed'],
+    ]);
+  });
+
+  it('can be a task alone, which places nothing', () => {
+    expect(run(page(0), working(0, 1, null, 'sales'), beat(60))).toEqual([
+      [0, 60, null, 'sales', 'unknown'],
+    ]);
+  });
+
+  it('can be taken back', () => {
+    expect(run(page(0), working(0, 1, 'A', 'sales'), working(30, 1, null), beat(60))).toEqual([
+      [0, 30, 'A', 'sales', 'confirmed'],
+      [30, 60, null, 'practice', 'unknown'],
+    ]);
+  });
+
+  it('can be taken back with another task given, and is then not suggested again', () => {
+    expect(
+      run(page(0), working(0, 1, 'A', 'sales'), working(30, 1, null, 'sales'), beat(60)),
+    ).toEqual([
+      [0, 30, 'A', 'sales', 'confirmed'],
+      [30, 60, null, 'sales', 'unknown'],
+    ]);
+    // A task alone, where a client was only suggested, says nothing about the client.
+    expect(run(page(0, 'A'), page(30), working(30, 1, null, 'sales'), beat(60)).at(-1)).toEqual([
+      30,
+      60,
+      'A',
+      'sales',
+      'inferred',
+    ]);
+  });
+
+  it('is of the task smart mode gave the page, written at the moment it opened', () => {
+    const opened = { v: 4 } as Partial<Observation>;
+    const blank = { ...said(0, 1, null, 'other', 'none'), ...opened } as Observation;
+    const read = { ...said(0, 1, null, 'payroll', 'model'), ...opened } as Observation;
+    const log = (...rest: Observation[]) =>
+      brief(buildIntervals([tab(0, 1), blank, read, ...rest]));
+    const inXero = (sec: number, task?: WorkflowId) => working(sec, 1, 'A', task, 'xero');
+    expect(log(inXero(20), beat(60))).toEqual([
+      [0, 20, null, 'payroll', 'unknown'],
+      [20, 60, 'A', 'payroll', 'confirmed'],
+    ]);
+    const again = [life(61, 'sw-start'), tab(62, 1), { ...read, ts: at(62) } as Observation];
+    expect(log(inXero(20, 'sales'), beat(60), ...again, beat(90)).at(-1)).toEqual([
+      62,
+      90,
+      'A',
+      'sales',
+      'confirmed',
+    ]);
+    // Records from before this stay as they were counted.
+    const older = [said(0, 1, null, 'other', 'none'), said(0, 1, null, 'payroll', 'model')];
+    expect(canonicalise(older)).toHaveLength(2);
+  });
+
+  it('survives a restart of the worker, but not a pause or half an hour away', () => {
+    const said = [page(0), working(0, 1, 'A', 'sales'), beat(60)];
+    const back = (sec: number) => [tab(sec, 1), page(sec), beat(sec + 30)];
+    expect(run(...said, life(61, 'sw-start'), ...back(62)).at(-1)).toEqual([
+      62,
+      92,
+      'A',
+      'sales',
+      'confirmed',
+    ]);
+    expect(
+      run(...said, life(61, 'pause'), life(80, 'sw-start'), life(80, 'resume'), ...back(81)).at(-1),
+    ).toEqual([81, 111, null, 'practice', 'unknown']);
+    // Idle for a while in between, with the browser open throughout.
+    const away = (minutes: number) => [
+      idle(60, 'idle'),
+      ...beats(61, 60 + minutes * 60),
+      idle(61 + minutes * 60, 'active'),
+      beat(91 + minutes * 60),
+    ];
+    expect(run(...said, ...away(20)).at(-1)?.[4]).toBe('confirmed');
+    expect(run(...said, ...away(40)).at(-1)).toEqual([2461, 2491, 'A', 'practice', 'inferred']);
+  });
+
+  it('is ignored when the tab has moved on', () => {
+    expect(run(page(0), working(10, 2, 'A'), working(10, 1, 'A', 'tax', 'dext'), beat(60))).toEqual(
+      [[0, 60, null, 'practice', 'unknown']],
+    );
+  });
+});
+
+describe('a task given with a client afterwards', () => {
+  it('changes the task of that time alone, and is taken back with the client', () => {
+    const time = buildIntervals([
+      tab(0, 1),
+      ctx(0, 1, null, 'practice', 'engager'),
+      beat(60),
+      beat(120),
+    ]);
+    const give = { start: at(30), end: at(90), orgKey: 'A', workflow: 'sales' as const, ts: 1 };
+    const given = applyResolutions(time, [give]);
+    expect(brief(given)).toEqual([
+      [0, 30, null, 'practice', 'unknown'],
+      [30, 90, 'A', 'sales', 'confirmed'],
+      [90, 120, null, 'practice', 'unknown'],
+    ]);
+    expect(given[1]?.taskSource).toBe('person');
+    const { workflow: _, ...back } = { ...give, orgKey: null, ts: 2 };
+    expect(applyResolutions(time, [give, back])).toEqual(time);
+  });
+});
+
+describe('timeElsewhere', () => {
+  const out = (sec: number) => ctx(sec, 2, null, 'other', null);
+  const all = (log: Observation[], from = 0, to = 1e5) =>
+    timeElsewhere(log, at(from), at(to)).map((i) => [(i.start - T0) / S, (i.end - T0) / S]);
+
+  it('is the time in use on a tab Mirror may not see, and never overlaps measured time', () => {
+    const log = [
+      tab(0, 1),
+      ctx(0, 1, 'A'),
+      beat(60),
+      out(90),
+      tab(90, 2),
+      beat(120),
+      beat(180),
+      tab(200, 1),
+      beat(240),
+    ];
+    expect(all(log)).toEqual([[90, 200]]);
+    expect(total(buildIntervals(log)) + total(timeElsewhere(log, at(0), at(1e5)))).toBe(240);
+  });
+
+  it('leaves out minutes without input, time idle, paused or asleep, and what is outside the span', () => {
+    const start = [out(0), tab(0, 2), beat(1)];
+    expect(all([...start, beat(60), beat(120, false), beat(180)])).toEqual([
+      [0, 60],
+      [120, 180],
+    ]);
+    expect(all([...start, beat(60), idle(60, 'locked'), beat(120), beat(180)])).toEqual([[0, 60]]);
+    expect(all([...start, beat(60), life(60, 'pause'), beat(120)])).toEqual([[0, 60]]);
+    expect(all([...start, beat(60), beat(900), beat(960)])).toEqual([
+      [0, 60],
+      [900, 960],
+    ]);
+    expect(all([...start, ...beats(60, 600)], 100, 200)).toEqual([[100, 200]]);
+  });
+
+  it('says nothing about records that did not note input', () => {
+    expect(all([out(0), tab(0, 2), tick(60), tick(120)])).toEqual([]);
   });
 });

@@ -13,7 +13,8 @@ import {
   type WorkflowId,
 } from '@mirror/core';
 import { allowedAt, anyAppAllowed, dropSentaAccess } from '../lib/apps.ts';
-import { joinCompany, nameAndJoin } from '../lib/clients/directory.ts';
+import { clientChoices } from '../lib/choices.ts';
+import { clientNamed, joinCompany, nameAndJoin } from '../lib/clients/directory.ts';
 import { SODIUM_ORIGIN } from '../lib/clients/found.ts';
 import {
   type ContextObservation,
@@ -60,8 +61,9 @@ import {
 } from '../lib/shared-company.ts';
 import { CENTROIDS, ensureModelPage, MODEL_VERSION } from '../lib/smart/model.ts';
 import { smartModeOn } from '../lib/smart/settings.ts';
-import { todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
+import { placeSitting, todaySummary, WORKFLOW_LABELS } from '../lib/summary.ts';
 import { takeTurn, takingPart } from '../lib/take-part.ts';
+import { noteUpdate, reopenPages, updateNow, updateReady, updateWhileAway } from '../lib/update.ts';
 
 /**
  * Seconds without any keyboard or mouse input, anywhere on the computer, before the user counts as
@@ -130,10 +132,13 @@ export default defineBackground(() => {
    * queue, so what happened before the press is still kept and nothing after it is.
    */
   const isPaused = async () => Boolean((await browser.storage.local.get(PAUSED))[PAUSED]);
+  /** The tab last noted as the one in front. */
+  let inFront: number | null = null;
   const put = async (observation: Obs) => {
     // While paused only the pause itself and starts of the worker are noted: nothing about tabs,
     // applications, clients or input.
     if (observation.kind !== 'lifecycle' && (await isPaused())) return;
+    if (observation.kind === 'activeTab') inFront = observation.tabId;
     if (observation.kind === 'context') {
       const { ts: _ts, ...rest } = observation;
       const key = JSON.stringify(rest);
@@ -505,6 +510,12 @@ export default defineBackground(() => {
     if (!alarm) browser.alarms.create(CHECKPOINT_ALARM, { periodInMinutes: 1 });
   });
 
+  // Told once the browser has a new version and is waiting for Mirror to be at rest.
+  browser.runtime.onUpdateAvailable.addListener(({ version }) => {
+    noteUpdate(version).catch(() => undefined);
+  });
+  reopenPages(Date.now()).catch(() => undefined);
+
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'install' || reason === 'update') {
       write({ kind: 'lifecycle', ts: Date.now(), event: reason });
@@ -546,6 +557,7 @@ export default defineBackground(() => {
     if (alarm.name !== CHECKPOINT_ALARM) return;
     enqueue(async () => {
       const ts = Date.now();
+      if (await updateWhileAway(IDLE_SECONDS, ts).catch(() => false)) return;
       const stored = (await browser.storage.local.get(PAUSED))[PAUSED];
       if (stored) {
         // The alarm that ends a pause can be lost with the browser's own state.
@@ -681,11 +693,81 @@ export default defineBackground(() => {
         ))().catch(() => sendResponse(false));
       return true;
     }
+    if (
+      message?.type === 'working' &&
+      (fromPanel || fromMirror) &&
+      WORKFLOWS.has(message.task) &&
+      (message.client === null || Number.isInteger(message.client)) &&
+      (message.name === undefined || typeof message.name === 'string') &&
+      (message.page === null || Number.isInteger(message.page))
+    ) {
+      const task = message.task as WorkflowId;
+      // In order with what is noted about tabs, so that it is about the page they were looking at.
+      const save = async () => {
+        const tab =
+          sender.tab ??
+          (await browser.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []))[0];
+        const page = tab?.id === undefined ? undefined : lastRecord.get(tab.id);
+        if (!page?.provider || page.provider !== message.provider || (await isPaused())) {
+          sendResponse(false);
+          return;
+        }
+        const { provider, tabId, workflow } = page;
+        const wanted = message.client !== null || message.name !== undefined;
+        // The page may have changed since they last looked, and what they say is of what they saw.
+        const onPage = page.orgKey ? await (await db()).get('clients', page.orgKey) : undefined;
+        if ((onPage?.ref ?? null) !== message.page || (page.orgKey !== null && wanted)) {
+          sendResponse(false);
+          return;
+        }
+        const client =
+          message.name !== undefined
+            ? ((await clientNamed(await db(), message.name))?.client ?? null)
+            : message.client === null
+              ? null
+              : ((await (await db()).getFromIndex('clients', 'ref', message.client)) ?? null);
+        if (wanted && !client) {
+          sendResponse(false);
+          return;
+        }
+        const ts = Date.now();
+        if (client && message.before === true)
+          await placeSitting(await db(), client.orgKey, { page: workflow, said: task }, ts);
+        const said = task === workflow ? {} : { workflow: task };
+        const orgKey = client?.orgKey ?? null;
+        await put({ kind: 'working', ts, tabId, provider, orgKey, ...said });
+        sendResponse(true);
+      };
+      enqueue(() =>
+        save().catch((error) => {
+          sendResponse(false);
+          throw error;
+        }),
+      );
+      return true;
+    }
+    if (message?.type === 'update-now' && (fromPanel || fromMirror)) {
+      // After what is being noted, so that nothing is lost.
+      enqueue(() => updateNow(fromMirror ? (sender.url ?? null) : null, Date.now()));
+      return;
+    }
     if (message?.type === 'panel-state' && fromPanel) {
       (async () => {
+        const summary = await todaySummary(await db(), Date.now());
+        // A worker that has just started again first notes what each tab shows.
+        await new Promise<void>((ready) => enqueue(async () => ready()));
+        const { current } = summary;
+        const page = sender.tab?.id === undefined ? undefined : lastRecord.get(sender.tab.id);
+        // The panel can be open over a page beside the one in use, or one Mirror may not see.
+        // Names go only to a page that is being measured and shows no client.
+        const measured =
+          current !== null && page?.provider === current.provider && page.tabId === inFront;
+        const asks = measured && !current.shown && page.orgKey === null;
         const state: PanelState = {
-          summary: await todaySummary(await db(), Date.now()),
+          summary,
+          clients: asks ? await clientChoices(await db()) : measured && current.shown ? [] : null,
           resumesAt: resumesAt((await browser.storage.local.get(PAUSED))[PAUSED], Date.now()),
+          update: (await updateReady()) !== null,
           enabled: await anyAppAllowed(),
         };
         sendResponse(state);
@@ -717,7 +799,9 @@ export default defineBackground(() => {
       enqueue(async () => {
         const tabs = withoutCompanies(await companyTabs());
         await deleteEverything(await db());
+        const version = await updateReady();
         await browser.storage.session.clear();
+        if (version) await noteUpdate(version);
         // Only when tabs opened and left. The pages stay open and are measured again from here.
         await browser.storage.session.set({ [COMPANY_TABS]: tabs });
         await schedulePractice();

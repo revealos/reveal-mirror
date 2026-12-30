@@ -45,6 +45,7 @@ import {
   weeklyHours,
 } from './db.ts';
 import { type ClientEconomics, clientEconomics } from './economics.ts';
+import { type Elsewhere, elsewhereIn } from './elsewhere.ts';
 import {
   appAt,
   decisions,
@@ -65,7 +66,7 @@ import {
   soleIn,
 } from './linked.ts';
 import { type Membership, practiceKeys, practiceRole } from './practice.ts';
-import { PROVIDER_LABELS, totalsOf } from './summary.ts';
+import { PROVIDER_LABELS, totalsOf, withoutLeftOut } from './summary.ts';
 
 /** How far back to replay so that state carried over from before the period is known. */
 export const LOOKBACK_MS = 24 * 3_600_000;
@@ -111,6 +112,10 @@ export interface CheckItem {
   why: string | null;
   /** Earlier answers leave no doubt about it. */
   sure: boolean;
+  /** The tasks its pages gave, the one with most time first. */
+  tasks: WorkflowId[];
+  /** What the person usually says the task is, for a client and for anyone. */
+  taskFor(orgKey: string | null): WorkflowId | null;
   /** The time itself. Between these, the person may have worked elsewhere or corrected some. */
   stretches: { start: number; end: number }[];
 }
@@ -218,6 +223,8 @@ export interface Report {
   monthKey: string;
   byWorkflow: { workflow: WorkflowId; ms: number }[];
   checks: CheckItem[];
+  /** Time in use outside the allowed applications, by day, which is in no other figure. */
+  elsewhere: Elsewhere[];
   months: MonthPoint[];
   /** Every client ever seen, for placing time to check. */
   allClients: ClientName[];
@@ -278,16 +285,17 @@ export function checkItems(
   learned: Learning,
 ): CheckItem[] {
   const items: CheckItem[] = [];
-  // Time left unplaced stays off the list, even when some of it is corrected later. What comes
-  // after it is a new item.
-  const left = [...hidden].flatMap(([id, end]) => {
-    const [, provider, start] = /^(.+):(\d+)$/.exec(id) ?? [];
-    return end === null ? [] : [{ provider, start: Number(start), end }];
-  });
-  let open: (CheckItem & { suggestionKey: string | null }) | null = null;
+  type Open = CheckItem & { suggestionKey: string | null; byTask: Map<WorkflowId, number> };
+  let open: Open | null = null;
   const close = () => {
     if (open && open.ms >= MIN_CHECK_MS && !hidden.has(open.id)) {
-      const { suggestionKey, ...item } = open;
+      const { suggestionKey, byTask, ...item } = open;
+      const { provider } = item;
+      item.tasks = [...byTask].sort((a, b) => b[1] - a[1]).map(([task]) => task);
+      const [task, another] = item.tasks;
+      // Where the pages gave several, one answer would say too much.
+      if (task && !another)
+        item.taskFor = (orgKey) => learned.given(task, { provider, client: orgKey });
       const guess = learned.clients.guess({
         provider: item.provider,
         before: suggestionKey,
@@ -302,27 +310,20 @@ export function checkItems(
     }
     open = null;
   };
-  const unplaced = normalise(intervals)
-    .filter((i) => !((i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey))
-    .flatMap((i) => {
-      let pieces = [i];
-      for (const l of left) {
-        if (l.provider !== i.provider || l.end <= i.start || l.start >= i.end) continue;
-        pieces = pieces.flatMap((p) =>
-          [
-            { ...p, end: Math.min(p.end, l.start) },
-            { ...p, start: Math.max(p.start, l.end) },
-          ].filter((x) => x.end > x.start),
-        );
-      }
-      return pieces;
-    });
+  // Time left unplaced stays off the list, even when some of it is corrected later. What comes
+  // after it is a new item.
+  const unplaced = withoutLeftOut(
+    normalise(intervals).filter(
+      (i) => !((i.attribution === 'observed' || i.attribution === 'confirmed') && i.orgKey),
+    ),
+    hidden,
+  );
   for (const i of unplaced) {
     const start = Math.max(i.start, from);
     const end = Math.min(i.end, to);
     if (end <= start) continue;
     const suggestionKey = i.attribution === 'inferred' ? i.orgKey : null;
-    const current = open as (CheckItem & { suggestionKey: string | null }) | null;
+    const current = open as Open | null;
     if (
       current &&
       current.provider === i.provider &&
@@ -333,6 +334,7 @@ export function checkItems(
     ) {
       current.end = end;
       current.ms += end - start;
+      current.byTask.set(i.workflow, (current.byTask.get(i.workflow) ?? 0) + end - start);
       const last = current.stretches[current.stretches.length - 1];
       if (last?.end === start) last.end = end;
       else current.stretches.push({ start, end });
@@ -348,8 +350,11 @@ export function checkItems(
       suggestion: null,
       why: null,
       sure: false,
+      tasks: [],
+      taskFor: () => null,
       stretches: [{ start, end }],
       suggestionKey,
+      byTask: new Map([[i.workflow, end - start]]),
     };
   }
   close();
@@ -548,6 +553,14 @@ export async function buildReport(
   const rates = clientRates(byClient, feesUsed);
   const perHour = new Map(rates.map((row) => [row.orgKey, row.perHourPence]));
 
+  /** The application most of a client's time was in, for one no page has shown. */
+  const appWith = (orgKey: string): ProviderId | null => {
+    const apps = new Map<ProviderId, number>();
+    for (const i of intervals)
+      if (i.orgKey === orgKey && i.attribution === 'confirmed' && i.end > from && i.start < to)
+        apps.set(i.provider, (apps.get(i.provider) ?? 0) + i.end - i.start);
+    return [...apps].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
   const role = await practiceRole(db);
   // Only the owner's names are shared, and only for clients opened since the practice started.
   const inPractice = role === 'owner' ? await practiceKeys(db) : new Map<string, string>();
@@ -558,7 +571,9 @@ export async function buildReport(
       ...nameOf(orgKey, clients),
       // A client from the owner's list is shown with the software its time was measured in.
       provider: providerOf(
-        (orgKey.startsWith('import.') ? membersOf(links, orgKey)[1] : null) ?? orgKey,
+        (orgKey.startsWith('import.')
+          ? (membersOf(links, orgKey)[1] ?? `${appWith(orgKey) ?? 'import'}.`)
+          : null) ?? orgKey,
       ),
       ms,
       feePence: fees.get(orgKey) ?? null,
@@ -599,6 +614,7 @@ export async function buildReport(
     });
   }
 
+  const left = await dismissed(db);
   let confirmedMs = 0;
   let filledMs = 0;
   const days = new Set<number>();
@@ -656,7 +672,15 @@ export async function buildReport(
     labourPence: labour,
     monthKey,
     byWorkflow: [...byTask].map(([workflow, ms]) => ({ workflow, ms })).sort((a, b) => b.ms - a.ms),
-    checks: checkItems(intervals, from, to, clients, await dismissed(db), learned),
+    checks: checkItems(intervals, from, to, clients, left, learned),
+    elsewhere: elsewhereIn(
+      observations.filter((o) => o.ts >= from - LOOKBACK_MS && o.ts <= to),
+      facts,
+      left,
+      from,
+      to,
+      zone,
+    ),
     noTask: noTaskItems(measured, facts, from, to, zone, links, learned),
     filling: {
       on: (await db.get('meta', 'fillIn')) === true,

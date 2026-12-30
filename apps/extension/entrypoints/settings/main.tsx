@@ -17,6 +17,7 @@ import { type LogEntry, REQUESTS_URL, requestLog } from '../../lib/net/requests.
 import { PageHeader, SiteFooter } from '../../lib/PageChrome.tsx';
 import { RequestSheet, type SheetRequest } from '../../lib/RequestSheet.tsx';
 import { SmartModeSetting } from '../../lib/SmartModeSetting.tsx';
+import { VersionSetting } from '../../lib/UpdateLine.tsx';
 import { useDb } from '../../lib/useDb.ts';
 import { ContributeSetting } from './Contribute.tsx';
 import { PracticeSetting } from './Practice.tsx';
@@ -288,6 +289,11 @@ function Settings() {
           Help, the footer and the report footer always link to Reveal. Email newsletters are
           managed from the link in any Reveal email.
         </span>
+      </section>
+
+      <section className="card setting" aria-labelledby="version">
+        <h2 id="version">Version</h2>
+        <VersionSetting />
       </section>
 
       <section className="card setting" aria-labelledby="requests">

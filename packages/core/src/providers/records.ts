@@ -25,7 +25,7 @@ export const RECORD_TYPES: readonly RecordType[] = [
     type: 'invoice',
     description: 'A sales invoice opened in Xero',
     hosts: ['go.xero.com'],
-    path: /^\/app\/![^/]+!\/invoicing\/view\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i,
+    path: /^\/app\/(?:!|%21)[^/]+\/invoicing\/view\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i,
   },
   {
     provider: 'sage',

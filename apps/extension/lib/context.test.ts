@@ -64,7 +64,7 @@ describe('the kind of page', () => {
     const page = resolvePage('https://client-a.freeagent.com/my_money/12345/dividends?x=planted');
     expect(page).toMatchObject({ workflow: 'other', family: 'freeagent_dividends' });
     const record = contextObservation(1, 7, page, 'key', null);
-    expect(record).toMatchObject({ v: 3, family: 'freeagent_dividends' });
+    expect(record).toMatchObject({ v: 4, family: 'freeagent_dividends' });
     for (const part of ['12345', 'my_money', 'planted', 'client-a'])
       expect(JSON.stringify(record)).not.toContain(part);
   });

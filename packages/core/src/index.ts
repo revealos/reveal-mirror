@@ -261,8 +261,14 @@ export {
   termValue,
   type VatBasis,
 } from './terms.ts';
-export type { TimelineOptions } from './timeline.ts';
-export { buildIntervals, canonicalise, DEFAULT_TIMELINE_OPTIONS } from './timeline.ts';
+export type { Span, TimelineOptions } from './timeline.ts';
+export {
+  buildIntervals,
+  canonicalise,
+  DEFAULT_TIMELINE_OPTIONS,
+  timeElsewhere,
+  withTask,
+} from './timeline.ts';
 export type {
   Attribution,
   IdleState,
