@@ -281,8 +281,8 @@ function dayFrom(serial: number, from1904: boolean): string {
   return new Date(Date.UTC(1899, 11, 30) + day * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** Which cell styles show a number as a date. */
-function dateStyles(xml: string): boolean[] {
+/** Which cell styles show a number as a date, and which as money that is not pounds. */
+function numberStyles(xml: string): { date: boolean; money: string | null }[] {
   const custom = new Map(
     tagsOf(xml, 'numFmt').map((tag) => [
       Number(attribute(tag, 'numFmtId')),
@@ -294,9 +294,17 @@ function dateStyles(xml: string): boolean[] {
     const code = (custom.get(id) ?? '').replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
     return /[dy]/i.test(code) && !/[#0]/.test(code);
   };
-  return tagsOf(firstOf(xml, 'cellXfs'), 'xf').map((tag) =>
-    isDate(Number(attribute(tag, 'numFmtId') ?? 0)),
-  );
+  // "[$€-2]" shows a euro sign, "[$£-809]" a pound sign, and "[$-809]" only says which country's.
+  const moneyOf = (id: number) =>
+    otherMoney(
+      (custom.get(id) ?? '')
+        .replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1')
+        .replace(/\[[^\]]*\]|["\\]/g, ''),
+    );
+  return tagsOf(firstOf(xml, 'cellXfs'), 'xf').map((tag) => {
+    const id = Number(attribute(tag, 'numFmtId') ?? 0);
+    return { date: isDate(id), money: moneyOf(id) };
+  });
 }
 
 async function readWorkbook(name: string, files: Packed[]): Promise<Sheet[]> {
@@ -315,7 +323,7 @@ async function readWorkbook(name: string, files: Packed[]): Promise<Sheet[]> {
   const strings = Array.from(elements(await xml('xl/sharedStrings.xml'), 'si'), (s) =>
     runs(s.inner),
   );
-  const dates = dateStyles(await xml('xl/styles.xml'));
+  const styles = numberStyles(await xml('xl/styles.xml'));
   const from1904 = tagsOf(book, 'workbookPr').some((tag) =>
     ['1', 'true'].includes(attribute(tag, 'date1904') ?? ''),
   );
@@ -347,10 +355,11 @@ async function readWorkbook(name: string, files: Packed[]): Promise<Sheet[]> {
         else if (type !== 'str' && value !== '') {
           const n = Number(value);
           // Sums such as 0.1 + 0.2 are kept with more digits than anyone typed.
+          const style = styles[Number(attribute(cellTag, 's') ?? 0)];
           if (Number.isFinite(n))
-            text = dates[Number(attribute(cellTag, 's') ?? 0)]
+            text = style?.date
               ? dayFrom(n, from1904)
-              : String(Number(n.toPrecision(15)));
+              : `${style?.money ?? ''}${Number(n.toPrecision(15))}`;
         }
         row[column] = text;
         column++;
@@ -392,6 +401,13 @@ export async function readSheets(name: string, bytes: Uint8Array, inside = 0): P
   return [asSheet(name, parseLines(text, delimiterOf(text)))];
 }
 
+/** A sign, code or word for money that is not pounds. */
+const OTHER_MONEY =
+  /(?!£)\p{Sc}|(?<![a-z])(?:USD|EUR|AUD|CAD|NZD|SGD|HKD|CHF|JPY|CNY|INR|ZAR|AED|SEK|NOK|DKK|PLN|dollars?|euros?)(?![a-z])/iu;
+
+/** The money a heading or a cell names, such as "$" or "EUR". Null when it names none but pounds. */
+export const otherMoney = (text: string): string | null => OTHER_MONEY.exec(text)?.[0] ?? null;
+
 /** An amount, with what the cell says beside it. */
 export interface Price {
   pence: number;
@@ -423,10 +439,12 @@ export function readCharged(text: string): Charged | null {
   return PERIODS.find(([, r]) => r.test(w))?.[0] ?? null;
 }
 
-/** Reads "£1,200.50", "£90 pcm", "£1,200 a year + VAT" or "1.200,50 €". Null when not an amount. */
+/** Reads "£1,200.50", "£90 pcm", "£1,200 a year + VAT" or "1.200,50". Null when not an amount in pounds. */
 export function parsePrice(text: string): Price | null {
+  // Never taken for pounds, and never changed into them: no rate is known here.
+  if (otherMoney(text)) return null;
   const [, amount = '', after = ''] =
-    /^(?:GBP|[£$€\s\u00a0])*(\d[\d.,\s\u00a0]*)(.*)$/is.exec(text.trim()) ?? [];
+    /^(?:GBP|[£\s\u00a0])*(\d[\d.,\s\u00a0]*)(.*)$/is.exec(text.trim()) ?? [];
   let s = amount.replace(/[\s\u00a0]/g, '');
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^\d+,\d{2}$/.test(s)) s = s.replace(',', '.');
@@ -439,7 +457,7 @@ export function parsePrice(text: string): Price | null {
   const [, how] = vat.exec(beside) ?? [];
   const rest = beside
     .replace(vat, ' ')
-    .replace(/^\s*(GBP|[£$€])/i, '')
+    .replace(/^\s*(GBP|£)/i, '')
     .trim();
   const every = rest ? readCharged(rest) : null;
   // Anything else beside a number means it is not simply a price.

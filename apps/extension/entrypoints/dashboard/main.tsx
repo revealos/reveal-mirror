@@ -239,7 +239,7 @@ function KpiStrip({
                   onKeyDown={target.onKeyDown}
                   onBlur={target.commit}
                 />{' '}
-                an hour
+                an hour from {report.title}
               </label>
             ) : (
               <>
@@ -929,7 +929,7 @@ function Dashboard() {
 
           <KpiStrip
             report={report}
-            onTarget={(p) => after((d) => setTargetPence(d, p))()}
+            onTarget={(p) => after((d) => setTargetPence(d, p, report.monthKey))()}
             onHours={(h) => after((d) => setWeeklyHours(d, h))()}
           />
 

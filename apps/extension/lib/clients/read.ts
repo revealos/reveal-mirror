@@ -24,7 +24,7 @@ import {
   serviceOfHeading,
 } from './columns.ts';
 import type { ClientState, Doubt, Found, FoundClient, Issue, SourceId } from './found.ts';
-import { parseDay, parseMoney, parsePrice, readCharged } from './sheet.ts';
+import { otherMoney, parseDay, parseMoney, parsePrice, readCharged } from './sheet.ts';
 
 export interface ReadOptions {
   source: SourceId;
@@ -273,6 +273,13 @@ function readRows(
     }
     seen.add(same);
 
+    /** An amount as written, with the money its heading says it is in: 500 under "Fee ($)" is $500. */
+    const priceAt = (i: number | undefined) => {
+      const written = (cells[i ?? -1] ?? '').trim();
+      const other = otherMoney(sheet.header[i ?? -1] ?? '');
+      return other && /^\d/.test(written) ? `${other} ${written}` : written;
+    };
+
     const day = (is: 'from' | 'to') => {
       const read = parseDay(at(is));
       if (!nothingIn(at(is)) && !read) issue('bad-day', where);
@@ -294,7 +301,7 @@ function readRows(
         );
 
     const read = fees.map((f): RowFee => {
-      const written = (cells[f.i] ?? '').trim();
+      const written = priceAt(f.i);
       // Excel writes a fee of nothing as "£-".
       const text = /^([-–—]+|[£$€]\s*[-–—]+|n\/?a|none|nil)$/i.test(written) ? '' : written;
       const service = f.service ?? (at('service') || null);
@@ -311,7 +318,10 @@ function readRows(
         basisOf(f.every) ?? basisOf(said) ?? basisOf(often) ?? basisOf(stated) ?? 'fixed';
       const doubts: Doubt[] = [];
       if (pence === null && !nothingIn(text))
-        doubts.push({ why: 'price-text', text: text.slice(0, 40) });
+        doubts.push({
+          why: /\d/.test(text) && otherMoney(text) ? 'other-money' : 'price-text',
+          text: text.slice(0, 40),
+        });
       if (pence) {
         if (state === null)
           doubts.push({ why: 'status-text', text: at('service-status').slice(0, 40) });
@@ -333,7 +343,7 @@ function readRows(
                 otherPrice(header) &&
                 (serviceOfHeading(header) ?? '').toLowerCase() ===
                   (f.service ?? '').toLowerCase() &&
-                (parseMoney(cells[i] ?? '') ?? 0) > 0
+                (parseMoney(priceAt(i)) ?? 0) > 0
               );
             })
           : undefined;
@@ -387,13 +397,13 @@ function readRows(
         // A line for a service with no price at all still says the client has it.
         ...(at('service') && fees.length === 0 ? [at('service')] : []),
       ],
-      fees: discounted(agreeing(read), at('discount'), {
+      fees: discounted(agreeing(read), priceAt(column.get('discount')), {
         share: shareOff,
         net,
-        others: others.flatMap((i) => parseMoney(cells[i] ?? '') ?? []),
+        others: others.flatMap((i) => parseMoney(priceAt(i)) ?? []),
       }),
-      invoiced: parseMoney(at('invoiced')),
-      collected: parseMoney(at('collected')),
+      invoiced: parseMoney(priceAt(column.get('invoiced'))),
+      collected: parseMoney(priceAt(column.get('collected'))),
       perService,
       saysPackage: column.has('package'),
     });

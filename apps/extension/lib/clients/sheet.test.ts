@@ -2,6 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   delimiterOf,
+  otherMoney,
   parseCsv,
   parseDay,
   parseMoney,
@@ -139,6 +140,41 @@ describe('Excel workbooks and zips', () => {
       lines: [3, 4],
     });
   });
+  it('keeps the currency a cell is shown in, which Excel holds apart from the number', async () => {
+    const formats = [
+      '[$€-2] #,##0.00',
+      '&quot;$&quot;#,##0',
+      '[$USD] #,##0',
+      '[$£-809]#,##0.00',
+      '[$-809]dd/mm/yyyy',
+      '[Red]\\$#,##0',
+    ];
+    const book = zip({
+      'xl/workbook.xml': '<workbook><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/styles.xml': `<styleSheet><numFmts>${formats
+        .map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${f}"/>`)
+        .join('')}</numFmts><cellXfs><xf numFmtId="0"/>${formats
+        .map((_, i) => `<xf numFmtId="${164 + i}"/>`)
+        .join('')}</cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Fee</v></c></row>${[
+        0, 1, 2, 3, 4, 5, 6,
+      ]
+        .map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" s="${s}"><v>500</v></c></row>`)
+        .join('')}</sheetData></worksheet>`,
+    });
+    const [sheet] = await readSheets('a.xlsx', book);
+    expect(sheet?.rows.flat()).toEqual([
+      '500',
+      '€500',
+      '$500',
+      'USD500',
+      '500',
+      '1901-05-14',
+      '$500',
+    ]);
+  });
   it('reads every sheet in a zip', async () => {
     const sheets = await readSheets(
       'export.zip',
@@ -165,7 +201,7 @@ describe('amounts and days', () => {
     ['£1,200.50', 120_050],
     ['1200', 120_000],
     ['£90 pcm', 9_000],
-    ['1.200,50 €', 120_050],
+    ['1.200,50', 120_050],
     ['90 + VAT', 9_000],
     ['GBP 12.34', 1_234],
     ['0', 0],
@@ -199,9 +235,27 @@ describe('what is written beside an amount', () => {
     expect(read('£1,200 per annum + VAT')).toEqual([120_000, 'annual', 'exclusive']);
     expect(read('£120 (inc. VAT) a month')).toEqual([12_000, 'monthly', 'inclusive']);
     expect(read('GBP 90 per hour')).toEqual([9_000, 'hour', null]);
-    expect(read('1.200,50 €')).toEqual([120_050, null, null]);
+    expect(read('1.200,50')).toEqual([120_050, null, null]);
     for (const t of ['100 - 200', '01/04/2026', '10%', 'from £50', '£90 for payroll', '-50'])
       expect([t, read(t)]).toEqual([t, null]);
+  });
+  it.each([
+    '$500',
+    '€500',
+    '500 €',
+    '500 € a month',
+    '1.200,50 €',
+    'US$500',
+    '500 USD',
+    'EUR 500',
+    '¥500',
+  ])('does not take %s for pounds', (text) => {
+    expect(parsePrice(text)).toBeNull();
+    expect(otherMoney(text)).not.toBeNull();
+  });
+  it('does not take pounds for anything else', () => {
+    for (const t of ['£500', 'GBP 500', '500', '£90 pcm + VAT', 'Neuro Clinic', 'Fee (£)'])
+      expect([t, otherMoney(t)]).toEqual([t, null]);
   });
   it('knows a period however it is said', () => {
     expect(

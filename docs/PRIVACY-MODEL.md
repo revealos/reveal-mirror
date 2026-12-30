@@ -168,8 +168,8 @@ including to a practice, unless you add the time as work.
 - What an hour of staff time costs the practice, if you give it, used to work out the labour
   cost of each client's time. It is one figure for the practice, kept apart from your target
   hourly rate, and is never tied to a person.
-- What you say about fees and services: the month each fee or staff cost applies from, how a fee
-  divides between services, which service a task was for, which entries are one client, and which
+- What you say about fees and services: the month each fee, staff cost or target applies from, how a
+  fee divides between services, which service a task was for, which entries are one client, and which
   with the same name are not. The names of services you add are the only words typed here. Each is
   kept with when you said it, and can be undone.
 - If you bring in your clients: what the spreadsheet, Sodium or Senta gave for each one, which is its name,

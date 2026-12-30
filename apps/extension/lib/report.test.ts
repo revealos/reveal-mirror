@@ -234,10 +234,41 @@ describe('buildReport', () => {
     const { db, dec, now } = await seed();
     await setFee(db, 'xero.aaa', 30_000, '2026-12');
     await setFee(db, 'xero.bbb', 9_000, '2026-12');
-    await setTargetPence(db, 5_000);
+    await setTargetPence(db, 5_000, '2026-12');
     const r = await buildReport(db, dec, now);
     expect(r.targetPence).toBe(5_000);
     expect(r.below).toEqual({ below: 1, of: 2 });
+  });
+
+  it('keeps the target past months were counted against when it changes', async () => {
+    const { db, dec, nov, now } = await seed();
+    await setFee(db, 'xero.aaa', 30_000, '2026-11');
+    const at = async (month: number) => {
+      const { targetPence, below } = await buildReport(db, month, now);
+      return [targetPence, below.below];
+    };
+    // £300 for two hours in November is above the target it had then.
+    expect(await at(nov)).toEqual([6_000, 0]);
+    await setTargetPence(db, 20_000, '2026-12');
+    expect(await at(nov)).toEqual([6_000, 0]);
+    expect(await at(dec)).toEqual([20_000, 1]);
+    // Said twice in a month, the last one counts.
+    await setTargetPence(db, 1_000, '2026-12');
+    expect(await at(dec)).toEqual([1_000, 0]);
+    // Changed for a past month, it holds until the next change.
+    await setTargetPence(db, 16_000, '2026-11');
+    expect(await at(nov)).toEqual([16_000, 1]);
+    expect(await at(dec)).toEqual([1_000, 0]);
+    expect((await buildReport(db, nov - 31 * 24 * HOUR, now)).targetPence).toBe(6_000);
+  });
+
+  it('counts months against the target kept before changes were dated', async () => {
+    const { db, dec, nov, now } = await seed();
+    await db.put('meta', 9_000, 'targetPence');
+    expect((await buildReport(db, dec, now)).targetPence).toBe(9_000);
+    await setTargetPence(db, 7_000, '2026-12');
+    expect((await buildReport(db, nov, now)).targetPence).toBe(9_000);
+    expect((await buildReport(db, dec, now)).targetPence).toBe(7_000);
   });
 
   it('shows a past month in full, with the whole fee', async () => {

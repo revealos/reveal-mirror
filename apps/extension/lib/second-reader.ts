@@ -1,5 +1,5 @@
 import type { Activity, Dimension, Selection } from '@mirror/core';
-import type { Against, Context, Operation, Period } from './ask.ts';
+import { type Against, byRulesAlone, type Context, type Operation, type Period } from './ask.ts';
 import type { Measure } from './explore.ts';
 import {
   ACTIVITY_WORDS,
@@ -530,7 +530,7 @@ export function readTwice(
   if (stranger) return { op: 'no-client', text: stranger };
   // Two questions at once, or a name that could be either of two clients: Mirror asks.
   if ((own.op === 'unclear' && own.two) || own.op === 'which') return own;
-  if (ofWhole(own, slots.text)) return own;
+  if (ofWhole(own, slots.text) || byRulesAlone(own)) return own;
   const all = guess(groups, ready);
   const top = (field: string) => all[field]?.[0] as Guess;
   const kind = top('op');

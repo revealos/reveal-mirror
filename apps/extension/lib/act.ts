@@ -145,6 +145,10 @@ const goesOn = (rest: string) =>
 const COST_SAID =
   /\b(staff|labour|hourly|team) (time )?(cost|rate)s?\b|\bcost (of|per) (an |staff )?(hour|time)\b/;
 
+/** The hourly target, and not a fee to be put at some target. */
+const TARGET_SAID =
+  /^\w+ (up |down )?(the |my |our |a |an |new )*((hourly|practice|per hour|hour) )?target\b/;
+
 /** Words of a request for the spreadsheet or the report that ask for no more than that. */
 const OF_A_FILE =
   /^(export|download|save|print|make|give|get|me|us|an?|the|this|that|it|these|all|my|our|please|pls|now|for|of|to|as|in|out|into|everything|everyone|months?|monthly|figures|numbers|data|reports?|dashboard|page|spreadsheet|csv|excel|xlsx|file|pdf|copy|copies|\d|fees|costs?|time|hours|margins?|profit|profitability|summary|full|whole)$/;
@@ -570,6 +574,11 @@ export async function askedToDo(
   )
     return {
       say: 'If that is the cost of staff time, say so. For example, “Set staff cost to £30 an hour”.',
+    };
+
+  if (verb && TARGET_SAID.test(text))
+    return {
+      say: 'The target is set on the page: press change under Below target, at the top. It applies from the month shown, and earlier months keep theirs.',
     };
 
   // What an hour of staff time costs the practice.

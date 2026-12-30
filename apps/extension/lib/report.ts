@@ -521,12 +521,12 @@ export async function buildReport(
   const measured = applyResolutions(raw, resolutions);
 
   const clients = new Map((await db.getAll('clients')).map((c) => [c.orgKey, c]));
-  const target = await targetPence(db);
   const sole = await soleClients(db);
   const facts = await allFacts(db);
   const links = linksIn(facts);
   const learned = learnFromAnswers(raw, measured, resolutions, facts, links, zone);
   const monthKey = monthKeyOf(from, zone);
+  const target = await targetPence(db, monthKey);
   const labour = (await datedLabour(db, monthKey, now))?.pence ?? null;
   /** The fees of the month that starts at `ts`, one for each client shown. */
   const feesOf = async (ts: number) => {

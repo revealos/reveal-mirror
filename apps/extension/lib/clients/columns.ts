@@ -1,6 +1,6 @@
 import { companyNumber, type Frequency } from '@mirror/core';
 import { guessService } from './services.ts';
-import { parseDay, parseMoney, type Sheet } from './sheet.ts';
+import { otherMoney, parseDay, parseMoney, type Sheet } from './sheet.ts';
 
 /**
  * What each column of a sheet holds. Mirror works out what it can from the headings and a look at
@@ -217,6 +217,9 @@ export const nothingIn = (v: string) =>
     v.trim(),
   );
 
+/** An amount, in pounds or not. One that is not is read as a price Mirror cannot use. */
+const isAmount = (v: string) => parseMoney(v) !== null || (/\d/.test(v) && otherMoney(v) !== null);
+
 const valuesIn = (sheet: Sheet, column: number) =>
   sheet.rows
     .slice(0, 200)
@@ -240,15 +243,19 @@ export const otherPrice = (header: string) => forPrice(header) && !NOT_THE_FEE.t
 export function leftOut(
   sheet: Sheet,
   roles: readonly Role[],
-): Map<number, 'unread' | 'maybe-a-fee'> {
-  const out = new Map<number, 'unread' | 'maybe-a-fee'>();
+): Map<number, 'unread' | 'maybe-a-fee' | 'other-money'> {
+  const out = new Map<number, 'unread' | 'maybe-a-fee' | 'other-money'>();
   const kept = roles.flatMap((r) => (r.is === 'fee' ? [r.service] : []));
   sheet.header.forEach((header, i) => {
     const h = key(header);
     const values = roles[i]?.is === 'skip' ? valuesIn(sheet, i) : [];
     if (values.length === 0 || NOT_THE_FEE.test(h)) return;
-    const money = share(values, (v) => parseMoney(v) !== null) >= 0.6;
+    const money = share(values, isAmount) >= 0.6;
     const day = HEADINGS.some(([is, r]) => (is === 'to' || is === 'from') && r.test(h));
+    if (money && otherMoney(header)) {
+      out.set(i, 'other-money');
+      return;
+    }
     if (
       (beforeMoney(h) !== null && !money) ||
       (day && share(values, (v) => parseDay(v) !== null) < 0.6 && !money)
@@ -277,7 +284,9 @@ export function guessRoles(sheet: Sheet): Role[] {
   const heads = sheet.header.map(key);
   const roles: Role[] = heads.map(() => SKIP);
 
-  const isMoney = (i: number) => share(values[i] ?? [], (v) => parseMoney(v) !== null) >= 0.6;
+  // A column headed in dollars or euros is left for the person, who may have the same in pounds.
+  const isMoney = (i: number) =>
+    !otherMoney(sheet.header[i] ?? '') && share(values[i] ?? [], isAmount) >= 0.6;
   heads.forEach((h, i) => {
     // "Invoice frequency" is how often the fee is charged, and no amount that was invoiced.
     const often = NOT_THE_FEE.test(h.replace(/\binvoice\b/, '')) ? null : HOW_OFTEN.exec(h);

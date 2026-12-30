@@ -1,4 +1,4 @@
-import type { Answer, Context, Operation } from './ask.ts';
+import { type Answer, byRulesAlone, type Context, type Operation } from './ask.ts';
 import type { Measure } from './explore.ts';
 import { LINKS, REPLIER } from './links.ts';
 import type { ProfitMonth } from './profit.ts';
@@ -182,7 +182,7 @@ const TOPICS: Topic[] = [
     ],
     lead: 'It is the fee divided by the hours spent: what each hour of work brings in.',
     support: ['A £500 fee for work that took 5 hours brings in £100 for each hour.'],
-    next: ['contribution', 'time-counts'],
+    next: ['target', 'time-counts'],
   },
   {
     id: 'usual',
@@ -396,6 +396,23 @@ const TOPICS: Topic[] = [
     lead: 'In Profit and time on the dashboard, beside the staff cost: press Add what an hour of staff time costs, or change.',
     support: ['It is one figure for the practice and is never tied to a person.'],
     next: ['labour'],
+  },
+  {
+    id: 'target',
+    ask: 'Where do I change the target?',
+    words: 'goal below per hour rate',
+    when: [
+      how('(put|set|enter|change|add|edit|update|raise|lower|adjust) (\\w+ ){0,3}?targets?\\b'),
+      means('below target|hourly target|targets?'),
+      /\b(what|how) (does|is|do) (below )?targets? (mean|for|work(ed)?( out)?)\b/,
+      /\b(what|whats) (is )?(the |a |my |our )?targets? for$/,
+    ],
+    lead: 'Press change under Below target, at the top of the dashboard.',
+    support: [
+      'It is what you want each hour of work to bring in. A client whose fee, divided by the hours spent, comes to less is counted as below target.',
+      'A new target applies from the month shown. Earlier months keep the one they had.',
+    ],
+    next: ['rate', 'add-fee'],
   },
   {
     id: 'fix-time',
@@ -889,6 +906,7 @@ export function helpMeant(
 ): { help: Help } | { offer: Help[] } | null {
   const lost = used.op === 'unclear' || used.op === 'not-here' || used.op === 'no-client';
   if (!ready || kindOf(used) === 'conduct' || kindOf(used) === 'misstate') return null;
+  if (byRulesAlone(used)) return null;
   const { slots, groups } = looked(question, context, month, now);
   const kinds = guess(groups, ready).op ?? [];
   const likely = kinds.find((k) => k.value === 'method')?.likely ?? 0;

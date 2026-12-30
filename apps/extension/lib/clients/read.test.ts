@@ -11,6 +11,7 @@ import {
 } from './columns.ts';
 import { type ReadOptions, readClients, readServiceList } from './read.ts';
 import { parseCsv, type Sheet } from './sheet.ts';
+import { doubtWords } from './words.ts';
 
 // Every sheet here is made up. None is a copy of a provider's export, whose headings are not
 // published, so these show how Mirror reads headings, not that it knows a provider's.
@@ -205,6 +206,30 @@ describe('fees that are not known', () => {
       [],
     ]);
     expect(clients.map((c) => monthly(c.terms))).toEqual([null, null, 5_000]);
+  });
+  it('does not count a price in other money as pounds, or as nothing', () => {
+    const { clients } = read(['Client,Monthly fee\nOak,$500\nElm,€120.50\nAsh,£50']);
+    expect(clients.map((c) => c.doubts)).toEqual([
+      [{ why: 'other-money', text: '$500' }],
+      [{ why: 'other-money', text: '€120.50' }],
+      [],
+    ]);
+    expect(clients.map((c) => monthly(c.terms))).toEqual([null, null, 5_000]);
+    expect(doubtWords({ why: 'other-money', text: '$500' })).toContain('not in pounds');
+  });
+  it('goes by the money a heading says', () => {
+    const text = 'Client,Monthly fee (USD),Monthly fee\nOak,500,400\nElm,100,80';
+    const s = sheet(text);
+    expect(guessRoles(s).map((r) => r.is)).toEqual(['client-name', 'skip', 'fee']);
+    expect([...leftOut(s, guessRoles(s))]).toEqual([[1, 'other-money']]);
+    expect(read([text]).clients.map((c) => monthly(c.terms))).toEqual([40_000, 8_000]);
+    // Chosen all the same, its amounts are still not pounds.
+    const chosen = read(['Client,Fee ($)\nOak,500'], {}, [
+      [{ is: 'client-name' }, { is: 'fee', service: null, every: 'monthly' }],
+    ]).clients;
+    expect(chosen[0]?.doubts).toEqual([{ why: 'other-money', text: '$ 500' }]);
+    expect(monthly(chosen[0]?.terms ?? [])).toBeNull();
+    expect(is('Client,Fee,Invoiced ($)\nOak,500,900')).toEqual(['client-name', 'fee', 'skip']);
   });
   it('takes a monthly and a yearly figure as one fee when they agree, and asks when they do not', () => {
     const text = 'Client,Monthly fee,Annual fee\nOak,100,1200\nElm,100,1500\nAsh,,600';
