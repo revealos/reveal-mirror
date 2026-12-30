@@ -107,6 +107,8 @@ export const ISSUE_WORDS: Record<Issue['kind'], (n: number) => string> = {
   'not-joined': (n) =>
     `${count(n, 'line', 'lines')} could be for more than one client with that name, and ${n === 1 ? 'was' : 'were'} not used`,
   'zero-fee': (n) => `${count(n, 'fee is', 'fees are')} £0, and taken as not known`,
+  'other-money': (n) =>
+    `${count(n, 'amount', 'amounts')} invoiced or paid ${n === 1 ? 'is' : 'are'} not in pounds, and not shown`,
   'bad-company': (n) =>
     `${count(n, 'company number is', 'company numbers are')} not in the usual form, and not used`,
   'bad-day': (n) =>
@@ -148,6 +150,8 @@ export function doubtWords(d: Doubt): string {
       return `Two fees${d.service ? ` for ${d.service}` : ''} do not agree.`;
     case 'price-text':
       return `“${d.text}” is not an amount.`;
+    case 'other-money':
+      return `“${d.text}” is not in pounds, so it is not used. Add the fee in pounds on the dashboard.`;
     case 'frequency-text':
       return `“${d.text}” is not a period Mirror knows.`;
     case 'not-read':
@@ -172,7 +176,9 @@ export function feeNotes(found: FoundClient, value: AgreedValue): string[] {
     string[],
   ];
   const unread = found.doubts.some((d) =>
-    ['price-text', 'other-column', 'two-fees', 'total-differs', 'not-read'].includes(d.why),
+    ['price-text', 'other-money', 'other-column', 'two-fees', 'total-differs', 'not-read'].includes(
+      d.why,
+    ),
   );
   if (price.length && !unread) out.push(`No price for ${list(price)}.`);
   if (often.length && !found.doubts.some((d) => d.why === 'frequency-text'))

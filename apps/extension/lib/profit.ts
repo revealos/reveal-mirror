@@ -49,6 +49,7 @@ import {
   practiceZone,
   type ReadObservations,
   soleClients,
+  targetPence,
 } from './db.ts';
 import { linkIntervals, linkLines, linksIn, shownAs, soleIn } from './linked.ts';
 import { normaliseName } from './names.ts';
@@ -145,6 +146,8 @@ export interface ProfitMonth {
   /** The practice total starts part way through the month. */
   startsAt: number | null;
   rateAssumed: boolean;
+  /** The hourly rate each client's is counted against in this month. */
+  targetPence: number;
 }
 
 export function servicesIn(plan: readonly PlanFact[]): ServiceName[] {
@@ -267,6 +270,7 @@ export async function loadProfit(
     names,
     services: servicesIn(plan),
     rateAssumed: rate?.assumed ?? false,
+    targetPence: await targetPence(db, month),
   };
 
   const termsFor = (

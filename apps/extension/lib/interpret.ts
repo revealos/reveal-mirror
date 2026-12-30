@@ -19,7 +19,14 @@ const WORDS =
   'bookkeeping payroll advisory margin margins profit profitable contribution contribute labour reconciliation documents paperwork chasing invoices client clients service services compare compared hourly practice accounts overheads'.split(
     ' ',
   );
-const KNOWN = new Set(['chases', 'chased', 'accountants', 'accountant', 'servicing', 'charging']);
+const KNOWN = new Set(
+  'chases chased accountants accountant servicing charging target targets'.split(' '),
+);
+/** Those put right when a letter is wrong. A client can be called Target, so it is no plain word. */
+const SPELT = [...WORDS, 'target', 'targets'];
+/** "Target" said of the hourly target, whoever is called Target. */
+const OF_THE_TARGET =
+  /\b(below|under|above|over|off|short of|hit|hits|hitting|miss|misses|missed|missing|beat|beating|meet|meets|meeting|met|reach|reaches|reached|reaching|exceed|exceeds|exceeding|exceeded|the|our|my|a|an|hourly|monthly|whats|(?<!\b(?:time|hours|hrs|work|worked|spent|went) )on) targets?\b(?!['’]s)|^\W*targets?\W*$|\btargets\b/i;
 
 /** True when one letter was added, left out or changed, or two neighbours swapped. */
 export function near(a: string, b: string): boolean {
@@ -50,6 +57,7 @@ const SAME: [RegExp, string][] = [
   [/\b(worsened|deteriorated)\b/g, 'got worse'],
   [/\b(wots|wats|whts)\b/g, 'whats'],
   [/\bwot\b/g, 'what'],
+  [/\bbellow\b/g, 'below'],
   [/\byr(s?)\b/g, 'year$1'],
   [/\bmth(s?)\b/g, 'month$1'],
   [/\b(this|the same|same) time last year\b/g, 'last year'],
@@ -287,7 +295,7 @@ export function tidy(text: string): string {
     .replace(/^ *(good )?(morning|afternoon|evening|hi|hello|hey) /, '')
     .split(' ')
     .map((w) =>
-      w.length < 5 || WORDS.includes(w) || KNOWN.has(w) ? w : (WORDS.find((k) => near(w, k)) ?? w),
+      w.length < 5 || WORDS.includes(w) || KNOWN.has(w) ? w : (SPELT.find((k) => near(w, k)) ?? w),
     )
     .join(' ')
     .trim();
@@ -533,8 +541,10 @@ export function clientsIn(question: string, month: ProfitMonth): Named {
         .join('[^\\p{L}\\p{N}]+(?:and[^\\p{L}\\p{N}]+)?')}(?:['’]?s)?(?![\\p{L}\\p{N}])`,
       'giu',
     );
+  const ofTarget = OF_THE_TARGET.test(question);
   /** A name that is also a word or a month, as in "May Ltd", counts only where it is one. */
   const written = (label: string) => {
+    if (/^targets?$/i.test(label) && ofTarget) return false;
     if (!isWord(label.toLowerCase())) return loose(label).test(question);
     const name = literal(label.replace(/^./, (c) => c.toUpperCase()));
     return (
@@ -613,7 +623,9 @@ export function clientsIn(question: string, month: ProfitMonth): Named {
       };
   }
   const asked = new Set(
-    words(question.toLowerCase()).filter((w) => w.length > 1 && !COMMON.has(w) && !isWord(w)),
+    words(question.toLowerCase()).filter(
+      (w) => w.length > 1 && !COMMON.has(w) && !isWord(w) && !(ofTarget && /^targets?$/.test(w)),
+    ),
   );
   // A letter wrong in a longer word is still that word.
   const same = (w: string, own: string) => w === own || (w.length > 4 && near(w, own));
@@ -677,10 +689,19 @@ export function unknownName(
     const kept = phrase
       .split(/\s+/)
       // The first word of a sentence has a capital whatever it is.
-      .filter((w, i) => i > 0 || inside || !isOrdinary(w.toLowerCase()))
+      .filter(
+        (w, i) => i > 0 || inside || !(isOrdinary(w.toLowerCase()) || KNOWN.has(w.toLowerCase())),
+      )
       .map((w) => w.replace(/['’]s$/, ''))
       .filter((w) => w.length > 1 && !NOT_NAMES.test(w) && !own.has(w.toLowerCase()));
-    if (kept.length > 0) return { name: kept.join(' '), inside };
+    // "Below Target" is no name, and "Target Furniture" is. So is "Reach", in any other question.
+    if (
+      (kept.length > 0 && !/\btargets?\b/i.test(question)) ||
+      kept.some(
+        (w) => !/^(targets?|below|under|above|over)$/i.test(w) && !MISSES.has(w.toLowerCase()),
+      )
+    )
+      return { name: kept.join(' '), inside };
   }
   return null;
 }
@@ -713,6 +734,30 @@ const NOT_SOMEONE = new Set(
 /** "Who" of someone who pays, so a client. */
 const WHO_PAYS =
   /\bwho(s|m|se)? .*\b(pay(s|ing)?|mak(e|es|ing) (us|me)|made (us|me)|earn(s|ing)? (us|me)|brings?|(los(e|es|ing)|mak(e|ing)|earn(ing)?) (us |me )?(any |the most |the least |more |most )?(money|profit) (on|from)|works? out (better|best|worse|worst|dearer|cheaper))\b|\bwho(s|m)? (is|are|am|do|did) (we|i) .*\b(money|on|from)\b|\bwho(s| is)? (our |my |the )?(least|most|best|worst|biggest)( \w+)? (earners?|payers?|profitable)\b|\bwho(s| is)? (los(es|ing)|costs?|costing|left|leaves|leaving) (us|me)\b|\bwho(s|se)? (has |have |had |got |is |was )*(the |our )?(biggest|highest|most|lowest|least|smallest|best|worst) (total |overall )?(labour|staff costs?|costs?|bill|fees?|margin|profit|contribution)\b/;
+/** Someone below or above the target, so a client. */
+const WHO_TARGET =
+  /\bwho(s|m|se)? (is |are |isnt |arent |was |were |has |have )?(\w+ ){0,2}?(below|under|above|over|beneath|missing|missed|meeting|met|hitting|hit|on|off|from|to|short of) (the |our |my )?targets?\b/;
+/** Said of a target, and not everyday words anywhere else. */
+const MISSES = new Set(
+  'miss misses missed hit hits hitting beat beating meet meets meeting met exceed exceeds exceeding exceeded reach reaches reaching reached achieve achieves achieving achieved fail fails failing failed furthest farthest nearest closest'.split(
+    ' ',
+  ),
+);
+/** Staff meant in a question that has "target" in it, where "accountant" is no client of the practice. */
+const STAFF_TARGET =
+  /\b(accountants?|managers?|directors?|admins?|whos? (is |are )?(else )?here)\b/;
+/** The clients the last answer counted, asked for by name. */
+const WHICH_ONES =
+  /^(and |so |ok )*(which|who|what)( (ones?|clients?|clients? (are|is) (they|it|that|those|these)|(ones? )?(are|is|was|were) (they|those|these|it|that)|(one |client )?(is|are) (the )?(furthest|farthest|most)( below)?))?$/;
+/** An amount in dollars, euros or other money. */
+const NOT_POUNDS =
+  /(?!£)\p{Sc}\s?\d|\d[\d,.]*\s?k?\s?(?!£)\p{Sc}|(?<!\p{L})(?:usd|eur|euros|dollars)(?!\p{L})|(?<!\p{L})(?:usd|eur)\s?\d|\d[\d,.]*\s?k?\s?(?:in |us |american )?(?:euro|dollar|yen|francs?|bucks)(?!\p{L})/iu;
+/** A target for something other than what an hour brings in. */
+const OTHER_TARGET =
+  /\b(sales|revenue|turnover|profits?|margins?|growth|billing|billable|time|hours|budgets?|income|cash|filing|savings?|team|market|audience|services?|activit(y|ies)|tasks?|jobs?)\b|\bfees? targets?\b|\btargets? fees?\b/;
+/** The same, only where it is said beside the target: "sales target", "target margin". */
+export const TARGET_FOR =
+  /\b(sales|revenue|turnover|profits?|margins?|growth|billing|billable|time|hours|budgets?|income|cash|filing|savings?|fees?) targets?\b|\btargets? (for )?(sales|revenue|turnover|profits?|margins?|growth|billing|billable|time|hours|budgets?|income|cash|savings?|fees?(?! (per|an|for each|for every) hour))\b|\btargets? (of|to|at) \d[\d.]* ?(h|hrs?|hours?)\b/;
 /** "Anyone" of someone with a fee, so a client: "is anyone costing us more than they pay?" */
 const ANY_PAYS =
   /^(?!.*\b(here|on (the )?payroll|slow\w*|get(s|ting)? paid|each|(than|as) (they|it) should)\b).*\b(anyone|anybody|someone|somebody|everyone|everybody|who|whos)\b.*(\b(lose money|losing (us )?money|cost(s|ing)? (us|me)|pay(s|ing)? (us|their way|enough|too little)|fees?|unprofitable|profitable)\b)/;
@@ -1047,7 +1092,16 @@ function wholeOf(
   month: ProfitMonth,
   now: number | undefined,
 ): Operation {
+  // Never taken for pounds.
+  if (NOT_POUNDS.test(clientsIn(question, month).rest))
+    return { op: 'not-here', about: 'currency' };
   const operation = single(read(question, context, month, now));
+  // The target is for a client's whole fee and time, and not for one service or activity.
+  if (operation.op === 'target') {
+    const { service, activity, except } = operation.where;
+    if (service !== undefined || activity !== undefined || except)
+      return { op: 'not-here', about: 'data' };
+  }
   const asked = tidy(clientsIn(question, month).rest);
   if (ignores(asked, operation)) return { op: 'unclear' };
   const unused = leftOver(asked, question, operation, context, month, now);
@@ -1059,7 +1113,10 @@ function wholeOf(
   // Leaving it out would give the figures of the whole practice for something it does not have.
   const { rest, found } = clientsIn(question, month);
   const known = knownIn(month);
-  const strange = strangeWord(tidy(rest), known);
+  const strange = strangeWord(
+    tidy(rest),
+    operation.op === 'target' ? (w) => known(w) || MISSES.has(w) : known,
+  );
   if (!strange) return operation;
   const { client, service, activity } = operation.where;
   const everything = !found.length && !service && !activity && !client && !operation.where.except;
@@ -1408,6 +1465,8 @@ function read(
       about: has(q, MISSTATE) ? 'misstate' : 'conduct',
       where: found.length === 1 ? { client: found[0] as string } : {},
     };
+  // "Who are they?", of the clients just counted.
+  if (last?.op === 'target' && has(q, WHICH_ONES)) return { ...last, where: {} };
   const stranger = unknownName(rest, month);
   const aboutClients = has(q, /\bclients?\b|\bcustomers?\b/) || has(q, EVERY_CLIENT);
   if (
@@ -1421,8 +1480,10 @@ function read(
     (!aboutClients &&
       has(q, /\bwho(s|se|m)?\b/) &&
       !has(q, WHO_PAYS) &&
+      !has(q, WHO_TARGET) &&
       !(has(q, ANY_PAYS) && !has(q, /\b(hours|hrs|time|spen[dt]|work\w*)\b/))) ||
     has(q, OF_TEAM) ||
+    (has(q, /\btargets?\b/) && has(q, STAFF_TARGET)) ||
     (month.scope === 'practice' && has(q, ME)) ||
     (!has(q, EVERY_CLIENT) &&
       !has(q, ALL_TOGETHER) &&
@@ -1496,6 +1557,10 @@ function read(
   )
     return { op: 'refuse', about: 'action', where: named ? { client: named } : {} };
 
+  // The target is for an hour of work on a client. Any other kind is not one Mirror has.
+  const ofTarget =
+    has(q, /\btargets?\b/) && !service && !activity && !out && !whatIf && !has(q, OTHER_TARGET);
+
   // Telling it to change what is recorded.
   if (
     has(
@@ -1508,8 +1573,9 @@ function read(
   if (
     has(
       q,
-      /\b((bank|late) (fees?|charges?)|(gross|net) pay|per (invoices?|transactions?|receipts?|documents?|employees?|payslips?)|mirror (costs?|charges?)|charge-out|chargeout|write-?offs?|recovery rate|reali[sz]ation|under-?bill\w*|over-?bill\w*|invoiced|ow(e|es|ed|ing)|idle|turnover|cash ?flow|wages?|salar(y|ies)|payslips?|unbilled|wip|work in progress|budget\w*|targets?|forecast\w*|project(ed|ion)s?|predict\w*|benchmarks?|industry|competitors?|deadlines?|headcount|pipeline)\b|\bother (practices?|firms?|accountants?)\b|\b(utr|p11ds?|confirmation statement)\b|\bmtd (ready|compliant|registered)\b|\b(is|are|was|has|have|did|hasnt|havent) (~|they|their|its)( \w+){0,3} (filed|submitted|(return|accounts|payroll) done(?! (by|well|better|worse|badly|ok)\b))\b|\bwhens?\b.*\byear[- ]ends?\b|\b(has|have|did|hasnt|havent) (~|they|it|client|everyone|all) (\w+ )?paid\b|\bpaid (yet|up|on time|late)\b|\b(invoices?|bills?) .*\b(get|gets|got|been|were|was|are|is) (\w+ )?(paid|settled)\b|\blate pay\w*|\bwhens?\b.*\b(due|file|filed|filing|return|deadline)\b|\bcash (in|at|position|balance|do|does|is|has|have|left)\b|\bbank (account|balance)\b|\b(did|do|have|has|had) (we|i) (\w+ )?invoice\b|\b(invoice|bill|charge)\w* .*\b(time|work|hours) (was|is|were|are) worth\b|\b(hours|hrs|time)\b.*\b(left (on|for|with|to (spend|use))|remaining|saved?|spare)\b|\b(spare|remaining) (time|hours|capacity)\b|\b(hours|hrs|time) (do|have) we (have )?(got )?left\b|\bhow (much|many) (longer|more (time|hours)) (will|is|until|do)\b|\b(on|from|for|with) (my |our |the |all )*(smallest|biggest|best|worst) (clients|customers)\b|\b(on|from|for|of|with) (my |our |the |all )*(small|smaller|large|larger|big|bigger|old|older|new|newer) (clients|customers)\b/,
+      /\b((bank|late) (fees?|charges?)|(gross|net) pay|per (invoices?|transactions?|receipts?|documents?|employees?|payslips?)|mirror (costs?|charges?)|charge-out|chargeout|write-?offs?|recovery rate|reali[sz]ation|under-?bill\w*|over-?bill\w*|invoiced|ow(e|es|ed|ing)|idle|turnover|cash ?flow|wages?|salar(y|ies)|payslips?|unbilled|wip|work in progress|budget\w*|forecast\w*|project(ed|ion)s?|predict\w*|benchmarks?|industry|competitors?|deadlines?|headcount|pipeline)\b|\bother (practices?|firms?|accountants?)\b|\b(utr|p11ds?|confirmation statement)\b|\bmtd (ready|compliant|registered)\b|\b(is|are|was|has|have|did|hasnt|havent) (~|they|their|its)( \w+){0,3} (filed|submitted|(return|accounts|payroll) done(?! (by|well|better|worse|badly|ok)\b))\b|\bwhens?\b.*\byear[- ]ends?\b|\b(has|have|did|hasnt|havent) (~|they|it|client|everyone|all) (\w+ )?paid\b|\bpaid (yet|up|on time|late)\b|\b(invoices?|bills?) .*\b(get|gets|got|been|were|was|are|is) (\w+ )?(paid|settled)\b|\blate pay\w*|\bwhens?\b.*\b(due|file|filed|filing|return|deadline)\b|\bcash (in|at|position|balance|do|does|is|has|have|left)\b|\bbank (account|balance)\b|\b(did|do|have|has|had) (we|i) (\w+ )?invoice\b|\b(invoice|bill|charge)\w* .*\b(time|work|hours) (was|is|were|are) worth\b|\b(hours|hrs|time)\b.*\b(left (on|for|with|to (spend|use))|remaining|saved?|spare)\b|\b(spare|remaining) (time|hours|capacity)\b|\b(hours|hrs|time) (do|have) we (have )?(got )?left\b|\bhow (much|many) (longer|more (time|hours)) (will|is|until|do)\b|\b(on|from|for|with) (my |our |the |all )*(smallest|biggest|best|worst) (clients|customers)\b|\b(on|from|for|of|with) (my |our |the |all )*(small|smaller|large|larger|big|bigger|old|older|new|newer) (clients|customers)\b/,
     ) ||
+    (has(q, /\btargets?\b/) && !ofTarget) ||
     (activity !== 'chasing_documents' &&
       has(
         q,
@@ -1710,6 +1776,27 @@ function read(
             ((follows || short) && !compares && !lastTo && dated === null)
           ? lastPeriod
           : 'now';
+  // "And last month?" or "what about ~?", straight after it, is of the target too.
+  const stillTarget =
+    last?.op === 'target' &&
+    short &&
+    measure === null &&
+    !service &&
+    !activity &&
+    (named !== undefined || period !== last.period);
+  if (ofTarget || stillTarget) {
+    // One is answered for at a time, and leaving the other out would not say so.
+    if (other)
+      return {
+        op: 'which',
+        names: [found[0] as string, other].map((c) => clientText(month, c)),
+        text: question,
+      };
+    // "Targets?" is of every client, whoever was asked about before.
+    const it = has(q, /\b(it|they|them|(this|that|the) (client|one))\b/) || (stillTarget && !named);
+    const client = named ?? (it ? where.client : undefined);
+    return { op: 'target', where: typeof client === 'string' ? { client } : {}, period };
+  }
 
   if (
     has(

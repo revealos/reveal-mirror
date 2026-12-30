@@ -100,6 +100,7 @@ function monthOf(scene: Scene, scope: Scope, title: string, monthKey: string): P
     contributors: scope === 'practice' ? (scene.contributors ?? 1) : null,
     startsAt: null,
     rateAssumed: false,
+    targetPence: 6_000,
   };
 }
 

@@ -24,7 +24,15 @@ import {
   serviceOfHeading,
 } from './columns.ts';
 import type { ClientState, Doubt, Found, FoundClient, Issue, SourceId } from './found.ts';
-import { parseDay, parseMoney, parsePrice, readCharged } from './sheet.ts';
+import {
+  headedIn,
+  inPounds,
+  otherMoney,
+  parseDay,
+  parseMoney,
+  parsePrice,
+  readCharged,
+} from './sheet.ts';
 
 export interface ReadOptions {
   source: SourceId;
@@ -273,6 +281,13 @@ function readRows(
     }
     seen.add(same);
 
+    /** An amount as written, with the money its heading says it is in: 500 under "Fee ($)" is $500. */
+    const priceAt = (i: number | undefined) => {
+      const written = (cells[i ?? -1] ?? '').trim();
+      const other = headedIn(sheet.header[i ?? -1] ?? '');
+      return other && /^\d/.test(written) && !inPounds(written) ? `${other} ${written}` : written;
+    };
+
     const day = (is: 'from' | 'to') => {
       const read = parseDay(at(is));
       if (!nothingIn(at(is)) && !read) issue('bad-day', where);
@@ -294,7 +309,7 @@ function readRows(
         );
 
     const read = fees.map((f): RowFee => {
-      const written = (cells[f.i] ?? '').trim();
+      const written = priceAt(f.i);
       // Excel writes a fee of nothing as "£-".
       const text = /^([-–—]+|[£$€]\s*[-–—]+|n\/?a|none|nil)$/i.test(written) ? '' : written;
       const service = f.service ?? (at('service') || null);
@@ -311,7 +326,10 @@ function readRows(
         basisOf(f.every) ?? basisOf(said) ?? basisOf(often) ?? basisOf(stated) ?? 'fixed';
       const doubts: Doubt[] = [];
       if (pence === null && !nothingIn(text))
-        doubts.push({ why: 'price-text', text: text.slice(0, 40) });
+        doubts.push({
+          why: /\d/.test(text) && otherMoney(text) ? 'other-money' : 'price-text',
+          text: text.slice(0, 40),
+        });
       if (pence) {
         if (state === null)
           doubts.push({ why: 'status-text', text: at('service-status').slice(0, 40) });
@@ -325,6 +343,10 @@ function readRows(
           doubts.push({ why: 'quantity', service, quantity });
       }
       // Its amount may be in a column that is not used, which is not the same as having none.
+      const amountIn = (i: number) => {
+        const other = priceAt(i);
+        return (parseMoney(other) ?? 0) > 0 || (otherMoney(other) !== null && /[1-9]/.test(other));
+      };
       const beside =
         text === ''
           ? others.find((i) => {
@@ -333,12 +355,16 @@ function readRows(
                 otherPrice(header) &&
                 (serviceOfHeading(header) ?? '').toLowerCase() ===
                   (f.service ?? '').toLowerCase() &&
-                (parseMoney(cells[i] ?? '') ?? 0) > 0
+                amountIn(i)
               );
             })
           : undefined;
       if (beside !== undefined)
-        doubts.push({ why: 'other-column', text: (sheet.header[beside] ?? '').slice(0, 40) });
+        doubts.push(
+          otherMoney(priceAt(beside))
+            ? { why: 'other-money', text: priceAt(beside).slice(0, 40) }
+            : { why: 'other-column', text: (sheet.header[beside] ?? '').slice(0, 40) },
+        );
       const vat = price?.vat ?? rowVat ?? options.vat;
       const zero = pence === 0 && !options.zeroIsFee;
       if (zero) issue('zero-fee', where);
@@ -371,6 +397,12 @@ function readRows(
         },
       };
     });
+    /** What was invoiced or paid, which is only shown when it is in pounds. */
+    const sum = (is: 'invoiced' | 'collected') => {
+      const written = priceAt(column.get(is));
+      if (/[1-9]/.test(written) && otherMoney(written)) issue('other-money', where);
+      return parseMoney(written);
+    };
     out.push({
       where,
       sheet: index,
@@ -387,13 +419,13 @@ function readRows(
         // A line for a service with no price at all still says the client has it.
         ...(at('service') && fees.length === 0 ? [at('service')] : []),
       ],
-      fees: discounted(agreeing(read), at('discount'), {
+      fees: discounted(agreeing(read), priceAt(column.get('discount')), {
         share: shareOff,
         net,
-        others: others.flatMap((i) => parseMoney(cells[i] ?? '') ?? []),
+        others: others.flatMap((i) => parseMoney(priceAt(i)) ?? []),
       }),
-      invoiced: parseMoney(at('invoiced')),
-      collected: parseMoney(at('collected')),
+      invoiced: sum('invoiced'),
+      collected: sum('collected'),
       perService,
       saysPackage: column.has('package'),
     });
@@ -490,6 +522,11 @@ function agreeing(fees: RowFee[]): RowFee[] {
       const y = year(f);
       return y !== null && base !== null && Math.abs(y - base) <= Math.max(100, base * 0.005);
     });
+    // An amount in other money beside it could not be set against it, so the person is told.
+    const apart = own.flatMap((f) =>
+      f.term.pence === null ? f.doubts.filter((d) => d.why === 'other-money') : [],
+    );
+    first.doubts.push(...apart);
     if (agree) out.push(first);
     else
       out.push({

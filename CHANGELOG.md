@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0]
+
 ### Added
 
 - Say who your work is for, and what it is, in Mirror's panel while you work. Where a page does not show the
@@ -33,6 +35,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   joined to it.
 - A check-in the browser held back no longer loses the minutes around it. Up to three minutes between two
   check-ins now count, where it was a minute and a half. Time already measured is not changed.
+- Prices in dollars, euros or other money are no longer read as pounds when you bring in clients. They are shown as
+  not in pounds, for you to enter, whether the currency is in the cell, its Excel format or the column's heading.
+  Fees already brought in are not changed, so check any that came from a list in another currency.
+- A new hourly target applies from the month shown. Earlier months keep the one they were counted against, where
+  changing it used to change their count of clients below target too.
+- The chat answers questions about the target: what it is, which clients are below it and how to change it.
+- The chat no longer takes an amount in dollars or euros for pounds in a "what if". It asks for it in pounds.
 
 ## [1.2.0] - 2026-12-28
 

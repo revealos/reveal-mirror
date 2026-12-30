@@ -99,6 +99,8 @@ export type Operation =
   | { op: 'no-fees' }
   /** Time that has no client yet. */
   | { op: 'unplaced' }
+  /** The target for an hour, and the clients below it or how one compares with it. */
+  | { op: 'target'; where: Selection; period: Period }
   /**
    * The fee that would cover the labour, or leave a margin of `target` (0.5 for 50%). `gap` asks
    * how much more that is than the fee now.
@@ -114,7 +116,7 @@ export type Operation =
   /** "Costing the most" can mean the most labour or the least left. */
   | { op: 'which-cost' }
   /** A period other than the ones shown, or something Mirror does not hold. */
-  | { op: 'not-here'; about: 'period' | 'data' | 'average' }
+  | { op: 'not-here'; about: 'period' | 'data' | 'average' | 'currency' }
   | { op: 'unclear'; two?: true };
 
 export interface Months {
@@ -173,12 +175,20 @@ const OPERATIONS = new Set<Operation['op']>([
   'needs',
   'no-fees',
   'unplaced',
+  'target',
   'refuse',
   'which',
   'no-client',
   'not-here',
   'unclear',
 ]);
+
+/**
+ * Kinds the learnt readers were never shown an example of, so neither can say that a question is or
+ * is not one. The rules alone tell, and nothing else changes what they made of it.
+ */
+export const byRulesAlone = (o: Operation): boolean =>
+  o.op === 'target' || (o.op === 'not-here' && o.about === 'currency');
 
 /**
  * Checks an operation from outside this file, such as one a model chose, against the month. Null
@@ -259,6 +269,8 @@ export function checkOperation(raw: unknown, month: ProfitMonth): Operation | nu
       return { op: 'no-fees' };
     case 'unplaced':
       return { op: 'unplaced' };
+    case 'target':
+      return { op: 'target', where, period };
     case 'refuse': {
       const about = ['person', 'conduct', 'misstate', 'action', 'advice'].find(
         (a) => a === o.about,
@@ -487,11 +499,13 @@ function workOut(operation: Operation, months: Months): Answer {
       };
     case 'not-here':
       return unknown(
-        operation.about === 'average'
-          ? 'Mirror adds figures up here and doesn’t average them, except fees for each hour.'
-          : operation.about === 'period'
-            ? `These figures are for ${month.title}. For another month, choose it above. Mirror gives a month at a time here, and can’t say what comes next.`
-            : 'Mirror doesn’t hold that. It has the time on work, what that time costs and the fees you have given. It has no invoices, payments or charge-out rates.',
+        operation.about === 'currency'
+          ? 'Mirror works in pounds and doesn’t change other money into them. Say the amount in pounds.'
+          : operation.about === 'average'
+            ? 'Mirror adds figures up here and doesn’t average them, except fees for each hour.'
+            : operation.about === 'period'
+              ? `These figures are for ${month.title}. For another month, choose it above. Mirror gives a month at a time here, and can’t say what comes next.`
+              : 'Mirror doesn’t hold that. It has the time on work, what that time costs and the fees you have given. It has no invoices, payments or charge-out rates.',
         { slice: null, next: STARTERS },
       );
     case 'no-client':
@@ -523,6 +537,101 @@ function workOut(operation: Operation, months: Months): Answer {
             : `${hoursText(ms)} ${ms === 3_600_000 ? 'has' : 'have'} no client yet, and ${ms === 3_600_000 ? 'is' : 'are'} in no client’s figures.`,
         slice: null,
         next: STARTERS,
+      };
+    }
+    case 'target': {
+      const { period } = operation;
+      const m = dataFor(months, period);
+      if (period !== 'now' && !hasTime(m))
+        return unknown(noMonth(month, period), { slice: null, next: STARTERS });
+      const shown = m ?? month;
+      const blocked = withheld(shown, where, 'client');
+      if (blocked) return refused(blocked);
+      const target = shown.targetPence;
+      // A month that is over had its own target, which may not be the one in force now.
+      const going = period === 'now' && shown.partial;
+      const set = `${going ? 'Your target is' : `In ${shown.title} the target was`} ${money(target)} for each hour.`;
+      const rows = shownRows(shown, null, 'client', where, 'rate').filter((r) => r.key !== null);
+      const known = rows.flatMap(({ value, ...r }) => (value === null ? [] : [{ ...r, value }]));
+      const slice: ExploreState = {
+        ...START,
+        scope: month.scope,
+        view: 'client',
+        measure: 'rate',
+        where,
+      };
+      const days = shown.partial
+        ? `The period is ${shown.range}, with fees counted for those days.`
+        : null;
+      const [one] = known;
+      if (where.client !== undefined) {
+        if (rows.length === 0)
+          return unknown(`Mirror has nothing for ${phraseFor(shown, where)} in ${shown.title}.`, {
+            support: [set],
+            slice,
+          });
+        if (!one)
+          return { ...incomplete(figuresIn(shown, where) as Figures, 'rate', shown), slice };
+        const gap = one.value - target;
+        return {
+          ...base,
+          kind: 'answer',
+          lead: `${subject()} ${going ? 'brings' : 'brought'} in ${money(one.value)} for each hour, ${
+            gap === 0
+              ? 'which is the target'
+              : `${money(Math.abs(gap))} ${gap < 0 ? 'below' : 'above'} the ${money(target)} target`
+          }.`,
+          support:
+            gap < 0
+              ? [
+                  `At the target, ${hoursText(one.figures.ms)} would take a fee of ${money((target * one.figures.ms) / 3_600_000)}${shown.partial ? ' for those days' : ''}.`,
+                ]
+              : [],
+          scope: scopeText(shown, where),
+          caution: days,
+          next: ['Which clients are below target?', 'How sure are you?'],
+          slice,
+        };
+      }
+      const below = known.filter((r) => r.value < target);
+      const without = rows.length - known.length;
+      const verb = (n: number) => (going ? (n === 1 ? 'is' : 'are') : n === 1 ? 'was' : 'were');
+      // Only as much of an earlier month as has passed of this one.
+      const part = !going && shown.partial ? `, counting only ${shown.range}` : '';
+      return {
+        ...base,
+        kind: known.length === 0 ? 'unknown' : 'answer',
+        lead: `${set} ${
+          known.length === 0
+            ? 'No client has both a fee and enough time to compare with it.'
+            : below.length === 0
+              ? `No client ${verb(1)} below it${part}.`
+              : `${below.length} of ${plural(known.length, 'client')} ${verb(below.length)} below it${part}.`
+        }`,
+        support: [
+          ...(below.length > 0
+            ? [
+                `${below
+                  .slice(0, 5)
+                  .map((r) => `${r.name} (${money(r.value)})`)
+                  .join(', ')}${below.length > 5 ? ` and ${below.length - 5} more` : ''}.`,
+              ]
+            : []),
+          ...(without > 0 && known.length > 0
+            ? [
+                `${plural(without, 'client is', 'clients are')} not counted, without a fee or enough time.`,
+              ]
+            : []),
+          ...(period === 'now'
+            ? ['To change the target, press change under Below target, at the top of the page.']
+            : []),
+        ],
+        scope: scopeText(shown, where),
+        caution: known.length === 0 ? null : days,
+        next: [...(without > 0 ? ['Which clients have no fee?'] : []), ...STARTERS].slice(0, 3),
+        slice,
+        // "It" and "they" are not the first of several.
+        ...(below.length === 1 && below[0] ? { focus: below[0].where } : {}),
       };
     }
     case 'pairs': {

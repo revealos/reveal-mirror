@@ -1,6 +1,6 @@
 import type { Selection } from '@mirror/core';
 import type { Advise } from './advice.ts';
-import { answer, type Context, type Months, type Operation } from './ask.ts';
+import { answer, byRulesAlone, type Context, type Months, type Operation } from './ask.ts';
 import {
   type Asked,
   adviceText,
@@ -358,6 +358,7 @@ function onlyRules({ question, context, months, now }: Asking, today: Today): bo
     o.op === 'which' ||
     (o.op === 'unclear' && o.two === true) ||
     namesNobody(o) ||
+    byRulesAlone(o) ||
     ('where' in o && o.where.except !== undefined)
   );
 }

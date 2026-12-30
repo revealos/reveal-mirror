@@ -1,7 +1,7 @@
 import type { Selection } from '@mirror/core';
 import { activityLabel } from './activities.ts';
 import { type Advise, notForAdvice } from './advice.ts';
-import type { Against, Context, Operation, Period } from './ask.ts';
+import { type Against, byRulesAlone, type Context, type Operation, type Period } from './ask.ts';
 import { hoursText, type Measure, money, phraseFor } from './explore.ts';
 import { knownIn, literal, measureIn, periodIn, TRIED, tidy } from './interpret.ts';
 import { strangeWord } from './ordinary-words.ts';
@@ -236,6 +236,12 @@ export function questionFor(o: Operation, month: ProfitMonth): string | null {
       return 'Which clients have no fee?';
     case 'unplaced':
       return 'How much time has no client?';
+    case 'target': {
+      const then = o.period === 'now' ? '' : o.period === 'before' ? ' last month' : ' last year';
+      return every
+        ? `Which clients ${then ? 'were' : 'are'} below target${then}?`
+        : `${then ? 'Was' : 'Is'} ${what} below target${then}?`;
+    }
     default:
       return null;
   }
@@ -348,6 +354,7 @@ export function adviceMeant(
 ): Advise | null {
   if (!ready || wholeAsk(question, context, month, now)) return null;
   if (used.op === 'which' || used.op === 'which-cost' || namesNobody(used)) return null;
+  if (byRulesAlone(used)) return null;
   if (used.op === 'unclear' && used.two) return null;
   const { slots, groups } = looked(question, context, month, now);
   // A question about one of the team is not one about the clients.
@@ -529,7 +536,7 @@ export function choicesFor(
   if (used.op === 'which' || used.op === 'which-cost' || (used.op === 'unclear' && used.two))
     return null;
   if ('where' in used && used.where.except) return null;
-  if (namesNobody(used)) return null;
+  if (namesNobody(used) || byRulesAlone(used)) return null;
   const { slots, groups } = looked(question, context, month, now);
   if (ofWhole(used, slots.text)) return null;
   const kinds = guess(groups, ready).op ?? [];

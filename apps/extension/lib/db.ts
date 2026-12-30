@@ -6,6 +6,7 @@ import {
   datedValue,
   type Fact,
   type FeePart,
+  inForce,
   isTimeZone,
   type JobState,
   linkedTo,
@@ -531,14 +532,40 @@ export async function unplace(db: MirrorDB, keys: readonly number[]): Promise<vo
 
 export const DEFAULT_TARGET_PENCE = 6000;
 
-/** The hourly rate below which a client is counted as below target, in pence. */
-export async function targetPence(db: MirrorDB): Promise<number> {
-  const value = await db.get('meta', 'targetPence');
-  return typeof value === 'number' && value > 0 ? value : DEFAULT_TARGET_PENCE;
+/** A target and the month it applies from. */
+interface TargetChange {
+  from: MonthKey;
+  pence: number;
+  ts: number;
 }
 
-export async function setTargetPence(db: MirrorDB, pence: number): Promise<void> {
-  await db.put('meta', Math.round(pence), 'targetPence');
+/**
+ * The hourly rate below which a client is counted as below target in `month`, in pence. Until its
+ * first change it is the one kept before Mirror noted when it changes or, without that, the default.
+ */
+export async function targetPence(db: MirrorDB, month: MonthKey): Promise<number> {
+  const changes = (await db.get('meta', 'targets')) as TargetChange[] | undefined;
+  const first = await db.get('meta', 'targetPence');
+  return (
+    inForce(changes ?? [], month)?.pence ??
+    (typeof first === 'number' && first > 0 ? first : DEFAULT_TARGET_PENCE)
+  );
+}
+
+/**
+ * Sets the target from `month` on. Earlier months keep the one they were counted against. Giving the
+ * one already in force keeps nothing, so a change made later to an earlier month still carries on.
+ */
+export async function setTargetPence(db: MirrorDB, pence: number, month: MonthKey): Promise<void> {
+  if (Math.round(pence) === (await targetPence(db, month))) return;
+  const tx = db.transaction('meta', 'readwrite');
+  const changes = ((await tx.store.get('targets')) as TargetChange[] | undefined) ?? [];
+  const kept = changes.filter((c) => c.from !== month);
+  await tx.store.put(
+    [...kept, { from: month, pence: Math.round(pence), ts: Date.now() }],
+    'targets',
+  );
+  await tx.done;
 }
 
 /**

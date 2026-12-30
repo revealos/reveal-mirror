@@ -249,7 +249,29 @@ describe('asking Mirror to do something', () => {
     ["set Client A's fee to £250 and a budget of 5 hours a month", /How many hours/],
     ["remove the £50 discount from Client A's fee", /did not follow/],
     ["set Sarah's hourly rate to £35", /one cost/],
-    ['set target hourly rate to £80', /one cost/],
+    ['set target hourly rate to £80', /change under Below target/],
+    ['change my target to £80 an hour', /change under Below target/],
+    ['raise the hourly target by £10', /change under Below target/],
+    ['set targets', /change under Below target/],
+    ['change our targets to £80', /change under Below target/],
+    ['set the monthly target to £80', /change under Below target/],
+    ['set a £80 target', /change under Below target/],
+    ['make £80 the target', /change under Below target/],
+    ['set the hourly rate target to £80', /change under Below target/],
+    ['edit the target', /change under Below target/],
+    ['get rid of the target', /change under Below target/],
+    ['update our target amount to £90', /change under Below target/],
+    ['set target fee per hour to £90', /change under Below target/],
+    ['set my target to £80 so we make more profit', /change under Below target/],
+    ['set our target hourly fee to £90', /change under Below target/],
+    ['make the target higher', /change under Below target/],
+    ['raise the target slightly', /change under Below target/],
+    ["set this month's target to £80", /change under Below target/],
+    ['set the target margin to 40%', /The one target Mirror has/],
+    ['set the sales target to £900', /The one target Mirror has/],
+    ["set Target Furniture's fee to £500", /no client called/],
+    ["set Client A's fee to $500", /did not follow|How much|pounds/],
+    ["set Client A's fee to €500", /did not follow|How much|pounds/],
     ['rename Client A to Client B', /already called/],
     ['remind me to chase Client A a week before 31 January', /Which day/],
     ['remind me to check fees every Friday', /Which day/],
@@ -459,6 +481,29 @@ describe('asking Mirror to do something', () => {
       : null;
     const got = await askedToDo(db, q, { ...on(a), operation }, month, NOW, ZONE, before);
     expect(got).toMatchObject({ say: expect.stringMatching(say) });
+  });
+
+  it('takes "it" for the target after a question about the target, and not for a client’s fee', async () => {
+    const after = (q: string, client?: string) => {
+      const where = client ? { client } : {};
+      const operation = { op: 'target', where, period: 'now' } as const;
+      return askedToDo(db, q, { ...NO_CONTEXT, where, operation }, month, NOW, ZONE, 'targets?');
+    };
+    for (const q of ['change it to £80', 'set it to £100', 'raise it by £5', 'change it'])
+      expect(await after(q), q).toMatchObject({ say: expect.stringContaining('Below target') });
+    for (const q of [
+      'add 2 hrs to them',
+      'add 30 min to that client',
+      'set them a limit of 10h a month',
+    ])
+      expect(JSON.stringify(await after(q)), q).not.toContain('Below target');
+    for (const q of [
+      'set Client A’s fee to £500 to hit our revenue target',
+      'add 2 hours to Client A for growth targets',
+    ])
+      expect(JSON.stringify(await after(q)), q).not.toContain('one target');
+    // One client was asked about since, so their fee is meant.
+    expect(await after('raise it to £600 a month', a)).toMatchObject({ proposal: {} });
   });
 
   it.each<[string, RegExp]>([

@@ -1,5 +1,5 @@
 import type { Activity, Dimension, Selection } from '@mirror/core';
-import type { Against, Context, Operation, Period } from './ask.ts';
+import { type Against, byRulesAlone, type Context, type Operation, type Period } from './ask.ts';
 import type { Measure } from './explore.ts';
 import {
   ACTIVITY_WORDS,
@@ -471,6 +471,8 @@ function allowed(own: Operation, reading: Reading, slots: Slots, last: Operation
   if (own.op === 'figure' && reading.op === 'person' && /\bevery(one|body)$/.test(text))
     return false;
   // Whoever is asked about in the team, the figures of the clients are no answer to it.
+  // Whose clients are below target is about staff, and the readers were never shown a target.
+  if (own.op === 'refuse' && own.about === 'person' && /\btargets?\b/.test(text)) return false;
   if (own.op === 'refuse' && own.about === 'person')
     if (COLLEAGUES.test(text) || ofStaff(text) || /\b(let go|fired?|hired?)\b/.test(text))
       return false;
@@ -505,6 +507,8 @@ function allowed(own: Operation, reading: Reading, slots: Slots, last: Operation
   // Why a client is slow to reply is not something the time can show.
   if (own.op === 'not-here' && own.about === 'data' && ['why', 'rank'].includes(reading.op))
     return false;
+  // A target Mirror does not have, such as one for sales or for one service.
+  if (own.op === 'not-here' && /\btargets?\b/.test(text)) return false;
   // The margin of the whole practice is its average margin, which the rules had already read.
   if (own.op === 'figure' && own.measure === 'margin' && reading.op === 'average')
     return /\b(like (us|ours)|others?|similar|industry)\b/.test(text);
@@ -530,7 +534,7 @@ export function readTwice(
   if (stranger) return { op: 'no-client', text: stranger };
   // Two questions at once, or a name that could be either of two clients: Mirror asks.
   if ((own.op === 'unclear' && own.two) || own.op === 'which') return own;
-  if (ofWhole(own, slots.text)) return own;
+  if (ofWhole(own, slots.text) || byRulesAlone(own)) return own;
   const all = guess(groups, ready);
   const top = (field: string) => all[field]?.[0] as Guess;
   const kind = top('op');

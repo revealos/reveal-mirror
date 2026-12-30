@@ -35,6 +35,8 @@ export type Doubt =
   | { why: 'status-text'; text: string }
   /** A price that could not be read. */
   | { why: 'price-text'; text: string }
+  /** A price that is not in pounds. */
+  | { why: 'other-money'; text: string }
   /** The price says one period and another column a different one. */
   | { why: 'two-periods'; text: string }
   /** A quantity beside a price that nothing says is for each. */
@@ -81,6 +83,7 @@ export interface Issue {
     | 'same-client'
     | 'not-joined'
     | 'zero-fee'
+    | 'other-money'
     | 'bad-company'
     | 'bad-day'
     | 'list-moved'

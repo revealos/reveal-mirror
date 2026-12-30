@@ -142,7 +142,9 @@ function OneSheet({
                           <span className="hint">
                             {unread.get(i) === 'unread'
                               ? 'Not used, because most of it could not be read. Set it if it matters.'
-                              : 'Not used, though it may be a fee. Set it if it is charged now.'}
+                              : unread.get(i) === 'other-money'
+                                ? 'Not used, because it is not in pounds.'
+                                : 'Not used, though it may be a fee. Set it if it is charged now.'}
                           </span>
                         )}
                       </td>
