@@ -269,11 +269,34 @@ try {
   await page.click('[aria-label="Next month"]');
   await page.waitForFunction((t) => document.querySelector('h1')?.textContent === t, {}, title);
 
+  step('a new target leaves the month before as it was');
+  const target = '.kpi:nth-child(3)';
+  const was = await text(target);
+  assert.match(was, /Under £60 an hour/);
+  await page.click(`${target} .link`);
+  await page.waitForSelector(`${target} input`);
+  await page.screenshot({ path: join(artifacts, 'target.png') });
+  await page.keyboard.type('500');
+  await page.keyboard.press('Enter');
+  const under = (words) =>
+    page.waitForFunction(
+      (at, w) => document.querySelector(at)?.textContent?.includes(w),
+      {},
+      target,
+      words,
+    );
+  await under('Under £500 an hour');
+  assert.notEqual((await text(target)).split('Under')[0], was.split('Under')[0]);
+  await page.click('[aria-label="Previous month"]');
+  await under('Under £60 an hour');
+  await page.click('[aria-label="Next month"]');
+  await under('Under £500 an hour');
+
   step('importing fees from a spreadsheet');
   const sheet = join(artifacts, 'fees.csv');
   writeFileSync(
     sheet,
-    'Client,Monthly fee\r\nClient 001,"£1,300.00"\r\nharbour bakery ltd,450\r\nNot in Mirror Ltd,120\r\n',
+    'Client,Monthly fee\r\nClient 001,"£1,300.00"\r\nharbour bakery ltd,450\r\nNot in Mirror Ltd,120\r\nOverseas Ltd,$900\r\n',
   );
   const choose = async (words) => {
     const found = await page.waitForFunction(
@@ -295,7 +318,11 @@ try {
   // Both clients Mirror knows have a fee already, which stays unless the owner says otherwise.
   await choose('Use the new fee for all 2 that differ');
   await page.screenshot({ path: join(artifacts, 'fee-import.png'), fullPage: false });
-  await choose('Confirm 3 clients and 3 fees');
+  // Only pounds are counted: the one in dollars comes in without a fee, and says why.
+  await page.evaluate(() => document.querySelector('.people')?.scrollIntoView());
+  await page.screenshot({ path: join(artifacts, 'other-money.png'), fullPage: true });
+  assert.match(await text('.people'), /“\$900” is not in pounds/);
+  await choose('Confirm 4 clients and 3 fees');
   await page.waitForFunction(
     () => document.querySelector('h1')?.textContent === 'Your clients are in',
   );

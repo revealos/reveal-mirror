@@ -149,7 +149,7 @@ export function doubtWords(d: Doubt): string {
     case 'price-text':
       return `“${d.text}” is not an amount.`;
     case 'other-money':
-      return `“${d.text}” is not in pounds, so it is not used. Enter the fee in pounds.`;
+      return `“${d.text}” is not in pounds, so it is not used. Add the fee in pounds on the dashboard.`;
     case 'frequency-text':
       return `“${d.text}” is not a period Mirror knows.`;
     case 'not-read':

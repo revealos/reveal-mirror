@@ -239,7 +239,7 @@ function KpiStrip({
                   onKeyDown={target.onKeyDown}
                   onBlur={target.commit}
                 />{' '}
-                an hour from {report.title}
+                an hour from {report.title.split(' ')[0]}
               </label>
             ) : (
               <>
