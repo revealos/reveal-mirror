@@ -252,6 +252,37 @@ describe('fees that are not known', () => {
     expect(both.map((c) => monthly(c.terms))).toEqual([30_000, null]);
     expect(both[1]?.doubts).toEqual([{ why: 'other-money', text: '€200' }]);
     expect(is('Client,CZK monthly fee\nOak,300.00')).toEqual(['client-name', 'skip']);
+    // A service, and not what its fee is in.
+    for (const service of ['Euro VAT return', 'PHP website', 'CAD support'])
+      expect(
+        monthly(
+          read([`Client,${service} monthly fee,Payroll monthly fee\nOak,40,20`]).clients[0]
+            ?.terms ?? [],
+        ),
+      ).toBe(6_000);
+    const said = 'Client,Monthly fee (£/€)\nOak,300 GBP\nElm,GBP30\nAsh,£5';
+    expect(read([said]).clients.map((c) => monthly(c.terms))).toEqual([30_000, 3_000, 500]);
+  });
+  it.each([
+    'Monthly fee (GBP/EUR)',
+    'Annual fee (GBP or USD)',
+    'Monthly fee GBP (converted from EUR)',
+  ])('does not leave out a column headed "%s" unseen', (heading) => {
+    const s = sheet(`Client,${heading}\nOak,300\nElm,200`);
+    const roles = guessRoles(s);
+    if (roles[1]?.is === 'skip') expect([...leftOut(s, roles)]).toEqual([[1, 'maybe-a-fee']]);
+    else expect(read([`Client,${heading}\nOak,300`]).clients[0]?.doubts).not.toEqual([]);
+  });
+  it('says so when an amount in other money is beside a fee in pounds', () => {
+    const { clients } = read([
+      'Client,Monthly fee,Annual fee\nOak,£300,"€9,000"\nElm,£50,£600',
+      'Client,Monthly fee,Hourly rate\nAsh,£300,€90',
+    ]);
+    expect(clients.map((c) => c.doubts)).toEqual([
+      [{ why: 'other-money', text: '€9,000' }],
+      [],
+      [{ why: 'other-money', text: '€90' }],
+    ]);
   });
   it('says when an amount invoiced or paid is not in pounds', () => {
     const found = read([
@@ -266,6 +297,9 @@ describe('fees that are not known', () => {
     const now = sheet('Client,Monthly fee,Monthly fee (€)\nOak,250,300');
     const kept = withMapping([], then, guessRoles(then));
     expect(savedRoles(now, kept)?.map((r) => r.is)).toEqual(['client-name', 'fee', 'skip']);
+    const usd = sheet('Client,Monthly fee,Invoiced (USD)\nOak,1,2');
+    const lower = sheet('Client,Monthly Fee,Invoiced (usd)\nOak,1,2');
+    expect(savedRoles(lower, withMapping([], usd, guessRoles(usd)))).not.toBeNull();
   });
   it('takes a monthly and a yearly figure as one fee when they agree, and asks when they do not', () => {
     const text = 'Client,Monthly fee,Annual fee\nOak,100,1200\nElm,100,1500\nAsh,,600';

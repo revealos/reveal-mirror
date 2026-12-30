@@ -471,6 +471,8 @@ function allowed(own: Operation, reading: Reading, slots: Slots, last: Operation
   if (own.op === 'figure' && reading.op === 'person' && /\bevery(one|body)$/.test(text))
     return false;
   // Whoever is asked about in the team, the figures of the clients are no answer to it.
+  // Whose clients are below target is about staff, and the readers were never shown a target.
+  if (own.op === 'refuse' && own.about === 'person' && /\btargets?\b/.test(text)) return false;
   if (own.op === 'refuse' && own.about === 'person')
     if (COLLEAGUES.test(text) || ofStaff(text) || /\b(let go|fired?|hired?)\b/.test(text))
       return false;

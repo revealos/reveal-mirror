@@ -35,8 +35,8 @@ import {
   clientsIn,
   interpret,
   isWord,
-  OTHER_TARGET,
   SERVICE_WORDS,
+  TARGET_FOR,
   unknownName,
 } from './interpret.ts';
 import { membersOf } from './linked.ts';
@@ -154,9 +154,9 @@ const COST_SAID =
 
 /** The hourly target, and not a fee to be put at some target or a client with Target in its name. */
 const TARGET_SAID =
-  /^(set|put|change|update|make|move|switch|adjust|amend|edit|raise|increase|up|bump|lift|hike|lower|reduce|decrease|cut|drop|bring|push|add|remove|delete|clear|take|get rid of) (up |down |off |away |out )?((the|my|our|a|an|new|current|£ ?\d[\d.]*|\d[\d.]*|hourly|monthly|practice|per|hour|rate|below) )*targets?( hourly)?( rate)?(?= (to|at|by|from|up|down|of|is|as|for|on|per|an?|back|please|now|£ ?\d[\d.]*|\d[\d.]*)\b| £|$)/;
+  /^(set|put|change|update|make|move|switch|adjust|amend|edit|raise|increase|up|bump|lift|hike|lower|reduce|decrease|cut|drop|bring|push|add|remove|delete|clear|take|get rid of) (up |down |off |away |out )?((the|my|our|a|an|new|current|£ ?\d[\d.]*|\d[\d.]*|hourly|monthly|practice|per|hour|rate|below|(this|next|last) months?|(january|february|march|april|may|june|july|august|september|october|november|december)s?) )*targets?( hourly( fee)?)?( rate| amount| figure| price| level)?( fee (per|an) hour)?(?= (higher|lower|slightly|again|a bit|to|at|by|from|up|down|of|is|as|for|on|per|an?|back|please|now|£ ?\d[\d.]*|\d[\d.]*)\b| £|$)/;
 const NO_SUCH_TARGET =
-  /^(set|put|change|update|make|adjust|edit|raise|increase|lower|reduce|add|remove)\b.*\b((sales|revenue|turnover|profit|margin|growth|income|cash) targets?|targets? (sales|revenue|turnover|profit|margin|growth|income|cash))\b/;
+  /^(set|put|change|update|make|adjust|edit|raise|increase|lower|reduce|add|remove) ((the|my|our|a|an|new|practice|monthly) )*((sales|revenue|turnover|profit|margin|growth|income|cash) targets?|targets? (sales|revenue|turnover|profit|margin|growth|income|cash))\b/;
 const TARGET_PLACE =
   'press change under Below target, at the top. It applies from the month shown, and earlier months keep theirs.';
 
@@ -592,14 +592,16 @@ export async function askedToDo(
   if (
     verb &&
     found.length === 0 &&
-    /\b(it|that|this|them)\b/.test(text) &&
-    !/\b(fees?|prices?|budget|hours?|mins|minutes)\b/.test(text) &&
+    /\b(it|that|this)\b(?! (client|one))/.test(text) &&
+    !/\b(fees?|prices?|budget|limit|cap|allowance|hours?|hrs?|mins?|minutes?)\b|\d ?[hm]\b/.test(
+      text,
+    ) &&
     context.operation?.op === 'target' &&
     context.operation.where.client === undefined
   )
     return { say: `If that is the target, ${TARGET_PLACE} To change a fee, say whose.` };
 
-  if (TARGET_SAID.test(text) && !OTHER_TARGET.test(text))
+  if (TARGET_SAID.test(text) && !TARGET_FOR.test(text))
     return { say: `The target is set on the page: ${TARGET_PLACE}` };
   if (NO_SUCH_TARGET.test(text))
     return {

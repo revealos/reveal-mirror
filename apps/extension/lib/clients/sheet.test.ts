@@ -141,18 +141,31 @@ describe('Excel workbooks and zips', () => {
     });
   });
   it('keeps the currency a cell is shown in, which Excel holds apart from the number', async () => {
-    const formats = [
-      '[$€-2] #,##0.00',
-      '&quot;$&quot;#,##0',
-      '[$USD] #,##0',
-      '[$£-809]#,##0.00',
-      '[$-809]dd/mm/yyyy',
-      '[Red]\\$#,##0',
-      '[$kr-41D]\\ #,##0',
-      '[$EUR]General',
-      '[$SAR]\\ #,##0',
-      '[$GBP] #,##0',
+    const cases: [format: string, shown: string][] = [
+      ['[$€-2] #,##0.00', '€500'],
+      ['&quot;$&quot;#,##0', '$500'],
+      ['[$USD] #,##0', 'USD500'],
+      ['[$£-809]#,##0.00', '500'],
+      ['[$-809]dd/mm/yyyy', '1901-05-14'],
+      ['[Red]\\$#,##0', '$500'],
+      ['[$kr-41D]\\ #,##0', 'kr500'],
+      ['[$EUR]General', 'EUR500'],
+      ['[$SAR]\\ #,##0', '¤500'],
+      ['[$GBP] #,##0', '500'],
+      ['[$£]#,##0.00[$ pcm]', '500'],
+      ['[$£/month]#,##0', '500'],
+      ['[$GBP £]#,##0.00', '500'],
+      ['[$Sterling] #,##0', '500'],
+      ['0[$ payslips]', '500'],
+      ['_-* #,##0.00\\ _€_-;\\-* #,##0.00\\ _€_-', '500'],
+      ['_-[$£-809]* #,##0.00_-;_-@_-', '500'],
+      ['&quot;R&quot;\\ #,##0.00', '¤500'],
+      ['&quot;Fr.&quot;\\ #,##0.00', '¤500'],
+      ['&quot;MUR&quot; #,##0', '¤500'],
+      ['&quot;IR£&quot; #,##0', '¤500'],
+      ['#,##0 &quot;VAT&quot;', '500'],
     ];
+    const formats = cases.map(([format]) => format);
     const book = zip({
       'xl/workbook.xml': '<workbook><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>',
       'xl/_rels/workbook.xml.rels':
@@ -163,25 +176,14 @@ describe('Excel workbooks and zips', () => {
         .map((_, i) => `<xf numFmtId="${164 + i}"/>`)
         .join('')}</cellXfs></styleSheet>`,
       'xl/worksheets/sheet1.xml': `<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Fee</v></c></row>${[
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        '',
+        ...formats,
       ]
-        .map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" s="${s}"><v>500</v></c></row>`)
+        .map((_, i) => `<row r="${i + 2}"><c r="A${i + 2}" s="${i}"><v>500</v></c></row>`)
         .join('')}</sheetData></worksheet>`,
     });
     const [sheet] = await readSheets('a.xlsx', book);
-    expect(sheet?.rows.flat()).toEqual([
-      '500',
-      '€500',
-      '$500',
-      'USD500',
-      '500',
-      '1901-05-14',
-      '$500',
-      'kr500',
-      'EUR500',
-      '¤500',
-      '500',
-    ]);
+    expect(sheet?.rows.flat()).toEqual(['500', ...cases.map(([, shown]) => shown)]);
   });
   it('reads every sheet in a zip', async () => {
     const sheets = await readSheets(

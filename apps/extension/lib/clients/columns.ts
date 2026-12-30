@@ -1,6 +1,6 @@
 import { companyNumber, type Frequency } from '@mirror/core';
 import { guessService } from './services.ts';
-import { otherMoney, parseDay, parseMoney, type Sheet } from './sheet.ts';
+import { headedIn, inPounds, otherMoney, parseDay, parseMoney, type Sheet } from './sheet.ts';
 
 /**
  * What each column of a sheet holds. Mirror works out what it can from the headings and a look at
@@ -256,6 +256,11 @@ export function leftOut(
       return;
     }
     if (NOT_THE_FEE.test(h)) return;
+    // Headed in pounds and in other money, so what its numbers are is for the person to say.
+    if (money && headedIn(header) !== null) {
+      out.set(i, 'maybe-a-fee');
+      return;
+    }
     const day = HEADINGS.some(([is, r]) => (is === 'to' || is === 'from') && r.test(h));
     if (
       (beforeMoney(h) !== null && !money) ||
@@ -284,8 +289,7 @@ export function leftOut(
  * pound signs, or whose heading names pounds as well, is read cell by cell.
  */
 const inOtherMoney = (header: string, values: readonly string[]) =>
-  otherMoney(header) !== null && !IN_POUNDS.test(header) && !values.some((v) => IN_POUNDS.test(v));
-const IN_POUNDS = /£|\bGBP\b|\bsterling\b/i;
+  headedIn(header) !== null && !inPounds(header) && !values.some(inPounds);
 
 /** Works out what each column is. Anything doubtful is left out, for the person to set. */
 export function guessRoles(sheet: Sheet): Role[] {
@@ -440,7 +444,7 @@ export interface SavedMapping {
 const names = (header: readonly string[]) => {
   const seen = new Map<string, number>();
   return header.map((h) => {
-    const k = `${key(h)}${otherMoney(h) ?? ''}`;
+    const k = `${key(h)}${headedIn(h)?.toLowerCase() ?? ''}`;
     const n = (seen.get(k) ?? 0) + 1;
     seen.set(k, n);
     return `${k}#${n}`;

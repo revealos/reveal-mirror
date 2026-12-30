@@ -24,7 +24,15 @@ import {
   serviceOfHeading,
 } from './columns.ts';
 import type { ClientState, Doubt, Found, FoundClient, Issue, SourceId } from './found.ts';
-import { otherMoney, parseDay, parseMoney, parsePrice, readCharged } from './sheet.ts';
+import {
+  headedIn,
+  inPounds,
+  otherMoney,
+  parseDay,
+  parseMoney,
+  parsePrice,
+  readCharged,
+} from './sheet.ts';
 
 export interface ReadOptions {
   source: SourceId;
@@ -276,8 +284,8 @@ function readRows(
     /** An amount as written, with the money its heading says it is in: 500 under "Fee ($)" is $500. */
     const priceAt = (i: number | undefined) => {
       const written = (cells[i ?? -1] ?? '').trim();
-      const other = otherMoney(sheet.header[i ?? -1] ?? '');
-      return other && /^\d/.test(written) ? `${other} ${written}` : written;
+      const other = headedIn(sheet.header[i ?? -1] ?? '');
+      return other && /^\d/.test(written) && !inPounds(written) ? `${other} ${written}` : written;
     };
 
     const day = (is: 'from' | 'to') => {
@@ -514,6 +522,11 @@ function agreeing(fees: RowFee[]): RowFee[] {
       const y = year(f);
       return y !== null && base !== null && Math.abs(y - base) <= Math.max(100, base * 0.005);
     });
+    // An amount in other money beside it could not be set against it, so the person is told.
+    const apart = own.flatMap((f) =>
+      f.term.pence === null ? f.doubts.filter((d) => d.why === 'other-money') : [],
+    );
+    first.doubts.push(...apart);
     if (agree) out.push(first);
     else
       out.push({

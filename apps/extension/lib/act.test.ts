@@ -260,6 +260,13 @@ describe('asking Mirror to do something', () => {
     ['set the hourly rate target to £80', /change under Below target/],
     ['edit the target', /change under Below target/],
     ['get rid of the target', /change under Below target/],
+    ['update our target amount to £90', /change under Below target/],
+    ['set target fee per hour to £90', /change under Below target/],
+    ['set my target to £80 so we make more profit', /change under Below target/],
+    ['set our target hourly fee to £90', /change under Below target/],
+    ['make the target higher', /change under Below target/],
+    ['raise the target slightly', /change under Below target/],
+    ["set this month's target to £80", /change under Below target/],
     ['set the target margin to 40%', /The one target Mirror has/],
     ['set the sales target to £900', /The one target Mirror has/],
     ["set Target Furniture's fee to £500", /no client called/],
@@ -484,6 +491,17 @@ describe('asking Mirror to do something', () => {
     };
     for (const q of ['change it to £80', 'set it to £100', 'raise it by £5', 'change it'])
       expect(await after(q), q).toMatchObject({ say: expect.stringContaining('Below target') });
+    for (const q of [
+      'add 2 hrs to them',
+      'add 30 min to that client',
+      'set them a limit of 10h a month',
+    ])
+      expect(JSON.stringify(await after(q)), q).not.toContain('Below target');
+    for (const q of [
+      'set Client A’s fee to £500 to hit our revenue target',
+      'add 2 hours to Client A for growth targets',
+    ])
+      expect(JSON.stringify(await after(q)), q).not.toContain('one target');
     // One client was asked about since, so their fee is meant.
     expect(await after('raise it to £600 a month', a)).toMatchObject({ proposal: {} });
   });

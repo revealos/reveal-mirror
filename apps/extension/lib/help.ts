@@ -1,6 +1,6 @@
 import { type Answer, byRulesAlone, type Context, type Operation } from './ask.ts';
 import type { Measure } from './explore.ts';
-import { OTHER_TARGET } from './interpret.ts';
+import { TARGET_FOR } from './interpret.ts';
 import { LINKS, REPLIER } from './links.ts';
 import type { ProfitMonth } from './profit.ts';
 import type { SheetRequest } from './RequestSheet.tsx';
@@ -855,13 +855,13 @@ export function helpAsked(question: string, context: Context | null = null): Hel
   // "How do I change it?", straight after a question about the target.
   if (
     context?.operation?.op === 'target' &&
-    /^(how|where) (do|can|would) (i|we|you) (change|set|edit|raise|lower|update) (it|that|this)$/.test(
+    /^((how|where) (do|can|would)|can|could) (i|we|you) (change|set|edit|raise|lower|update) (it|that|this)$/.test(
       text,
     )
   )
     return helpFor('target');
   // Mirror has no target for sales, margin or hours, so where to change its own is no answer.
-  const otherTarget = OTHER_TARGET.test(text);
+  const otherTarget = TARGET_FOR.test(text);
   const topic = TOPICS.find(
     (t) =>
       !(figures && t.notFigures) &&

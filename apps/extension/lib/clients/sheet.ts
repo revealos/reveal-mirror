@@ -281,6 +281,39 @@ function dayFrom(serial: number, from1904: boolean): string {
   return new Date(Date.UTC(1899, 11, 30) + day * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Whether some text is the code of a currency other than the pound, such as "CZK". */
+const isCode = (text: string) =>
+  text !== 'GBP' && Intl.supportedValuesOf('currency').includes(text);
+
+/**
+ * The money an Excel number format shows, when it is not pounds, or "¤" where its sign is one that
+ * nothing else here knows. "[$€-2]" shows a euro sign, "[$£-809]" a pound sign, and "[$-809]" only
+ * says which country's numbers. "[$ pcm]" is a word beside the number.
+ */
+function moneyShown(code: string): string | null {
+  const signs: { text: string; placed: boolean }[] = [];
+  const rest = code.replace(
+    /"([^"]*)"|\\(.)|[_*].|\[([^\]]*)\]/gu,
+    (_, quoted?: string, escaped?: string, inside?: string) => {
+      if (quoted) signs.push({ text: quoted.trim(), placed: false });
+      const [, sign = '', place] = /^\$([^-]*)(-.*)?$/u.exec(inside ?? '') ?? [];
+      if (sign.trim()) signs.push({ text: sign.trim(), placed: place !== undefined });
+      // "_€" leaves a space as wide as a euro sign, and shows none.
+      return escaped ?? ' ';
+    },
+  );
+  const irish = signs.some((s) => /^IR£$/i.test(s.text));
+  if (!irish && [rest, ...signs.map((s) => s.text)].some(inPounds)) return null;
+  for (const text of [...signs.map((s) => s.text), rest]) {
+    const other = otherMoney(text);
+    if (other) return other;
+  }
+  const unknown = signs.some(
+    ({ text, placed }) => placed || isCode(text) || /^(R|Rs\.?|S?Fr\.?|Dhs?\.?|IR£)$/i.test(text),
+  );
+  return unknown ? '¤' : null;
+}
+
 /** Which cell styles show a number as a date, and which as money that is not pounds. */
 function numberStyles(xml: string): { date: boolean; money: string | null }[] {
   const custom = new Map(
@@ -294,15 +327,7 @@ function numberStyles(xml: string): { date: boolean; money: string | null }[] {
     const code = (custom.get(id) ?? '').replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
     return /[dy]/i.test(code) && !/[#0]/.test(code);
   };
-  // "[$€-2]" shows a euro sign, "[$£-809]" a pound sign, and "[$-809]" only says which country's.
-  const moneyOf = (id: number) => {
-    const code = custom.get(id) ?? '';
-    const shown = [...code.matchAll(/\[\$([^\]-]*)[^\]]*\]/g)].map(([, sign = '']) => sign.trim());
-    const other = shown.find((sign) => sign !== '' && !/^(£|GBP)$/i.test(sign));
-    // Any sign there is one for money, so one Mirror does not know is still not pounds.
-    if (other) return otherMoney(other) ?? '¤';
-    return otherMoney(code.replace(/\[[^\]]*\]|["\\]/g, ''));
-  };
+  const moneyOf = (id: number) => moneyShown(custom.get(id) ?? '');
   return tagsOf(firstOf(xml, 'cellXfs'), 'xf').map((tag) => {
     const id = Number(attribute(tag, 'numFmtId') ?? 0);
     return { date: isDate(id), money: moneyOf(id) };
@@ -413,6 +438,39 @@ const OTHER_CODES =
 /** The money a heading or a cell names, such as "$" or "EUR". Null when it names none but pounds. */
 export const otherMoney = (text: string): string | null =>
   (OTHER_MONEY.exec(text) ?? OTHER_CODES.exec(text))?.[0] ?? null;
+
+/** Whether some text names pounds. */
+export const inPounds = (text: string): boolean =>
+  /£|(?<!\p{L})(GBP|sterling)(?!\p{L})/iu.test(text);
+
+/** Words beside which a currency is written in a heading. */
+const OF_MONEY =
+  /^(fees?|prices?|amounts?|costs?|charges?|totals?|values?|rates?|revenue|turnover|sales|invoiced|billed|paid|collected|received|income|monthly|annual|yearly|quarterly|weekly|per|pcm|pm|pa|month|year|annum|quarter|week|net|gross|or|and)$/i;
+
+/**
+ * The money a heading says its column is in. A word such as "Euro" counts where a currency would be
+ * written, and not in "Euro VAT return monthly fee", which is a service.
+ */
+export function headedIn(heading: string): string | null {
+  const sign = /(?!£)\p{Sc}/u.exec(heading)?.[0];
+  if (sign) return sign;
+  const bracketed = [...heading.matchAll(/[([]([^)\]]*)[)\]]/g)].map(([, inside = '']) => inside);
+  for (const inside of bracketed) {
+    const other = otherMoney(inside);
+    if (other) return other;
+  }
+  const words = heading.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const at = words.findIndex((word, i) => {
+    if (!otherMoney(word)) return false;
+    const [before, after] = [words[i - 1], words[i + 1]];
+    return (
+      after === undefined ||
+      OF_MONEY.test(after) ||
+      (before !== undefined && (OF_MONEY.test(before) || /^in$/i.test(before)))
+    );
+  });
+  return at < 0 ? null : (words[at] as string);
+}
 
 /** An amount, with what the cell says beside it. */
 export interface Price {

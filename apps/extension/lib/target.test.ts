@@ -52,6 +52,11 @@ describe('questions about the target', () => {
     'tagrets?',
     'wich clients are below taget',
     'which clients are bellow target',
+    "who's on target this month?",
+    'are we on target',
+    'which clients are nearest target',
+    'who is furthest from target',
+    "who's the closest to target",
   ])('takes "%s" to be of every client', (q) => {
     expect(helpAsked(clientsIn(q, months.now).rest, NO_CONTEXT)).toBeNull();
     expect(read(q)).toEqual({ op: 'target', ...NOW });
@@ -84,9 +89,14 @@ describe('questions about the target', () => {
     expect(read('targets?', context)).toEqual({ op: 'target', ...NOW });
   });
 
-  it.each(['sales target', 'what is our target margin', 'hours target', 'is payroll below target'])(
-    'still says that "%s" is not something Mirror has',
-    (q) => expect(read(q)).toEqual({ op: 'not-here', about: 'data' }),
+  it.each([
+    'sales target',
+    'what is our target margin',
+    'hours target',
+    'is payroll below target',
+    'which services are below target',
+  ])('still says that "%s" is not something Mirror has', (q) =>
+    expect(read(q)).toEqual({ op: 'not-here', about: 'data' }),
   );
   it('is not of one service, which has no target', () => {
     const context = contextAfter(
@@ -100,7 +110,13 @@ describe('questions about the target', () => {
   it('names them all when asked which they are', () => {
     const o = { op: 'target', where: {}, period: 'before' } as const;
     const context = contextAfter(o, answer(o, at(9_000, 9_000)), NO_CONTEXT);
-    for (const q of ['which are they?', 'which ones?', 'which clients?'])
+    for (const q of [
+      'which are they?',
+      'which ones?',
+      'which clients?',
+      'who are they?',
+      'which is furthest below?',
+    ])
       expect([q, read(q, context)]).toEqual([q, o]);
   });
   it('does not answer for one of two clients as if it were both', () => {
@@ -126,6 +142,8 @@ describe('questions about the target', () => {
     for (const q of [
       'where do i change the target',
       'how do I set a target',
+      'how do i change the target for the team',
+      'how do i set a target for each hour of time',
       'what does below target mean',
     ])
       expect([q, helpAsked(q.toLowerCase(), NO_CONTEXT)?.id]).toEqual([q, 'target']);
@@ -194,11 +212,57 @@ describe('answers about the target', () => {
 });
 
 describe('other money', () => {
-  it.each(['What if Client A paid $500', 'what if Client A’s fee was €500', 'make it 480 euros'])(
-    'is not read as pounds in "%s"',
-    (q) => {
-      expect(read(q)).toEqual({ op: 'not-here', about: 'currency' });
-      expect(answer(read(q), months).lead).toContain('in pounds');
-    },
+  it.each([
+    'What if Client A paid $500',
+    'what if Client A’s fee was €500',
+    'make it 480 euros',
+    'what if Client A’s fee was USD 700',
+    'what if Client A’s fee was 700 us dollars',
+    'what if Client A paid seven hundred euros',
+    'what if Client A’s fee was EUR700',
+  ])('is not read as pounds in "%s"', (q) => {
+    expect(read(q)).toEqual({ op: 'not-here', about: 'currency' });
+    expect(answer(read(q), months).lead).toContain('in pounds');
+  });
+});
+
+describe('whose clients are below target', () => {
+  it.each([
+    "which managers' clients are below target",
+    "which director's clients are under target",
+  ])('is about staff: "%s"', (q) =>
+    expect(read(q)).toMatchObject({ op: 'refuse', about: 'person' }),
+  );
+});
+
+describe('clients whose names have such words in them', () => {
+  const named = (label: string) => {
+    const names = new Map(months.now.names);
+    names.set('a', { ...(names.get('a') as NonNullable<ReturnType<typeof names.get>>), label });
+    return { ...months.now, names };
+  };
+  it.each([
+    ['Target Furniture', 'How much time went on Target'],
+    ['Target Furniture', 'what is Target’s margin'],
+    ['Target Furniture', 'how did Target Furniture do'],
+    ['Target Ltd', 'time on target'],
+    ['24 Euro Ltd', 'margin for 24 Euro Ltd'],
+    ['2 Euro Cars', 'What if 2 Euro Cars paid £500'],
+  ])('knows %s in "%s"', (label, q) => {
+    expect(interpret(q, NO_CONTEXT, named(label))).toMatchObject({ where: { client: 'a' } });
+  });
+  it('still takes the target for the target', () => {
+    for (const label of ['Target Furniture', 'Target Ltd'])
+      for (const q of ['targets?', 'what is our target', 'which clients are below target?'])
+        expect([label, q, interpret(q, NO_CONTEXT, named(label))]).toEqual([
+          label,
+          q,
+          { op: 'target', ...NOW },
+        ]);
+  });
+  it.each(['How much time went on Reach', 'fees for Hit', 'time on Below', 'fees for Achieve'])(
+    'does not answer "%s" with the whole practice, when there is no such client',
+    (q) =>
+      expect(['no-client', 'unclear', 'refuse']).toContain(interpret(q, NO_CONTEXT, months.now).op),
   );
 });
